@@ -5,7 +5,7 @@ struct RightPanels: View {
     let panel: RightPanel
     let selectedItem: FileItem?
     let folderURL: URL?
-    var onToggleTag: (URL, TagColor, Bool) -> Void = { _, _, _ in }
+    var onClose: () -> Void = {}
 
     var body: some View {
         switch panel {
@@ -14,7 +14,7 @@ struct RightPanels: View {
         case .comments:
             CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
         case .info:
-            InfoInspector(item: selectedItem, folderURL: folderURL, onToggleTag: onToggleTag)
+            InfoInspector(item: selectedItem, folderURL: folderURL, onClose: onClose)
         }
     }
 }

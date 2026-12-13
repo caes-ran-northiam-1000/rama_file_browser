@@ -15,6 +15,11 @@ final class PersistenceHardeningTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    private func backups(of name: String) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasPrefix(name + ".") && $0.hasSuffix(".bak") }
+    }
+
     func testStoreRejectsPathTraversalFileNames() async throws {
         let store = PersistenceStore(directory: directory)
         do {
@@ -40,15 +45,48 @@ final class PersistenceHardeningTests: XCTestCase {
         XCTAssertEqual((fileAttributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
     }
 
-    func testCorruptReplacementBackupDoesNotDeleteThePreviousBackupFirst() async throws {
+    func testCorruptReplacementKeepsThePreviousBackupAndAddsANewOne() async throws {
         let target = directory.appendingPathComponent("saved.json")
-        let backup = target.appendingPathExtension("bak")
+        let legacyBackup = target.appendingPathExtension("bak")
         try Data("new corrupt bytes".utf8).write(to: target)
-        try Data("older backup".utf8).write(to: backup)
+        try Data("older backup".utf8).write(to: legacyBackup)
 
         let store = PersistenceStore(directory: directory)
         _ = try await store.loadOrDefault([String].self, from: "saved.json", default: [])
 
-        XCTAssertEqual(try Data(contentsOf: backup), Data("new corrupt bytes".utf8))
+        XCTAssertEqual(try Data(contentsOf: legacyBackup), Data("older backup".utf8))
+        let newBackups = try backups(of: "saved.json").filter { $0 != "saved.json.bak" }
+        XCTAssertEqual(newBackups.count, 1)
+        let copied = try Data(contentsOf: directory.appendingPathComponent(newBackups[0]))
+        XCTAssertEqual(copied, Data("new corrupt bytes".utf8))
+    }
+
+    func testRepeatedCorruptLoadsKeepOnlyTheNewestBackups() async throws {
+        let target = directory.appendingPathComponent("saved.json")
+        try Data("corrupt".utf8).write(to: target)
+        let store = PersistenceStore(directory: directory)
+        for _ in 0..<(PersistenceStore.backupsToKeep + 3) {
+            _ = try await store.loadOrDefault([String].self, from: "saved.json", default: [])
+            // Timestamps have millisecond resolution; wait so each backup gets its own name.
+            try await Task.sleep(nanoseconds: 3_000_000)
+        }
+        let kept = try backups(of: "saved.json")
+        XCTAssertLessThanOrEqual(kept.count, PersistenceStore.backupsToKeep)
+        XCTAssertGreaterThanOrEqual(kept.count, 1)
+    }
+
+    func testSaveRefusesToOverwriteAFileFromANewerBuild() async throws {
+        let target = directory.appendingPathComponent("future.json")
+        let original = Data(#"{"schemaVersion":99,"payload":["future"]}"#.utf8)
+        try original.write(to: target)
+
+        let store = PersistenceStore(directory: directory)
+        do {
+            try await store.save(["overwrite"], to: "future.json")
+            XCTFail("Saving over a newer-version file must be refused.")
+        } catch {
+            XCTAssertEqual(error as? PersistenceError, .blockedByNewerVersion("future.json"))
+        }
+        XCTAssertEqual(try Data(contentsOf: target), original)
     }
 }

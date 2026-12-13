@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// On-disk envelope used by every Application Support JSON store.
 private struct PersistenceEnvelope<Value: Codable & Sendable>: Codable, Sendable {
@@ -12,6 +13,8 @@ enum PersistenceError: Error, Equatable, Sendable {
     case unsupportedVersion(String, Int)
     case invalidFileName(String)
     case writeFailed(String)
+    /// The file on disk was written by a newer build. It is left untouched.
+    case blockedByNewerVersion(String)
 }
 
 /// A loaded value, plus a notice the UI can show when saved data was reset.
@@ -25,6 +28,9 @@ struct LoadResult<T: Sendable>: Sendable {
 actor PersistenceStore {
     static let shared = PersistenceStore()
     static let currentSchemaVersion = 1
+    /// Timestamped backups kept per file. Older backups are pruned after each new one.
+    static let backupsToKeep = 3
+    private static let logger = Logger(subsystem: "com.rama.rbwm", category: "Persistence")
 
     static var defaultDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -43,24 +49,39 @@ actor PersistenceStore {
     }
 
     /// Strict load. Legacy plain JSON is treated as schema 0 and transparently migrated on save.
+    /// A file from a newer schema version is reported and left exactly as it is on disk.
     func load<T: Codable & Sendable>(_ type: T.Type, from name: String) throws -> T? {
         let url = try fileURL(for: name)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+
+        let data: Data
         do {
-            let data = try Data(contentsOf: url)
-            let decoder = Self.makeDecoder()
-            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               object["schemaVersion"] != nil, object["payload"] != nil {
-                let envelope = try decoder.decode(PersistenceEnvelope<T>.self, from: data)
-                guard envelope.schemaVersion == Self.currentSchemaVersion else {
-                    throw PersistenceError.unsupportedVersion(name, envelope.schemaVersion)
-                }
-                return envelope.payload
+            data = try Data(contentsOf: url)
+        } catch {
+            Self.logger.error("A saved file could not be read")
+            throw PersistenceError.decodeFailed(name)
+        }
+
+        let decoder = Self.makeDecoder()
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           object["schemaVersion"] != nil, object["payload"] != nil {
+            let envelope: PersistenceEnvelope<T>
+            do {
+                envelope = try decoder.decode(PersistenceEnvelope<T>.self, from: data)
+            } catch {
+                backUp(url)
+                throw PersistenceError.decodeFailed(name)
             }
+            guard envelope.schemaVersion == Self.currentSchemaVersion else {
+                throw PersistenceError.unsupportedVersion(name, envelope.schemaVersion)
+            }
+            return envelope.payload
+        }
+
+        do {
             return try decoder.decode(T.self, from: data)
         } catch {
             backUp(url)
-            if let persistenceError = error as? PersistenceError { throw persistenceError }
             throw PersistenceError.decodeFailed(name)
         }
     }
@@ -81,6 +102,10 @@ actor PersistenceStore {
 
     func save<T: Codable & Sendable>(_ value: T, to name: String) throws {
         let destination = try fileURL(for: name)
+        // A file written by a newer build holds data this build cannot read. Overwriting it would destroy that data.
+        if Self.holdsNewerVersion(destination) {
+            throw PersistenceError.blockedByNewerVersion(name)
+        }
         do {
             try FileManager.default.createDirectory(
                 at: directory,
@@ -99,6 +124,7 @@ actor PersistenceStore {
                 ofItemAtPath: destination.path
             )
         } catch {
+            Self.logger.error("A saved file could not be written")
             throw PersistenceError.writeFailed(name)
         }
     }
@@ -116,12 +142,46 @@ actor PersistenceStore {
         return directory.appendingPathComponent(name, isDirectory: false)
     }
 
-    /// Atomically replace the backup only after the replacement bytes are safely available.
-    /// A failed backup attempt never deletes the last known backup.
+    /// True when the file on disk was written by a newer schema version.
+    private static func holdsNewerVersion(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let version = object["schemaVersion"] as? Int else { return false }
+        return version > currentSchemaVersion
+    }
+
+    /// Writes a timestamped copy of a corrupt file. Earlier backups are kept until pruning removes the oldest.
     private func backUp(_ url: URL) {
-        let backup = url.appendingPathExtension("bak")
-        guard let data = try? Data(contentsOf: url) else { return }
-        try? data.write(to: backup, options: .atomic)
+        guard let data = try? Data(contentsOf: url) else {
+            Self.logger.error("A corrupt file could not be read for backup")
+            return
+        }
+        let stamp = Int(Date().timeIntervalSince1970 * 1000)
+        let backup = url.deletingLastPathComponent()
+            .appendingPathComponent("\(url.lastPathComponent).\(stamp).bak")
+        do {
+            try data.write(to: backup, options: .atomic)
+        } catch {
+            Self.logger.error("A backup of a corrupt file could not be written")
+            return
+        }
+        pruneBackups(of: url)
+    }
+
+    /// Keeps the newest `backupsToKeep` backups of one file. Millisecond stamps of equal width sort by age.
+    private func pruneBackups(of url: URL) {
+        let prefix = url.lastPathComponent + "."
+        let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let backups = entries
+            .filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "bak" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for stale in backups.dropLast(Self.backupsToKeep) {
+            do {
+                try FileManager.default.removeItem(at: stale)
+            } catch {
+                Self.logger.error("An old backup could not be pruned")
+            }
+        }
     }
 
     private static func makeEncoder() -> JSONEncoder {

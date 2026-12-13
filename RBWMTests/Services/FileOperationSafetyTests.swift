@@ -1,0 +1,80 @@
+import XCTest
+@testable import RBWM
+
+/// Guarantees for no-replace moves, undo identity, and in-place change detection.
+final class FileOperationSafetyTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-file-safety-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testRenameNeverReplacesAnExistingItem() throws {
+        let source = directory.appendingPathComponent("a.txt")
+        let existing = directory.appendingPathComponent("b.txt")
+        try Data("a".utf8).write(to: source)
+        try Data("b".utf8).write(to: existing)
+
+        XCTAssertThrowsError(try FileOperations().rename(source, to: "b.txt")) { error in
+            XCTAssertEqual(error as? FileOperationError, .nameInUse("b.txt"))
+        }
+        XCTAssertEqual(try Data(contentsOf: existing), Data("b".utf8))
+        XCTAssertEqual(try Data(contentsOf: source), Data("a".utf8))
+    }
+
+    func testMoveWithoutReplacingRefusesAnOccupiedDestination() throws {
+        let source = directory.appendingPathComponent("source.txt")
+        let target = directory.appendingPathComponent("target.txt")
+        try Data("source".utf8).write(to: source)
+        try Data("target".utf8).write(to: target)
+
+        XCTAssertThrowsError(try FileOperations.moveWithoutReplacing(source, to: target)) { error in
+            XCTAssertEqual(error as? FileOperationError, .nameInUse("target.txt"))
+        }
+        XCTAssertEqual(try Data(contentsOf: target), Data("target".utf8))
+    }
+
+    func testMoveWithoutReplacingMovesIntoAFreeName() throws {
+        let source = directory.appendingPathComponent("from.txt")
+        let destination = directory.appendingPathComponent("to.txt")
+        try Data("payload".utf8).write(to: source)
+
+        try FileOperations.moveWithoutReplacing(source, to: destination)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try Data(contentsOf: destination), Data("payload".utf8))
+    }
+
+    func testIdentityIsStableForTheSameItemAndNilWhenMissing() throws {
+        let file = directory.appendingPathComponent("x.txt")
+        try Data("1".utf8).write(to: file)
+        let first = FileOperations.identity(of: file)
+        XCTAssertNotNil(first)
+        XCTAssertEqual(FileOperations.identity(of: file), first)
+        XCTAssertNil(FileOperations.identity(of: directory.appendingPathComponent("missing.txt")))
+    }
+
+    func testFingerprintChangesWhenAListedFileIsEditedInPlace() async throws {
+        let file = directory.appendingPathComponent("notes.txt")
+        try Data("one".utf8).write(to: file)
+        let before = await DirectoryFingerprint.compute(directory, showHidden: false)
+        XCTAssertNotNil(before)
+
+        try Data("one, edited with more bytes".utf8).write(to: file)
+        let after = await DirectoryFingerprint.compute(directory, showHidden: false)
+        XCTAssertNotEqual(before, after)
+    }
+
+    func testFingerprintIsStableWhenNothingChanges() async throws {
+        try Data("steady".utf8).write(to: directory.appendingPathComponent("steady.txt"))
+        let first = await DirectoryFingerprint.compute(directory, showHidden: false)
+        let second = await DirectoryFingerprint.compute(directory, showHidden: false)
+        XCTAssertEqual(first, second)
+    }
+}

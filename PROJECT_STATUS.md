@@ -20,11 +20,11 @@
 | M7 — Comments | Implemented in source; multi-process and user workflow verification required | Folder-local comments, replies, oldest-first display, owner-only edit/delete, rename migration, local persistence and advisory per-folder process lock. |
 | M8 — Menus and shortcuts | Implemented in source; manual shortcut verification required | Menu commands, centralized shortcut registry with uniqueness test, context menus, file-opening panel and Finder Services entry. |
 | M9 — Alternate views | Implemented in source; visual verification required | Grid, List, Columns, shared sorting, selection and context actions. |
-| M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; persisted Smart Folders; Starred, Pinned and Recents collections. |
+| M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; persisted Smart Folders and Recents. |
 | M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with bounded text/details, search/type filter/formula-neutralized CSV export/clear and inspector. |
 | M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
 | M13 — Advanced file management | Implemented in source; macOS verification required | Read-only duplicate detector (size + streaming SHA-256), extended metadata inspector and expanded activity history. |
-| M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 ARM/Intel CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
+| M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 Apple Silicon CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
 
 ## Safety characteristics
 

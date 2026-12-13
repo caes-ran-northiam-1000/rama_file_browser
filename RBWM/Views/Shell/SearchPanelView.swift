@@ -2,7 +2,7 @@ import AppKit
 import QuickLook
 import SwiftUI
 
-/// Search window: a text box, a "Global" toggle, and the results.
+/// Search results shared by the standalone search window and the main browser panel.
 ///
 /// By default it searches the folder that opened the window (and its subfolders). Turning on
 /// "Global" searches the whole Mac with Spotlight instead. Searching starts as you type.
@@ -11,9 +11,12 @@ struct SearchPanelView: View {
     @State private var model: SearchModel
     @State private var selection = Set<FileItem.ID>()
     @State private var quickLookURL: URL?
+    @State private var favoriteMessage: String?
     @FocusState private var fieldFocused: Bool
     @AppStorage("rbwm.showHidden") private var showHidden = false
     @Environment(\.openWindow) private var openWindow
+    private let showsHeader: Bool
+    private let onOpenFolder: ((URL) -> Void)?
 
     // Static sort comparators to avoid Sendable issues with KeyPath literals
     private static let nameComparator = KeyPathComparator(\FileItem.name)
@@ -23,21 +26,22 @@ struct SearchPanelView: View {
 
     init(initial: SearchWindow) {
         _model = State(initialValue: SearchModel(root: initial.root, query: initial.query))
+        showsHeader = true
+        onOpenFolder = nil
     }
 
-    private struct RunKey: Equatable {
-        var text: String
-        var global: Bool
-        var showHidden: Bool
-        var submitCount: Int
+    init(
+        model: SearchModel,
+        showsHeader: Bool = false,
+        onOpenFolder: ((URL) -> Void)? = nil
+    ) {
+        _model = State(initialValue: model)
+        self.showsHeader = showsHeader
+        self.onOpenFolder = onOpenFolder
     }
 
     private var trimmedQuery: String {
         model.query.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var runKey: RunKey {
-        RunKey(text: trimmedQuery, global: model.isGlobal, showHidden: showHidden, submitCount: model.submitCount)
     }
 
     private var selectedItems: [FileItem] {
@@ -46,19 +50,33 @@ struct SearchPanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if showsHeader {
+                header
+            } else {
+                statusBar
+            }
             Divider()
             resultsTable
         }
-        .frame(minWidth: 520, minHeight: 320)
-        .navigationTitle("Search")
-        .navigationSubtitle(model.isGlobal ? "This Mac" : displayName(model.root))
+        .frame(minWidth: showsHeader ? 520 : nil, minHeight: showsHeader ? 320 : nil)
+        .navigationTitle(showsHeader ? "Search" : "")
+        .navigationSubtitle(showsHeader ? (model.isGlobal ? "This Mac" : displayName(model.root)) : "")
         .focusedValue(\.searchRootURL, model.root)
         .quickLookPreview($quickLookURL, in: model.results.map(\.url))
-        .task(id: runKey) {
-            await model.run(text: trimmedQuery, global: model.isGlobal, showHidden: showHidden)
+        .task(id: model.runKey(showHidden: showHidden)) {
+            await model.run(text: trimmedQuery, showHidden: showHidden)
         }
-        .task { fieldFocused = true }
+        .task {
+            if showsHeader { fieldFocused = true }
+        }
+        .alert("Favorites", isPresented: Binding(
+            get: { favoriteMessage != nil },
+            set: { if !$0 { favoriteMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { favoriteMessage = nil }
+        } message: {
+            Text(favoriteMessage ?? "")
+        }
     }
 
     // MARK: Header
@@ -90,7 +108,10 @@ struct SearchPanelView: View {
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
             HStack(spacing: 8) {
-                Toggle("Global", isOn: $model.isGlobal)
+                Toggle("Global", isOn: Binding(
+                    get: { model.isGlobal },
+                    set: { model.isGlobal = $0 }
+                ))
                     .toggleStyle(.button)
                     .controlSize(.small)
                     .help("Search this whole Mac with Spotlight instead of only this folder")
@@ -105,6 +126,24 @@ struct SearchPanelView: View {
             }
         }
         .padding(12)
+    }
+
+    private var statusBar: some View {
+        HStack(spacing: 8) {
+            if model.phase == .searching {
+                ProgressView().controlSize(.small)
+            }
+            Text(statusText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer()
+            Text(model.isGlobal ? "This Mac" : displayName(model.root))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private var prompt: String {
@@ -135,9 +174,7 @@ struct SearchPanelView: View {
         )) {
             TableColumn("Name", sortUsing: Self.nameComparator) { item in
                 HStack(spacing: 6) {
-                    Image(nsImage: icon(for: item))
-                        .resizable()
-                        .frame(width: 16, height: 16)
+                    SystemFileIcon(item: item, size: 16)
                     Text(item.name).lineLimit(1)
                 }
             }
@@ -222,6 +259,15 @@ struct SearchPanelView: View {
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url)) }
             Button("Quick Look") { quickLookURL = items.first?.url }
             if items.count == 1, let folder = items.first, folder.isDirectory {
+                Button("Add to Favorites", systemImage: "star") {
+                    Task {
+                        do {
+                            try await SidebarStore.shared.add(folder.url)
+                        } catch {
+                            favoriteMessage = error.localizedDescription
+                        }
+                    }
+                }
                 Button("Search Inside This Folder") {
                     openWindow(value: SearchWindow(root: folder.url, query: model.query))
                 }
@@ -237,12 +283,6 @@ struct SearchPanelView: View {
         url.path == "/" ? "Computer" : url.lastPathComponent
     }
 
-    /// Type-based icons are cached by the system; only bundles (whose icon is their own) hit the disk.
-    private func icon(for item: FileItem) -> NSImage {
-        if item.isPackage { return NSWorkspace.shared.icon(forFile: item.url.path) }
-        return NSWorkspace.shared.icon(for: item.contentType ?? (item.isDirectory ? .folder : .data))
-    }
-
     private func locationText(for item: FileItem) -> String {
         (item.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
     }
@@ -250,7 +290,11 @@ struct SearchPanelView: View {
     private func open(_ items: [FileItem]) {
         for item in items {
             if item.isDirectory {
-                openWindow(value: FolderWindow(url: item.url))
+                if let onOpenFolder {
+                    onOpenFolder(item.url)
+                } else {
+                    openWindow(value: FolderWindow(url: item.url))
+                }
             } else {
                 NSWorkspace.shared.open(item.url)
             }

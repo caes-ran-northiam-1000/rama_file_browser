@@ -15,6 +15,9 @@ struct FileItemContextMenu: View {
             Button("Open in New Window", systemImage: "square.split.2x1") {
                 openWindow(value: FolderWindow(url: item.url))
             }
+            Button("Add to Favorites", systemImage: "star") {
+                onAction(item, .addToFavorites)
+            }
             Button("Paste Item", systemImage: "doc.on.clipboard") {
                 onAction(item, .pasteIntoFolder)
             }

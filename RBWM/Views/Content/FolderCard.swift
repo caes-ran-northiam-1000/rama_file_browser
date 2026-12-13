@@ -16,7 +16,7 @@ struct FolderCard: View {
 
     var body: some View {
         VStack(spacing: 7) {
-            FileGlyph(glyph: FileGlyphMapping.folder, size: 48 * cardSize.scale)
+            SystemFileIcon(item: item, size: 48 * cardSize.scale)
             Text(item.name)
                 .font(.system(size: 13 * textScale * cardSize.scale, weight: .medium))
                 .lineLimit(2)

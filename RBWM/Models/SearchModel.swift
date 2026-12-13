@@ -1,11 +1,11 @@
 import Foundation
 import Observation
 
-/// State and search lifecycle for one search window.
+/// State and search lifecycle for a search panel.
 ///
-/// The window drives it with `.task(id:)`, so a new query, a toggle change or closing the window
-/// cancels the running search automatically. Results are streamed in; the previous results stay on
-/// screen until the first batch of the new search arrives, so typing does not flicker.
+/// The panel drives it with `.task(id:)`, so a new query, a scope change or closing the panel
+/// cancels the running search automatically. Results stream in while previous results remain visible
+/// until the first batch of the new search arrives.
 @MainActor @Observable
 final class SearchModel {
     enum Phase: Equatable {
@@ -15,10 +15,15 @@ final class SearchModel {
         case failed(String)
     }
 
-    /// The folder that opened this window. Non-global searches stay inside it (and its subfolders).
+    /// The folder that opened this panel. Non-global searches stay inside it.
     let root: URL
     var query: String
-    var isGlobal = false
+    var scope: SearchScope = .recursive
+    var naturalLanguage = false
+    var isGlobal: Bool {
+        get { scope == .global }
+        set { scope = newValue ? .global : .recursive }
+    }
 
     private(set) var results: [FileItem] = []
     private(set) var phase: Phase = .idle
@@ -32,9 +37,27 @@ final class SearchModel {
     @ObservationIgnored private var lastText: String?
     @ObservationIgnored private var forceImmediate = false
 
+    struct RunKey: Equatable {
+        let text: String
+        let scope: SearchScope
+        let naturalLanguage: Bool
+        let showHidden: Bool
+        let submitCount: Int
+    }
+
     init(root: URL, query: String = "") {
         self.root = root
         self.query = query
+    }
+
+    func runKey(showHidden: Bool) -> RunKey {
+        RunKey(
+            text: query.trimmingCharacters(in: .whitespacesAndNewlines),
+            scope: scope,
+            naturalLanguage: naturalLanguage,
+            showHidden: showHidden,
+            submitCount: submitCount
+        )
     }
 
     func submit() {
@@ -48,7 +71,7 @@ final class SearchModel {
     }
 
     /// Runs one search to completion. Cancelling the calling task abandons it without touching state.
-    func run(text: String, global: Bool, showHidden: Bool) async {
+    func run(text: String, showHidden: Bool) async {
         let immediate = forceImmediate || lastText == nil
         forceImmediate = false
         let textChanged = text != lastText
@@ -67,9 +90,9 @@ final class SearchModel {
 
         let searchQuery = SearchQuery(
             text: text,
-            scope: global ? .global : .recursive,
+            scope: scope,
             root: root,
-            naturalLanguage: false
+            naturalLanguage: scope == .global && naturalLanguage
         )
 
         await processSearch(

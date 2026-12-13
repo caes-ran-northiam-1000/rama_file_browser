@@ -10,8 +10,6 @@
 "state.openSettings" = "Open System Settings";
 "state.fullDiskAccess" = "Open Full Disk Access Settings";
 "location.recents" = "Recents";
-"location.starred" = "Starred";
-"location.pinned" = "Pinned";
 "grid.folders" = "Folders";
 "grid.files" = "Files";
 "comments.reveal" = "Reveal in Finder";

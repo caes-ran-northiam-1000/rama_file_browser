@@ -1,7 +1,8 @@
 import XCTest
 @testable import RBWM
 
-/// FilterSet data and the real filter pipeline.
+/// FilterSet data and the real filter pipeline. Feature-dependent behavior is tested with the flags passed
+/// explicitly, so both states run on every test pass.
 final class FilterSetTests: XCTestCase {
     func testDefaultFilterSetIsEmpty() {
         XCTAssertTrue(FilterSet().isEmpty)
@@ -13,13 +14,23 @@ final class FilterSetTests: XCTestCase {
         XCTAssertFalse(filters.isEmpty)
     }
 
-    func testEachFilterKindCountsAsActive() {
+    func testTagAndCommentFiltersAreAlwaysActive() {
         var tagged = FilterSet(); tagged.tags = [.mars]
-        var git = FilterSet(); git.git = [.modified]
         var comments = FilterSet(); comments.comments = .hasComments
-        XCTAssertFalse(tagged.isEmpty)
-        XCTAssertEqual(git.isEmpty, !FeatureFlags.gitEnabled)
-        XCTAssertFalse(comments.isEmpty)
+        XCTAssertFalse(tagged.hasNoActiveFilters(gitEnabled: true, commentsEnabled: true))
+        XCTAssertFalse(comments.hasNoActiveFilters(gitEnabled: true, commentsEnabled: true))
+    }
+
+    func testGitFilterCountsOnlyWhileGitIsEnabled() {
+        var git = FilterSet(); git.git = [.modified]
+        XCTAssertFalse(git.hasNoActiveFilters(gitEnabled: true, commentsEnabled: true))
+        XCTAssertTrue(git.hasNoActiveFilters(gitEnabled: false, commentsEnabled: true))
+    }
+
+    func testCommentFilterCountsOnlyWhileCommentsAreEnabled() {
+        var comments = FilterSet(); comments.comments = .noComments
+        XCTAssertFalse(comments.hasNoActiveFilters(gitEnabled: false, commentsEnabled: true))
+        XCTAssertTrue(comments.hasNoActiveFilters(gitEnabled: false, commentsEnabled: false))
     }
 
     func testSizeFilterKeepsOnlyMatchingFiles() {
@@ -32,7 +43,7 @@ final class FilterSetTests: XCTestCase {
         XCTAssertEqual(result.map(\.name), ["small.txt"])
     }
 
-    func testCommittedGitFilterKeepsFilesInOutgoingLocalCommits() {
+    func testCommittedGitFilterKeepsFilesInOutgoingLocalCommitsWhenEnabled() {
         let root = PreviewFixtures.folderURL
         let committed = PreviewFixtures.makeItem(name: "committed.txt", size: 10)
         let modified = PreviewFixtures.makeItem(name: "modified.txt", size: 10)
@@ -55,22 +66,38 @@ final class FilterSetTests: XCTestCase {
         )
         var filters = FilterSet()
         filters.git = [.committed]
+        let items = [committed, modified, untracked]
 
-        let result = FilterSetFiltering.apply([committed, modified, untracked], filters: filters, gitStatus: status)
-        XCTAssertEqual(
-            result.map(\.name),
-            FeatureFlags.gitEnabled ? ["committed.txt"] : ["committed.txt", "modified.txt", "untracked.txt"]
-        )
+        let enabled = FilterSetFiltering.apply(items, filters: filters, gitStatus: status, gitEnabled: true)
+        XCTAssertEqual(enabled.map(\.name), ["committed.txt"])
+
+        let disabled = FilterSetFiltering.apply(items, filters: filters, gitStatus: status, gitEnabled: false)
+        XCTAssertEqual(disabled.map(\.name), ["committed.txt", "modified.txt", "untracked.txt"])
     }
 
-    func testSavedGitFilterDoesNotHideItemsWhileGitIsDisabled() {
+    func testGitFilterWithoutStatusHidesItemsWhenEnabledAndIgnoresThemWhenDisabled() {
         let item = PreviewFixtures.makeItem(name: "file.txt", size: 10)
         var filters = FilterSet()
         filters.git = [.modified]
 
+        XCTAssertEqual(FilterSetFiltering.apply([item], filters: filters, gitEnabled: true).map(\.name), [])
+        XCTAssertEqual(FilterSetFiltering.apply([item], filters: filters, gitEnabled: false).map(\.name), ["file.txt"])
+    }
+
+    func testCommentFilterIsIgnoredWhileCommentsAreDisabled() {
+        let commented = PreviewFixtures.makeItem(name: "a.txt", size: 10)
+        let plain = PreviewFixtures.makeItem(name: "b.txt", size: 10)
+        var filters = FilterSet()
+        filters.comments = .hasComments
+        let names: Set<String> = ["a.txt"]
+
         XCTAssertEqual(
-            FilterSetFiltering.apply([item], filters: filters).map(\.name),
-            FeatureFlags.gitEnabled ? [] : ["file.txt"]
+            FilterSetFiltering.apply([commented, plain], filters: filters, commentedNames: names, commentsEnabled: true).map(\.name),
+            ["a.txt"]
+        )
+        XCTAssertEqual(
+            FilterSetFiltering.apply([commented, plain], filters: filters, commentedNames: names, commentsEnabled: false).map(\.name),
+            ["a.txt", "b.txt"]
         )
     }
 

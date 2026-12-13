@@ -6,7 +6,7 @@ import Foundation
 struct TagService: Sendable {
     private static let tagsAttribute = "com.apple.metadata:_kMDItemUserTags"
 
-    /// The Finder name for each standard color.
+    /// The Finder name for each planet tag.
     static func finderName(for color: TagColor) -> String {
         color.rawValue.capitalizedFirst
     }
@@ -31,13 +31,15 @@ struct TagService: Sendable {
     private static func finderValue(for color: TagColor) -> String {
         let paletteIndex: Int
         switch color {
-        case .gray: paletteIndex = 1
-        case .green: paletteIndex = 2
-        case .purple: paletteIndex = 3
-        case .blue: paletteIndex = 4
-        case .yellow: paletteIndex = 5
-        case .red: paletteIndex = 6
-        case .orange: paletteIndex = 7
+        case .mercury: paletteIndex = 1
+        case .venus: paletteIndex = 2
+        case .earth: paletteIndex = 3
+        case .mars: paletteIndex = 4
+        case .jupiter: paletteIndex = 5
+        case .saturn: paletteIndex = 6
+        case .uranus: paletteIndex = 7
+        case .neptune: paletteIndex = 0
+        case .pluto: paletteIndex = 0
         }
         return "\(finderName(for: color))\n\(paletteIndex)"
     }

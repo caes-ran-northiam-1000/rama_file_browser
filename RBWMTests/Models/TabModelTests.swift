@@ -87,6 +87,16 @@ final class TabModelTests: XCTestCase {
         XCTAssertEqual(tab.backStack, [.folder(home)])
     }
 
+    func testUpdatingSearchDoesNotAddHistory() {
+        let tab = makeTab()
+        let first = SearchQuery(text: "readme", scope: .recursive, root: home, naturalLanguage: false)
+        let updated = SearchQuery(text: "report", scope: .global, root: nil, naturalLanguage: false)
+        tab.navigate(to: .search(first))
+        tab.updateSearch(updated)
+        XCTAssertEqual(tab.location, .search(updated))
+        XCTAssertEqual(tab.backStack, [.folder(home)])
+    }
+
     func testGoUpIsNoOpOnSearchLocation() {
         let query = SearchQuery(text: "x", scope: .currentFolder, root: home, naturalLanguage: false)
         let tab = TabModel(location: .search(query), viewMode: .grid)
@@ -123,11 +133,11 @@ final class WindowModelSessionTests: XCTestCase {
         second.persistSession()
 
         let restoredFirst = WindowModel(
-            initialTab: TabModel(location: .starred, viewMode: .grid),
+            initialTab: TabModel(location: .recents, viewMode: .grid),
             sessionID: firstID
         )
         let restoredSecond = WindowModel(
-            initialTab: TabModel(location: .pinned, viewMode: .grid),
+            initialTab: TabModel(location: .tag("Test"), viewMode: .grid),
             sessionID: secondID
         )
 

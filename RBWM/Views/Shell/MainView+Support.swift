@@ -79,19 +79,9 @@ extension MainView {
         }
     }
 
-    @MainActor
-    func reloadCollectionIfVisible(in tab: TabModel) async {
-        switch tab.location {
-        case .starred, .pinned, .recents:
-            await load(tab, recordRecent: false)
-        case .folder, .tag, .search, .smartFolder:
-            break
-        }
-    }
-
     func openFolderInTerminal(in tab: TabModel) {
         guard let folder = folderURL(of: tab) else {
-            showErrorMessage("There is no local folder to open in Terminal.")
+            showErrorMessage(String(localized: "There is no local folder to open in Terminal."))
             return
         }
         Task {
@@ -168,7 +158,7 @@ extension MainView {
         case .folder(let url): url
         case .search(let query): query.root
         case .smartFolder(let savedSearch): savedSearch.query.root
-        case .recents, .starred, .pinned, .tag:
+        case .recents, .tag:
             selectedItems(in: tab).first?.url.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
         }
     }

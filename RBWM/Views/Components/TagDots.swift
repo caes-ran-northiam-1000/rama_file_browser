@@ -1,16 +1,18 @@
 import SwiftUI
 
 extension TagColor {
-    /// The system color for each standard Finder tag (D7).
+    /// The system color for each planet tag.
     var swatch: Color {
         switch self {
-        case .red: Color.red
-        case .orange: Color.orange
-        case .yellow: Color.yellow
-        case .green: Color.green
-        case .blue: Color.blue
-        case .purple: Color.purple
-        case .gray: Color.gray
+        case .mercury: Color.gray
+        case .venus: Color.orange
+        case .earth: Color.green
+        case .mars: Color.red
+        case .jupiter: Color.orange
+        case .saturn: Color.yellow
+        case .uranus: Color.cyan
+        case .neptune: Color.blue
+        case .pluto: Color.purple
         }
     }
 }
@@ -38,7 +40,7 @@ struct TagDots: View {
 #if DEBUG
 #Preview {
     VStack(spacing: 12) {
-        TagDots(tags: [.red, .green, .purple])
+        TagDots(tags: [.mercury, .earth, .mars])
         TagDots(tags: TagColor.allCases)
         TagDots(tags: [])
     }

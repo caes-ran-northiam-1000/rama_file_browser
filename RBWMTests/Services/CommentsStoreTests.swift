@@ -1,11 +1,11 @@
 import XCTest
 @testable import RBWM
 
-/// Comment file round trips, cross-instance concurrency, corruption and version checks.
+/// Comment file round trips, cross-instance concurrency, corruption, version checks, ownership and migration.
 final class CommentsStoreTests: XCTestCase {
-    private var folder = FileManager.default.temporaryDirectory
-        .appendingPathComponent("rbwm-comments-initial", isDirectory: true)
-    private let store = CommentsStore()
+    private var folder: URL!
+    private var storeRoot: URL!
+    private var store: CommentsStore!
 
     private static var fixturesURL: URL {
         URL(fileURLWithPath: #filePath)
@@ -15,24 +15,34 @@ final class CommentsStoreTests: XCTestCase {
     }
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-comments-\(UUID().uuidString)", isDirectory: true)
+        let id = UUID().uuidString
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("rbwm-comments-\(id)", isDirectory: true)
+        storeRoot = FileManager.default.temporaryDirectory.appendingPathComponent("rbwm-comments-store-\(id)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store = CommentsStore(storeDirectory: storeRoot)
     }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.removeItem(at: storeRoot)
     }
 
-    private func makeComment(_ text: String) -> Comment {
-        Comment(id: UUID(), authorId: "tester", authorName: "Tester",
+    private func makeComment(_ text: String, authorId: String = "tester") -> Comment {
+        Comment(id: UUID(), authorId: authorId, authorName: "Tester",
                 createdAt: Date(), editedAt: nil, text: text, replies: [])
     }
 
     func testMissingFileLoadsAsEmpty() async throws {
         let file = try await store.load(in: folder)
         XCTAssertTrue(file.items.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: CommentsStore.fileURL(in: folder).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL(in: folder).path))
+    }
+
+    func testCommentsAreStoredOutsideTheBrowsedFolder() async throws {
+        try await store.addComment(makeComment("Hello"), toItemNamed: "README.md", in: folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(CommentsStore.fileName).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(in: folder).path))
+        XCTAssertFalse(store.fileURL(in: folder).path.hasPrefix(folder.path))
     }
 
     func testCommentRoundTrip() async throws {
@@ -52,12 +62,19 @@ final class CommentsStoreTests: XCTestCase {
 
     func testConcurrentInstancesDoNotLoseCommentUpdates() async throws {
         let count = 32
-        let targetFolder = folder
+        guard let targetFolder = folder else {
+            XCTFail("folder should not be nil")
+            return
+        }
+        guard let root = storeRoot else {
+            XCTFail("storeRoot should not be nil")
+            return
+        }
         let comments = (0..<count).map { makeComment("comment \($0)") }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for comment in comments {
                 group.addTask {
-                    try await CommentsStore().addComment(
+                    try await CommentsStore(storeDirectory: root).addComment(
                         comment,
                         toItemNamed: "README.md",
                         in: targetFolder
@@ -81,13 +98,12 @@ final class CommentsStoreTests: XCTestCase {
 
     func testRenameDoesNotCreateCommentsFileWhenFolderHasNoComments() async throws {
         try await store.renameItem(from: "before.txt", to: "after.txt", in: folder)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: CommentsStore.fileURL(in: folder).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL(in: folder).path))
     }
 
     func testReplyCanBeEditedAndDeletedByItsAuthor() async throws {
         let root = makeComment("Root")
-        let reply = Comment(id: UUID(), authorId: NSUserName(), authorName: "Current User",
-                            createdAt: Date(), editedAt: nil, text: "Original reply", replies: [])
+        let reply = makeComment("Original reply", authorId: CommentIdentity.currentID)
         try await store.addComment(root, toItemNamed: "thread.txt", in: folder)
         try await store.addReply(reply, toThread: root.id, itemNamed: "thread.txt", in: folder)
         try await store.editComment(reply.id, itemNamed: "thread.txt", text: "Edited reply", in: folder)
@@ -100,8 +116,7 @@ final class CommentsStoreTests: XCTestCase {
 
     func testReplyCannotBeEditedOrDeletedByAnotherAuthor() async throws {
         let root = makeComment("Root")
-        let reply = Comment(id: UUID(), authorId: "somebody-else", authorName: "Someone Else",
-                            createdAt: Date(), editedAt: nil, text: "Their reply", replies: [])
+        let reply = makeComment("Their reply", authorId: "somebody-else")
         try await store.addComment(root, toItemNamed: "thread.txt", in: folder)
         try await store.addReply(reply, toThread: root.id, itemNamed: "thread.txt", in: folder)
         do {
@@ -114,9 +129,22 @@ final class CommentsStoreTests: XCTestCase {
         } catch { XCTAssertEqual(error as? CommentsError, .notAuthor) }
     }
 
+    func testLoginNameDoesNotGrantOwnership() async throws {
+        // A comment claiming the login name as its author must not be editable: ownership is the install ID.
+        let root = makeComment("Root")
+        let spoofed = makeComment("Spoofed", authorId: NSUserName())
+        try await store.addComment(root, toItemNamed: "thread.txt", in: folder)
+        try await store.addReply(spoofed, toThread: root.id, itemNamed: "thread.txt", in: folder)
+        do {
+            try await store.deleteComment(spoofed.id, itemNamed: "thread.txt", in: folder)
+            XCTFail("A login name must not confer ownership")
+        } catch { XCTAssertEqual(error as? CommentsError, .notAuthor) }
+    }
+
     func testCorruptFileThrowsAndIsNotOverwritten() async throws {
         let corrupt = try Data(contentsOf: Self.fixturesURL.appendingPathComponent("rbwm-comments_corrupt.json"))
-        let target = CommentsStore.fileURL(in: folder)
+        let target = store.fileURL(in: folder)
+        try FileManager.default.createDirectory(at: storeRoot, withIntermediateDirectories: true)
         try corrupt.write(to: target)
         do {
             _ = try await store.load(in: folder)
@@ -126,11 +154,28 @@ final class CommentsStoreTests: XCTestCase {
     }
 
     func testUnknownVersionIsRejected() async throws {
-        try Data(#"{ "version": 2, "items": {} }"#.utf8).write(to: CommentsStore.fileURL(in: folder))
+        try FileManager.default.createDirectory(at: storeRoot, withIntermediateDirectories: true)
+        try Data(#"{ "version": 2, "items": {} }"#.utf8).write(to: store.fileURL(in: folder))
         do {
             _ = try await store.load(in: folder)
             XCTFail("Expected version rejection")
         } catch { XCTAssertNotNil(error as? CommentsError) }
+    }
+
+    func testLegacyInFolderFileIsReadAndMigratedOnNextWriteWithoutBeingDeleted() async throws {
+        let legacy = folder.appendingPathComponent(CommentsStore.fileName)
+        try FileManager.default.copyItem(
+            at: Self.fixturesURL.appendingPathComponent("rbwm-comments_v1.json"),
+            to: legacy
+        )
+        let loaded = try await store.load(in: folder)
+        XCTAssertEqual(loaded.items["README.md"]?.first?.authorId, "john_doe")
+
+        try await store.addComment(makeComment("New"), toItemNamed: "new.txt", in: folder)
+        let migrated = try await store.load(in: folder)
+        XCTAssertNotNil(migrated.items["README.md"])
+        XCTAssertNotNil(migrated.items["new.txt"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path), "Legacy files are never deleted.")
     }
 
     func testMissingReplyTargetIsReported() async throws {
@@ -151,10 +196,10 @@ final class CommentsStoreTests: XCTestCase {
         } catch { XCTAssertEqual(error as? CommentsError, .targetNotFound) }
     }
 
-    func testValidFixtureLoads() async throws {
+    func testValidFixtureLoadsFromLegacyLocation() async throws {
         try FileManager.default.copyItem(
             at: Self.fixturesURL.appendingPathComponent("rbwm-comments_v1.json"),
-            to: CommentsStore.fileURL(in: folder)
+            to: folder.appendingPathComponent(CommentsStore.fileName)
         )
         let file = try await store.load(in: folder)
         XCTAssertEqual(file.items["README.md"]?.first?.authorId, "john_doe")

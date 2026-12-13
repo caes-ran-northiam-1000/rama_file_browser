@@ -4,8 +4,6 @@ import Foundation
 enum Location: Hashable, Codable, Sendable {
     case folder(URL)
     case recents
-    case starred
-    case pinned
     case tag(String)
     case search(SearchQuery)
     case smartFolder(SavedSearch)

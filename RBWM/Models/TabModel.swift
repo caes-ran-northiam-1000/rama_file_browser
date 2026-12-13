@@ -130,6 +130,11 @@ final class TabModel: Identifiable {
         scrollAnchor = nil
     }
 
+    func updateSearch(_ query: SearchQuery) {
+        guard case .search = location else { return }
+        location = .search(query)
+    }
+
     func goBack() {
         guard let previous = backStack.popLast() else { return }
         forwardStack.append(location)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Content column: navigation toolbar, path bar, filters and the selected content mode.
+/// Content column: navigation toolbar, path bar and the selected content mode.
 struct ContentArea: View {
     @Bindable var tab: TabModel
     @Bindable var window: WindowModel
@@ -16,6 +16,7 @@ struct ContentArea: View {
     let onAction: (FileItem, FileItemAction) -> Void
     let onBackgroundAction: (FolderBackgroundAction, URL) -> Void
     let onDrop: ([URL], URL) -> Void
+    @Binding var toolbarSearchModel: SearchModel?
 
     @State private var preparedItems: PreparedItems?
     @State private var paneCommentedNames: Set<String>?
@@ -44,19 +45,10 @@ struct ContentArea: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             BrowserToolbar(
                 tab: tab,
                 window: window,
-                onUp: {
-                    tab.goUp()
-                },
-                onHome: {
-                    tab.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser))
-                },
-                onRefresh: {
-                    onRefresh()
-                },
                 onSearch: { text, scope, naturalLanguage in
                     onSearch(text, scope, naturalLanguage)
                 },
@@ -70,32 +62,54 @@ struct ContentArea: View {
                 duplicateScanRunning: isDuplicateScanRunning,
                 onNewFolder: {
                     onNewFolder()
-                }
+                },
+                toolbarSearchModel: $toolbarSearchModel
             )
-            Divider()
-            if window.showPathBar, case .folder(let url) = tab.location {
-                BreadcrumbBar(url: url) { tab.navigate(to: .folder($0)) }
-                Divider()
-            }
-            if case .loaded = tab.loadState {
-                FilterBar(tab: tab)
-                Divider()
-            }
-            stateView
-                .background(Color.clear.contentShape(Rectangle()))
-                .contextMenu {
-                    if let folderURL = currentFolderURL {
-                        FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
+            Group {
+                if let toolbarSearchModel {
+                    SearchPanelView(model: toolbarSearchModel) {
+                        tab.navigate(to: .folder($0))
                     }
+                } else {
+                    stateView
                 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.clear.contentShape(Rectangle()))
+            .contextMenu {
+                if let folderURL = currentFolderURL {
+                    FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: tab.location) { _, location in
+            if case .search(let query) = location {
+                let root = query.root ?? toolbarSearchModel?.root ?? FileManager.default.homeDirectoryForCurrentUser
+                if let model = toolbarSearchModel,
+                   model.root.standardizedFileURL == root.standardizedFileURL {
+                    model.query = query.text
+                    model.scope = query.scope
+                    model.naturalLanguage = query.naturalLanguage
+                } else {
+                    let model = SearchModel(root: root, query: query.text)
+                    model.scope = query.scope
+                    model.naturalLanguage = query.naturalLanguage
+                    toolbarSearchModel = model
+                }
+            } else {
+                toolbarSearchModel = nil
+            }
+        }
         .onDisappear { duplicateScanTask?.cancel() }
         .task(id: commentLookupKey) {
             await refreshPaneComments()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
             Task { await refreshPaneComments() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmFindDuplicates)) { _ in
+            scanForDuplicates()
         }
         .sheet(isPresented: $isDuplicateResultsPresented) {
             if let duplicateScanResult, let duplicateScanRoot {
@@ -153,7 +167,8 @@ struct ContentArea: View {
     private var stateView: some View {
         switch tab.loadState {
         case .idle, .loading:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         case .failed(let message):
             EmptyStateView(
                 title: String(localized: "state.unavailable.title", defaultValue: "Can't show this location"),
@@ -215,7 +230,7 @@ struct ContentArea: View {
             query.root
         case .smartFolder(let savedSearch):
             savedSearch.query.root
-        case .recents, .starred, .pinned, .tag:
+        case .recents, .tag:
             nil
         }
     }
@@ -319,7 +334,8 @@ struct ContentArea: View {
                 )
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
     }
 

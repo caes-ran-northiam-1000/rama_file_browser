@@ -89,13 +89,23 @@ extension MainView {
         }()
         let root = scope == .global
             ? nil
-            : (folderURL(of: tab) ?? existingSearchRoot ?? FileManager.default.homeDirectoryForCurrentUser)
-        tab.navigate(to: .search(SearchQuery(
+            : (
+                toolbarSearchModel?.root
+                    ?? folderURL(of: tab)
+                    ?? existingSearchRoot
+                    ?? FileManager.default.homeDirectoryForCurrentUser
+            )
+        let query = SearchQuery(
             text: trimmed,
             scope: scope,
             root: root,
             naturalLanguage: scope == .global && naturalLanguage
-        )))
+        )
+        if case .search = tab.location {
+            tab.updateSearch(query)
+        } else {
+            tab.navigate(to: .search(query))
+        }
     }
 
     // MARK: Loading
@@ -141,12 +151,6 @@ extension MainView {
         case .recents:
             try await recentsStore.load()
             return await makeItems(try await recentsStore.resolvedURLs())
-        case .starred:
-            try await collectionsStore.load()
-            return await makeItems(try await collectionsStore.resolvedURLs(starred: true))
-        case .pinned:
-            try await collectionsStore.load()
-            return await makeItems(try await collectionsStore.resolvedURLs(starred: false))
         case .tag(let tagName):
             return try await searchService.search(tag: tagName, showHidden: window.showHidden)
         case .search(let query):

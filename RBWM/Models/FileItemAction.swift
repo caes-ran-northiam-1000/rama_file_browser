@@ -8,10 +8,6 @@ enum FileItemAction {
     case compress
     case getInfo
     case quickActions
-    case star
-    case unstar
-    case pin
-    case unpin
     case rename
     case duplicate
     case moveToBin
@@ -19,4 +15,5 @@ enum FileItemAction {
     case copyPath
     case reveal
     case addTag(TagColor)
+    case addToFavorites
 }

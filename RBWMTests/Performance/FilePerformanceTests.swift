@@ -15,6 +15,14 @@ final class FilePerformanceTests: XCTestCase {
         }
     }
 
+    /// Fails the run when an operation exceeds its budget. The defaults are conservative starting points.
+    /// Calibrate them on the reference machine and override with the environment key, so the gate reflects that hardware.
+    private func assertWithinBudget(_ elapsed: Duration, name: String, environmentKey: String, defaultSeconds: Double) {
+        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        let budget = ProcessInfo.processInfo.environment[environmentKey].flatMap(Double.init) ?? defaultSeconds
+        XCTAssertLessThanOrEqual(seconds, budget, "\(name) took \(seconds)s; budget is \(budget)s (\(environmentKey)).")
+    }
+
     func testListTenThousandFiles() async throws {
         try requirePerformanceRun()
         let root = fixtureRoot.appendingPathComponent("files-10000", isDirectory: true)
@@ -26,6 +34,7 @@ final class FilePerformanceTests: XCTestCase {
         let elapsed = start.duration(to: clock.now)
 
         XCTAssertEqual(items.count, 10_000)
+        assertWithinBudget(elapsed, name: "10,000 item listing", environmentKey: "RBWM_PERF_MAX_LIST_10K_SECONDS", defaultSeconds: 2)
         let attachment = XCTAttachment(string: "10,000 item listing: \(elapsed)")
         attachment.name = "10k directory listing"
         attachment.lifetime = .keepAlways
@@ -43,6 +52,7 @@ final class FilePerformanceTests: XCTestCase {
         let elapsed = start.duration(to: clock.now)
 
         XCTAssertEqual(items.count, 50_000)
+        assertWithinBudget(elapsed, name: "50,000 item listing", environmentKey: "RBWM_PERF_MAX_LIST_50K_SECONDS", defaultSeconds: 10)
         let attachment = XCTAttachment(string: "50,000 item listing: \(elapsed)")
         attachment.name = "50k directory listing"
         attachment.lifetime = .keepAlways
@@ -50,6 +60,17 @@ final class FilePerformanceTests: XCTestCase {
     }
 
     #if DEBUG
+    func testSortTenThousandItemsWithinBudget() throws {
+        try requirePerformanceRun()
+        let items = Self.previewItems(count: 10_000)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let sorted = FileSort.sorted(items, by: .name, ascending: true)
+        let elapsed = start.duration(to: clock.now)
+        XCTAssertEqual(sorted.count, 10_000)
+        assertWithinBudget(elapsed, name: "Sorting 10,000 items", environmentKey: "RBWM_PERF_MAX_SORT_10K_SECONDS", defaultSeconds: 0.5)
+    }
+
     func testSortTenThousandItemsPerformance() throws {
         try requirePerformanceRun()
         let items = Self.previewItems(count: 10_000)

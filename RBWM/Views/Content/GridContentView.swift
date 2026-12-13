@@ -16,6 +16,7 @@ struct GridContentView: View {
 
     @State private var selectionAnchorID: FileItem.ID?
     @State private var quickLookURL: URL?
+    @FocusState private var contentFocused: Bool
 
     private var allItems: [FileItem] { folders + files }
 
@@ -55,7 +56,17 @@ struct GridContentView: View {
             }
             .padding(16)
         }
-        .background(Color.clear.contentShape(Rectangle()))
+        .focusable()
+        .focused($contentFocused)
+        .focusEffectDisabled()
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    guard let folderURL else { return }
+                    onBackgroundAction(.openInTerminal, folderURL)
+                }
+        }
         .contextMenu {
             if let folderURL {
                 FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
@@ -97,11 +108,20 @@ struct GridContentView: View {
                     card(item)
                         .contentShape(Rectangle())
                         .id(item.id)
-                        .onTapGesture(count: 2) { onOpen(item) }
-                        .onTapGesture { select(item) }
+                        .onTapGesture(count: 2) {
+                            contentFocused = true
+                            onOpen(item)
+                        }
+                        .onTapGesture {
+                            contentFocused = true
+                            select(item)
+                        }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint("Click to select. Double-click to open.")
-                        .accessibilityAction(.default) { onOpen(item) }
+                        .accessibilityAction(.default) {
+                            contentFocused = true
+                            onOpen(item)
+                        }
                         .contextMenu { FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url }) }
                         .draggable(item.url)
                         .dropDestination(for: URL.self) { droppedURLs, _ in

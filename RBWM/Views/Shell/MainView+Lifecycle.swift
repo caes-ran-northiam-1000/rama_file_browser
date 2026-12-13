@@ -7,6 +7,7 @@ extension MainView {
         let tabID: UUID
         let location: Location
         let showHidden: Bool
+        let streamingSearchActive: Bool
     }
     struct DirectoryWatchKey: Hashable {
         let tabID: UUID
@@ -30,8 +31,16 @@ extension MainView {
 
     func attachLoadTask<V: View>(to view: V) -> some View {
         let tab = selectedTab
-        let key = LoadKey(tabID: tab.id, location: tab.location, showHidden: window.showHidden)
-        return view.task(id: key) { await load(tab) }
+        let key = LoadKey(
+            tabID: tab.id,
+            location: tab.location,
+            showHidden: window.showHidden,
+            streamingSearchActive: toolbarSearchModel != nil
+        )
+        return view.task(id: key) {
+            guard toolbarSearchModel == nil else { return }
+            await load(tab)
+        }
     }
 
     func attachActivityTask<V: View>(to view: V) -> some View {
@@ -83,6 +92,25 @@ extension MainView {
         directoryWatcher.start(watching: folder) { [self] in
             Task { @MainActor [self] in scheduleDirectoryRefresh(for: folder, tabID: tabID) }
         }
+        startDirectoryPolling(folder, tabID: tabID)
+    }
+
+    /// A directory watch reports entries being added or removed. It does not report edits to a file that is
+    /// already listed, so the visible folder is also re-checked every two seconds and refreshed on change.
+    private func startDirectoryPolling(_ folder: URL, tabID: UUID) {
+        directoryPollTask?.cancel()
+        directoryPollTask = Task { @MainActor in
+            var last = await DirectoryFingerprint.compute(folder, showHidden: window.showHidden)
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+                let current = await DirectoryFingerprint.compute(folder, showHidden: window.showHidden)
+                guard !Task.isCancelled else { return }
+                if let current, current != last {
+                    last = current
+                    scheduleDirectoryRefresh(for: folder, tabID: tabID)
+                }
+            }
+        }
     }
 
     private func scheduleDirectoryRefresh(for folder: URL, tabID: UUID) {
@@ -101,13 +129,28 @@ extension MainView {
     private func stopDirectoryWatching() {
         directoryRefreshTask?.cancel()
         directoryRefreshTask = nil
+        directoryPollTask?.cancel()
+        directoryPollTask = nil
         directoryWatcher.stop()
     }
 
     func handleOpenURLs(_ notification: Notification) {
         guard let urls = notification.object as? [URL], let firstURL = urls.first else { return }
-        let isSingleDirectory = urls.count == 1 &&
-            (try? firstURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-        if isSingleDirectory { selectedTab.navigate(to: .folder(firstURL)) } else { for url in urls { NSWorkspace.shared.open(url) } }
+        // Checking whether the URL is a folder reads the disk, so the decision is made off the main actor.
+        Task {
+            let isFirstFolder = await Self.isFolder(firstURL)
+            let isSingleFolder = urls.count == 1 && isFirstFolder
+            if isSingleFolder {
+                selectedTab.navigate(to: .folder(firstURL))
+            } else {
+                for url in urls { NSWorkspace.shared.open(url) }
+            }
+        }
+    }
+
+    private static func isFolder(_ url: URL) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }.value
     }
 }

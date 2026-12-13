@@ -58,13 +58,14 @@ final class PersistenceStoreTests: XCTestCase {
         XCTAssertEqual(loaded, original)
     }
 
-    func testFutureSchemaIsBackedUpAndFallsBackToDefault() async throws {
+    func testFutureSchemaIsLeftIntactAndFallsBackToDefault() async throws {
         let target = directory.appendingPathComponent("future.json")
         try Data(#"{"schemaVersion":99,"payload":["future"]}"#.utf8).write(to: target)
         let result = try await store.loadOrDefault([String].self, from: "future.json", default: ["safe"])
         XCTAssertEqual(result.value, ["safe"])
         XCTAssertNotNil(result.notice)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: target.appendingPathExtension("bak").path))
+        let kept = try String(contentsOf: target, encoding: .utf8)
+        XCTAssertTrue(kept.contains("\"schemaVersion\":99"))
     }
 
     func testMissingFileUsesDefaultWithoutNotice() async throws {
@@ -85,7 +86,8 @@ final class PersistenceStoreTests: XCTestCase {
         let target = directory.appendingPathComponent("broken.json")
         try Data("{ not json".utf8).write(to: target)
         _ = try await store.loadOrDefault([String].self, from: "broken.json", default: [])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("broken.json.bak").path))
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertTrue(names.contains { $0.hasPrefix("broken.json.") && $0.hasSuffix(".bak") })
     }
 
     func testStrictLoadThrowsOnCorruptFile() async throws {

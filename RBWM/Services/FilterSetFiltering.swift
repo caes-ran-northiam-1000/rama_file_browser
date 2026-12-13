@@ -8,9 +8,11 @@ enum FilterSetFiltering {
         filters: FilterSet,
         now: Date = Date(),
         gitStatus: GitStatus? = nil,
-        commentedNames: Set<String> = []
+        commentedNames: Set<String> = [],
+        gitEnabled: Bool = FeatureFlags.gitEnabled,
+        commentsEnabled: Bool = FeatureFlags.commentsEnabled
     ) -> [FileItem] {
-        guard !filters.isEmpty else { return items }
+        guard !filters.hasNoActiveFilters(gitEnabled: gitEnabled, commentsEnabled: commentsEnabled) else { return items }
 
         // Resolve values that are constant for the whole listing once, not once per row.
         let dateContext = DateFilterContext(now: now)
@@ -26,9 +28,9 @@ enum FilterSetFiltering {
             if !tagSearchTerms.isEmpty && !item.tagNames.contains(where: { tagName in
                 tagSearchTerms.contains { tagName.localizedCaseInsensitiveContains($0) }
             }) { return false }
-            if FeatureFlags.gitEnabled, !filters.git.isEmpty,
+            if gitEnabled, !filters.git.isEmpty,
                !matchesGit(item, filters: filters.git, status: gitStatus) { return false }
-            if FeatureFlags.commentsEnabled, let commentFilter = filters.comments {
+            if commentsEnabled, let commentFilter = filters.comments {
                 let hasComment = commentedNames.contains(item.name)
                 if commentFilter == .hasComments && !hasComment { return false }
                 if commentFilter == .noComments && hasComment { return false }

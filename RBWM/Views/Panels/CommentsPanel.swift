@@ -30,7 +30,7 @@ struct CommentsPanel: View {
                     .foregroundStyle(Color.textSecondary)
                 if let folderURL {
                     Button("Reveal comments file in Finder") {
-                        Self.reveal(CommentsStore.fileURL(in: folderURL))
+                        Self.reveal(CommentsStore.shared.fileURL(in: folderURL))
                     }
                 }
             } else if folderURL == nil {
@@ -65,7 +65,7 @@ struct CommentsPanel: View {
                                         }
                                     } else {
                                         Text(comment.text).font(.callout).textSelection(.enabled)
-                                        if comment.authorId == NSUserName() {
+                                        if comment.authorId == CommentIdentity.currentID {
                                             HStack {
                                                 Button("Edit") { editingCommentID = comment.id; editDraft = comment.text }
                                                 Button("Delete", role: .destructive) { Task { await deleteComment(comment.id) } }
@@ -85,7 +85,7 @@ struct CommentsPanel: View {
                                                 }
                                             } else {
                                                 Text(reply.text).font(.caption).textSelection(.enabled)
-                                                if reply.authorId == NSUserName() {
+                                                if reply.authorId == CommentIdentity.currentID {
                                                     HStack {
                                                         Button("Edit reply") { editingCommentID = reply.id; editDraft = reply.text }
                                                         Button("Delete reply", role: .destructive) { Task { await deleteComment(reply.id) } }
@@ -158,7 +158,7 @@ struct CommentsPanel: View {
         } catch let error as CommentsError {
             loadError = error
         } catch {
-            loadError = .unreadable(CommentsStore.fileURL(in: folderURL))
+            loadError = .unreadable(CommentsStore.shared.fileURL(in: folderURL))
         }
     }
 
@@ -189,14 +189,14 @@ struct CommentsPanel: View {
         defer { isSaving = false }
         let name = UserDefaults.standard.string(forKey: "rbwm.commentsDisplayName") ?? NSUserName()
         let comment = Comment(
-            id: UUID(), authorId: NSUserName(), authorName: name,
+            id: UUID(), authorId: CommentIdentity.currentID, authorName: name,
             createdAt: Date(), editedAt: nil, text: text, replies: []
         )
         do {
             try await store.addComment(comment, toItemNamed: itemName, in: folderURL)
             NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
             draft = ""
-            statusMessage = "Comment saved locally"
+            statusMessage = String(localized: "Comment saved locally")
             await loadComments()
         } catch {
             statusMessage = error.localizedDescription
@@ -211,7 +211,7 @@ struct CommentsPanel: View {
         defer { isSaving = false }
         let displayName = UserDefaults.standard.string(forKey: "rbwm.commentsDisplayName") ?? NSUserName()
         let reply = Comment(
-            id: UUID(), authorId: NSUserName(), authorName: displayName,
+            id: UUID(), authorId: CommentIdentity.currentID, authorName: displayName,
             createdAt: Date(), editedAt: nil, text: text, replies: []
         )
         do {
@@ -219,7 +219,7 @@ struct CommentsPanel: View {
             NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
             replyTargetID = nil
             replyDraft = ""
-            statusMessage = "Reply saved locally"
+            statusMessage = String(localized: "Reply saved locally")
             await loadComments()
         } catch {
             statusMessage = error.localizedDescription

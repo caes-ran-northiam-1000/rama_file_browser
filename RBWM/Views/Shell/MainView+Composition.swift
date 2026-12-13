@@ -71,6 +71,10 @@ extension MainView {
                 selectedID: window.selectedTabID,
                 gitStatus: nil,
                 onSelect: { window.selectTab($0) },
+                canGoBack: !current.backStack.isEmpty,
+                canGoForward: !current.forwardStack.isEmpty,
+                onBack: { current.goBack() },
+                onForward: { current.goForward() },
                 onNew: addTab,
                 onClose: closeTab,
                 showSidebar: window.showSidebar,
@@ -112,7 +116,10 @@ extension MainView {
         .onChange(of: current.selection) { _, selection in
             if !selection.isEmpty { window.inspectedFolderURL = nil }
         }
-        .onChange(of: window.selectedTabID) { _, _ in window.inspectedFolderURL = nil }
+        .onChange(of: window.selectedTabID) { _, _ in
+            window.inspectedFolderURL = nil
+            toolbarSearchModel = nil
+        }
         .overlay(alignment: .topTrailing) {
             if window.quickActionsOpen {
                 QuickActionsPanel(
@@ -155,7 +162,9 @@ extension MainView {
                                 NotificationCenter.default.post(name: .rbwmFindDuplicates, object: nil)
                             },
                             onOpenFolderInTerminal: { openFolderInTerminal(in: current) },
-                            openSearch: { openSearchWindow() },
+                            openSearch: {
+                                NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil)
+                            },
                             canScanForDuplicates: true,
                             duplicateScanRunning: false,
                             canSaveCurrentSearch: false,
@@ -201,13 +210,33 @@ extension MainView {
             commentedNames: commentedItemNames,
             onOpen: { open($0, in: tab) },
             onRefresh: { Task { await load(tab, recordRecent: false) } },
-            onSearch: { performSearch($0, scope: $1, naturalLanguage: $2, in: tab) },
+            onSearch: { text, scope, naturalLanguage in
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let root = toolbarSearchModel?.root
+                        ?? folderURL(of: tab)
+                        ?? FileManager.default.homeDirectoryForCurrentUser
+                    if let model = toolbarSearchModel {
+                        model.query = text
+                        model.scope = scope
+                        model.naturalLanguage = naturalLanguage
+                    } else {
+                        let model = SearchModel(root: root, query: text)
+                        model.scope = scope
+                        model.naturalLanguage = naturalLanguage
+                        toolbarSearchModel = model
+                    }
+                } else {
+                    toolbarSearchModel = nil
+                }
+                performSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
+            },
             onSaveSearch: { saveCurrentSearch(named: $0, in: tab) },
             onOpenFolderInTerminal: { openFolderInTerminal(in: tab) },
             onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
             onAction: { handle($0, action: $1, in: tab) },
             onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: tab) },
-            onDrop: { urls, folder in transfer(urls, into: folder, in: tab) }
+            onDrop: { urls, folder in transfer(urls, into: folder, in: tab) },
+            toolbarSearchModel: $toolbarSearchModel
         )
     }
 
@@ -241,7 +270,7 @@ extension MainView {
             }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmUndoFailed)) { notification in
                 if let message = notification.object as? String {
-                    showErrorMessage("Undo could not be completed: \(message)")
+                    showErrorMessage(String(localized: "Undo could not be completed: \(message)"))
                 }
             }
     }
@@ -254,9 +283,15 @@ extension MainView {
     }
 
     private func attachDialogs<V: View>(to view: V) -> some View {
-        attachBatchRenameDialog(to: attachErrorDialog(
+        attachViewOptionsPopover(to: attachBatchRenameDialog(to: attachErrorDialog(
             to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
-        ))
+        )))
+    }
+
+    private func attachViewOptionsPopover<V: View>(to view: V) -> some View {
+        view.popover(isPresented: $window.showViewOptions) {
+            ViewOptionsPopover(window: window, tab: selectedTab)
+        }
     }
 
     private func attachCreateDialogs<V: View>(to view: V) -> some View {
@@ -323,17 +358,12 @@ extension MainView {
     private func applyBatchRename(_ options: BatchRenameOptions) {
         guard let tabID = batchRenameTabID,
               let targetTab = window.tabs.first(where: { $0.id == tabID }) else {
-            showErrorMessage("The original tab is no longer available.")
+            showErrorMessage(String(localized: "The original tab is no longer available."))
             return
         }
         performBatchRename(batchRenameURLs, options: options, in: targetTab)
         batchRenameURLs = []
         batchRenameTabID = nil
-    }
-
-    private func openSearchWindow() {
-        let root = folderURL(of: selectedTab) ?? FileManager.default.homeDirectoryForCurrentUser
-        openWindow(value: SearchWindow(root: root, query: ""))
     }
 
 }

@@ -16,10 +16,16 @@ extension MainView {
             handleMutationAction(item, action: action, in: tab)
         case .getInfo, .quickActions:
             handleInspectorAction(item, action: action, in: tab)
-        case .star, .unstar, .pin, .unpin:
-            updateCollection(item, action: action, in: tab)
         case .addTag, .removeTag:
             handleTagAction(item, action: action, in: tab)
+        case .addToFavorites:
+            Task {
+                do {
+                    try await SidebarStore.shared.add(item.url)
+                } catch {
+                    showError(error)
+                }
+            }
         }
     }
 
@@ -103,36 +109,6 @@ extension MainView {
         }
     }
 
-    private func updateCollection(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
-        let requiresDirectory: Bool
-        switch action {
-        case .pin, .unpin:
-            requiresDirectory = true
-        default:
-            requiresDirectory = false
-        }
-        guard !requiresDirectory || item.isDirectory else { return }
-        Task {
-            do {
-                try await collectionsStore.load()
-                switch action {
-                case .star:
-                    try await collectionsStore.star(item.url)
-                    recordActivity(.star, item.name)
-                case .unstar:
-                    try await collectionsStore.unstar(item.url)
-                case .pin:
-                    try await collectionsStore.pin(item.url)
-                case .unpin:
-                    try await collectionsStore.unpin(item.url)
-                default:
-                    return
-                }
-                await reloadCollectionIfVisible(in: tab)
-            } catch { showError(error) }
-        }
-    }
-
     private func beginRename(_ item: FileItem, in tab: TabModel) {
         renameTarget = item
         renameTabID = tab.id
@@ -140,7 +116,7 @@ extension MainView {
         isRenamePresented = true
     }
 
-    private func duplicate(_ item: FileItem, in tab: TabModel) {
+    func duplicate(_ item: FileItem, in tab: TabModel) {
         Task {
             let didStart = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
                 let (_, undoOperation) = try await Task.detached {
@@ -149,7 +125,7 @@ extension MainView {
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
             }
             guard didStart else {
-                showErrorMessage("Another file operation is already running in this window.")
+                showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
@@ -171,7 +147,7 @@ extension MainView {
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
             }
             guard didStart else {
-                showErrorMessage("Another file operation is already running in this window.")
+                showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
@@ -195,7 +171,7 @@ extension MainView {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             if !pasteboard.writeObjects([item.url as NSURL]) {
-                showErrorMessage("The item could not be copied to the clipboard.")
+                showErrorMessage(String(localized: "The item could not be copied to the clipboard."))
             }
         case .copyPath:
             NSPasteboard.general.clearContents()
@@ -231,7 +207,7 @@ extension MainView {
             options: [.urlReadingFileURLsOnly: true]
         ) as? [URL] ?? []
         guard !urls.isEmpty else {
-            showErrorMessage("The clipboard does not contain any files to paste.")
+            showErrorMessage(String(localized: "The clipboard does not contain any files to paste."))
             return
         }
         Task {
@@ -244,7 +220,7 @@ extension MainView {
                 successful.append(url)
             }
             guard didStart else {
-                showErrorMessage("Another file operation is already running in this window.")
+                showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
             if !successful.isEmpty {
@@ -260,7 +236,7 @@ extension MainView {
 
     func beginCreateFolder(in folder: URL?, tab: TabModel? = nil) {
         guard let folder else {
-            showErrorMessage("Create folders while browsing a real folder.")
+            showErrorMessage(String(localized: "Create folders while browsing a real folder."))
             return
         }
         pendingCreateFolderURL = folder
@@ -278,7 +254,7 @@ extension MainView {
 
     func createFolder() {
         guard let parent = pendingCreateFolderURL ?? folderURL(of: selectedTab) else {
-            showErrorMessage("Create folders while browsing a real folder.")
+            showErrorMessage(String(localized: "Create folders while browsing a real folder."))
             return
         }
         let name = newFolderName
@@ -299,7 +275,7 @@ extension MainView {
 
     func createFile() {
         guard let parent = pendingCreateFolderURL ?? folderURL(of: selectedTab) else {
-            showErrorMessage("Create files while browsing a real folder.")
+            showErrorMessage(String(localized: "Create files while browsing a real folder."))
             return
         }
         let name = newFileName
@@ -344,7 +320,7 @@ extension MainView {
                     return process.terminationStatus
                 }.value
                 guard status == 0 else {
-                    showErrorMessage("Terminal could not open this folder.")
+                    showErrorMessage(String(localized: "Terminal could not open this folder."))
                     return
                 }
             } catch { showError(error) }
@@ -370,7 +346,9 @@ extension MainView {
                             try FileOperations().rename(renamedURL, to: item.name)
                         }.value
                     } catch {
-                        showErrorMessage("The file was renamed, but its comments could not be migrated and the file could not be restored: \(error.localizedDescription)")
+                        let baseMessage = String(localized: "The file was renamed, but its comments could not be migrated and the file could not be restored:")
+                        let message = "\(baseMessage) \(error.localizedDescription)"
+                        showErrorMessage(message)
                         return
                     }
                     throw error
@@ -426,7 +404,7 @@ extension MainView {
                 moved.append(url)
             }
             guard didStart else {
-                showErrorMessage("Another file operation is already running in this window.")
+                showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
             if !moved.isEmpty {

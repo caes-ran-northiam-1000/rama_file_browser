@@ -16,6 +16,7 @@ struct MainView: View {
     @State var panelWidth = Metrics.inspectorDefaultWidth
     @State var directoryWatcher = DirectoryWatcher()
     @State var directoryRefreshTask: Task<Void, Never>?
+    @State var directoryPollTask: Task<Void, Never>?
     @State var isNewFolderPresented = false
     @State var newFolderName = "Untitled Folder"
     @State var isNewFilePresented = false
@@ -41,18 +42,17 @@ struct MainView: View {
     @State var isBatchRenamePresented = false
     @State var batchRenameURLs: [URL] = []
     @State var batchRenameTabID: UUID?
+    @State var toolbarSearchModel: SearchModel?
 
     let activityLog: ActivityLog
     let fileSystem = FileSystemService()
     let searchService = SearchService()
     let recentsStore: RecentsStore
-    let collectionsStore: CollectionsStore
     let savedSearchStore: SavedSearchStore
 
     init(window: WindowModel) {
         self.window = window
         recentsStore = RecentsStore.shared
-        collectionsStore = CollectionsStore.shared
         activityLog = ActivityLog.shared
         savedSearchStore = SavedSearchStore.shared
     }

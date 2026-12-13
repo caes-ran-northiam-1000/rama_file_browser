@@ -44,8 +44,36 @@ final class WindowModel {
     var showViewOptions = false
     var terminalOpen = false
     var quickActionsOpen = false
+    var showingOptionsPanel = false
     var cornerStyle: CornerStyle = CornerStyle(rawValue: UserDefaults.standard.string(forKey: "rbwm.cornerStyle") ?? "medium") ?? .medium {
         didSet { UserDefaults.standard.set(cornerStyle.rawValue, forKey: "rbwm.cornerStyle") }
+    }
+
+    // Enhanced view options
+    var gridSpacing: CGFloat = UserDefaults.standard.double(forKey: "rbwm.gridSpacing") != 0
+        ? UserDefaults.standard.double(forKey: "rbwm.gridSpacing")
+        : 16 {
+        didSet { UserDefaults.standard.set(gridSpacing, forKey: "rbwm.gridSpacing") }
+    }
+    var textSize: CGFloat = UserDefaults.standard.double(forKey: "rbwm.textSize") != 0
+        ? UserDefaults.standard.double(forKey: "rbwm.textSize")
+        : 12 {
+        didSet { UserDefaults.standard.set(textSize, forKey: "rbwm.textSize") }
+    }
+    var labelPosition: LabelPosition = LabelPosition(rawValue: UserDefaults.standard.string(forKey: "rbwm.labelPosition") ?? "bottom") ?? .bottom {
+        didSet { UserDefaults.standard.set(labelPosition.rawValue, forKey: "rbwm.labelPosition") }
+    }
+    var showItemInfo: Bool = UserDefaults.standard.bool(forKey: "rbwm.showItemInfo") {
+        didSet { UserDefaults.standard.set(showItemInfo, forKey: "rbwm.showItemInfo") }
+    }
+    var showIconPreview: Bool = UserDefaults.standard.bool(forKey: "rbwm.showIconPreview") {
+        didSet { UserDefaults.standard.set(showIconPreview, forKey: "rbwm.showIconPreview") }
+    }
+    var backgroundStyle: BackgroundStyle = BackgroundStyle(rawValue: UserDefaults.standard.string(forKey: "rbwm.backgroundStyle") ?? "default") ?? .`default` {
+        didSet { UserDefaults.standard.set(backgroundStyle.rawValue, forKey: "rbwm.backgroundStyle") }
+    }
+    var backgroundColor: String = UserDefaults.standard.string(forKey: "rbwm.backgroundColor") ?? "#FFFFFF" {
+        didSet { UserDefaults.standard.set(backgroundColor, forKey: "rbwm.backgroundColor") }
     }
 
     init(initialTab: TabModel, sessionID: String = "default") {

@@ -31,6 +31,7 @@ struct EmptyStateView: View {
         }
         .frame(maxWidth: 360)
         .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     /// Opens System Settings at Privacy & Security (brief §7).

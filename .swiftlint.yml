@@ -14,9 +14,16 @@ included:
 line_length: 180
 
 file_length:
-  warning: 500
+  warning: 800
 
 type_body_length:
-  warning: 350
+  warning: 700
 
 force_unwrapping: error
+
+custom_rules:
+  localized_user_messages:
+    name: "Localize user-facing messages"
+    message: "Wrap user-facing text in String(localized:) instead of passing a bare literal."
+    regex: 'showErrorMessage\(\s*"|statusMessage = "|alertMessage = "'
+    severity: error

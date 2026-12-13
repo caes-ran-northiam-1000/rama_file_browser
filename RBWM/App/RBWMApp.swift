@@ -28,6 +28,31 @@ struct RBWMApp: App {
             AppCommands()
         }
 
+        // Windows spawned by "Open in New Window"
+        WindowGroup("Folder", for: FolderWindow.self) { $target in
+            if let target {
+                FolderWindowRoot(folderWindow: target, defaultViewMode: defaultViewMode)
+            } else {
+                EmptyView()
+            }
+        }
+        .commands {
+            AppCommands()
+        }
+
+        // Independent search windows
+        WindowGroup("Search", for: SearchWindow.self) { $target in
+            if let target {
+                SearchPanelView(initial: target)
+            } else {
+                EmptyView()
+            }
+        }
+        .defaultSize(width: 980, height: 640)
+        .commands {
+            AppCommands()
+        }
+
         Settings {
             SettingsView()
         }
@@ -58,6 +83,33 @@ private struct MainWindowRoot: View {
         }
         .task {
             guard windowModel == nil else { return }
+            let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
+            windowModel = WindowModel(initialTab: initialTab, sessionID: sessionID)
+        }
+    }
+}
+
+/// Root view for folder windows opened via "Open in New Window".
+@MainActor
+private struct FolderWindowRoot: View {
+    let folderWindow: FolderWindow
+    let defaultViewMode: ViewMode
+
+    @SceneStorage("rbwm.windowSessionID") private var sessionID = UUID().uuidString
+    @State private var windowModel: WindowModel?
+
+    var body: some View {
+        Group {
+            if let windowModel {
+                MainView(window: windowModel)
+            } else {
+                ProgressView()
+                    .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
+            }
+        }
+        .task {
+            guard windowModel == nil else { return }
+            let startLocation = Location.folder(folderWindow.url)
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
             windowModel = WindowModel(initialTab: initialTab, sessionID: sessionID)
         }

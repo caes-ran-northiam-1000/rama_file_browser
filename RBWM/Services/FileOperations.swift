@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 
 enum FileOperationError: Error, Equatable, LocalizedError, Sendable {
     case nameInUse(String)
@@ -30,12 +31,10 @@ struct FileOperations: Sendable {
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             throw FileOperationError.nameInUse(trimmedName)
         }
-        do {
-            try FileManager.default.moveItem(at: url, to: destination)
-            return destination
-        } catch {
-            throw FileOperationError.failed(error.localizedDescription)
-        }
+        // The check above gives the friendly message. The move itself refuses to replace anything
+        // that appears between the check and the move.
+        try Self.moveWithoutReplacing(url, to: destination)
+        return destination
     }
 
     /// Executes a multi-item rename with staging and rollback. All sources and destinations
@@ -213,7 +212,7 @@ struct FileOperations: Sendable {
         }
         guard Darwin.close(descriptor) == 0 else {
             let message = String(cString: strerror(errno))
-            try? FileManager.default.removeItem(at: destination)
+            Self.discard(destination)
             throw FileOperationError.failed(message)
         }
         return destination
@@ -241,7 +240,7 @@ struct FileOperations: Sendable {
         let archiveName = uniqueName("\(baseName).zip", existing: existing)
         let destination = parent.appendingPathComponent(archiveName)
         let staging = parent.appendingPathComponent(".rbwm-archive-\(UUID().uuidString).zip")
-        defer { try? FileManager.default.removeItem(at: staging) }
+        defer { Self.discard(staging) }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -267,7 +266,7 @@ struct FileOperations: Sendable {
 
         do {
             // Finalization fails rather than replacing a destination created during compression.
-            try FileManager.default.moveItem(at: staging, to: destination)
+            try Self.moveWithoutReplacing(staging, to: destination)
         } catch {
             throw FileOperationError.failed(
                 "The archive was created, but could not be safely placed: \(error.localizedDescription)"
@@ -307,23 +306,115 @@ struct FileOperations: Sendable {
         let name = uniqueName(url.lastPathComponent, existing: existing)
         let destination = folder.appendingPathComponent(name)
         let sameVolume = try Self.isSameVolume(url, folder)
-        do {
-            if copy || !sameVolume {
+        if copy || !sameVolume {
+            do {
                 try FileManager.default.copyItem(at: url, to: destination)
-            } else {
-                try FileManager.default.moveItem(at: url, to: destination)
-                return destination
+            } catch {
+                Self.discard(destination)
+                throw FileOperationError.failed(url.lastPathComponent)
             }
-        } catch {
-            throw FileOperationError.failed(url.lastPathComponent)
+            if copy { return destination }
+            // Remove the original only after the copy has been checked against it.
+            try Self.verifyCopy(source: url, destination: destination)
+            do {
+                _ = try trash(url)
+            } catch {
+                throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
+            }
+            return destination
         }
-        if copy { return destination }
-        do {
-            _ = try trash(url)
-        } catch {
-            throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
-        }
+        try Self.moveWithoutReplacing(url, to: destination)
         return destination
+    }
+
+    /// Moves `source` to `destination` only if nothing exists there. On one volume the check and the move are
+    /// a single atomic rename (RENAME_EXCL). Across volumes, a guarded move is used.
+    static func moveWithoutReplacing(_ source: URL, to destination: URL) throws {
+        let result = source.path.withCString { from in
+            destination.path.withCString { toPath in
+                Darwin.renamex_np(from, toPath, UInt32(RENAME_EXCL))
+            }
+        }
+        guard result != 0 else { return }
+        switch errno {
+        case EEXIST:
+            throw FileOperationError.nameInUse(destination.lastPathComponent)
+        case EXDEV:
+            guard !FileManager.default.fileExists(atPath: destination.path) else {
+                throw FileOperationError.nameInUse(destination.lastPathComponent)
+            }
+            do {
+                try FileManager.default.moveItem(at: source, to: destination)
+            } catch {
+                throw FileOperationError.failed(error.localizedDescription)
+            }
+        default:
+            throw FileOperationError.failed(String(cString: strerror(errno)))
+        }
+    }
+
+    /// Confirms a copy has the same entry count and total bytes as its source before the source is removed.
+    /// On mismatch the partial copy is removed and the source is left alone.
+    static func verifyCopy(source: URL, destination: URL) throws {
+        guard tally(source) == tally(destination) else {
+            discard(destination)
+            throw FileOperationError.failed(
+                "The copy of \(source.lastPathComponent) did not match the original, so the original was kept."
+            )
+        }
+    }
+
+    private struct Tally: Equatable {
+        let entries: Int
+        let bytes: Int64
+    }
+
+    private static func tally(_ url: URL) -> Tally {
+        var entries = 1
+        var bytes = byteCount(url)
+        if let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [.fileSizeKey], options: []
+        ) {
+            for case let child as URL in enumerator {
+                entries += 1
+                bytes += byteCount(child)
+            }
+        }
+        return Tally(entries: entries, bytes: bytes)
+    }
+
+    private static func byteCount(_ url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    }
+
+    /// Removes a temporary or partial item. Runs during cleanup, so failures are logged rather than thrown.
+    static func discard(_ url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            logger.error("A temporary item could not be removed")
+        }
+    }
+
+    private static let logger = Logger(subsystem: "com.rama.rbwm", category: "FileOperations")
+
+    /// Device and inode of the item at `url`. Undo compares it with the value recorded at creation.
+    static func identity(of url: URL) -> FileIdentity? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        let birth = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_birthtimespec.tv_nsec)
+        return FileIdentity(device: info.st_dev, inode: info.st_ino, birthNanoseconds: birth)
+    }
+
+    /// Trashes an item created by an operation, but only while it is still that same item.
+    /// Otherwise undo is refused, so it cannot remove something the user has since put in its place.
+    static func trashIfUnchanged(_ url: URL, expected: FileIdentity?) throws {
+        guard let expected, identity(of: url) == expected else {
+            throw FileOperationError.failed("\(url.lastPathComponent) changed after it was created, so undo was skipped.")
+        }
+        var resultingURL: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
     }
 
     private static func isValidName(_ name: String) -> Bool {
@@ -354,6 +445,14 @@ struct FileOperations: Sendable {
     }
 }
 
+/// Device, inode, and birth time of a file system item. Inode numbers can be reused after deletion,
+/// so the birth time is part of the identity: a replacement file will not match the original.
+struct FileIdentity: Equatable, Sendable {
+    let device: dev_t
+    let inode: ino_t
+    let birthNanoseconds: Int64
+}
+
 struct UndoableOperation: Sendable {
     let label: String
     let undo: @Sendable () async throws -> Void
@@ -362,18 +461,18 @@ struct UndoableOperation: Sendable {
 extension FileOperations {
     func createFolderUndoable(named name: String, in parent: URL) throws -> (URL, UndoableOperation) {
         let folder = try createFolder(named: name, in: parent)
+        let identity = Self.identity(of: folder)
         let operation = UndoableOperation(label: "New Folder") {
-            var resultingURL: NSURL?
-            try FileManager.default.trashItem(at: folder, resultingItemURL: &resultingURL)
+            try FileOperations.trashIfUnchanged(folder, expected: identity)
         }
         return (folder, operation)
     }
 
     func createFileUndoable(named name: String, in parent: URL) throws -> (URL, UndoableOperation) {
         let file = try createFile(named: name, in: parent)
+        let identity = Self.identity(of: file)
         let operation = UndoableOperation(label: "New File") {
-            var resultingURL: NSURL?
-            try FileManager.default.trashItem(at: file, resultingItemURL: &resultingURL)
+            try FileOperations.trashIfUnchanged(file, expected: identity)
         }
         return (file, operation)
     }
@@ -386,18 +485,18 @@ extension FileOperations {
 
     func duplicateUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
         let duplicateURL = try duplicate(url)
+        let identity = Self.identity(of: duplicateURL)
         let operation = UndoableOperation(label: "Duplicate") {
-            var resultingURL: NSURL?
-            try FileManager.default.trashItem(at: duplicateURL, resultingItemURL: &resultingURL)
+            try FileOperations.trashIfUnchanged(duplicateURL, expected: identity)
         }
         return (duplicateURL, operation)
     }
 
     func compressUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
         let archiveURL = try compress(url)
+        let identity = Self.identity(of: archiveURL)
         let operation = UndoableOperation(label: "Compress") {
-            var resultingURL: NSURL?
-            try FileManager.default.trashItem(at: archiveURL, resultingItemURL: &resultingURL)
+            try FileOperations.trashIfUnchanged(archiveURL, expected: identity)
         }
         return (archiveURL, operation)
     }
@@ -413,15 +512,17 @@ extension FileOperations {
             do {
                 try FileManager.default.copyItem(at: url, to: destination)
             } catch {
+                Self.discard(destination)
                 throw FileOperationError.failed(error.localizedDescription)
             }
+            let copyIdentity = Self.identity(of: destination)
             if copy {
                 let operation = UndoableOperation(label: "Copy") {
-                    var resultingURL: NSURL?
-                    try FileManager.default.trashItem(at: destination, resultingItemURL: &resultingURL)
+                    try FileOperations.trashIfUnchanged(destination, expected: copyIdentity)
                 }
                 return (destination, operation)
             }
+            try Self.verifyCopy(source: url, destination: destination)
             let originalBinURL: URL?
             do {
                 originalBinURL = try trash(url)
@@ -432,18 +533,17 @@ extension FileOperations {
                 if let originalBinURL {
                     try FileOperations().restoreFromBin(originalBinURL, to: url)
                 }
-                var resultingURL: NSURL?
-                try FileManager.default.trashItem(at: destination, resultingItemURL: &resultingURL)
+                try FileOperations.trashIfUnchanged(destination, expected: copyIdentity)
             }
             return (destination, operation)
         }
 
-        do {
-            try FileManager.default.moveItem(at: url, to: destination)
-        } catch {
-            throw FileOperationError.failed(error.localizedDescription)
-        }
+        try Self.moveWithoutReplacing(url, to: destination)
+        let movedIdentity = Self.identity(of: destination)
         let operation = UndoableOperation(label: "Move") {
+            guard FileOperations.identity(of: destination) == movedIdentity else {
+                throw FileOperationError.failed("\(destination.lastPathComponent) changed after it was moved, so undo was skipped.")
+            }
             guard !FileManager.default.fileExists(atPath: url.path) else {
                 throw FileOperationError.undoDestinationOccupied(url.lastPathComponent)
             }

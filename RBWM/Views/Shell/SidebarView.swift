@@ -1,6 +1,13 @@
 import SwiftUI
 
 /// Sidebar (design part 2, brief §9.3). Every row opens a real location in the current tab.
+/// A mounted volume with its display name resolved once, not on every render.
+private struct SidebarVolume: Identifiable {
+    let url: URL
+    let name: String
+    var id: URL { url }
+}
+
 struct SidebarView: View {
     let current: Location
     let savedSearches: [SavedSearch]
@@ -10,7 +17,8 @@ struct SidebarView: View {
 
     @Environment(\.rbwmTextScale) private var textScale
     @State private var navigationExpanded = true
-    @State private var volumes: [URL] = []
+    @State private var volumes: [SidebarVolume] = []
+    @State private var favoriteNames: [URL: String] = [:]
     @State private var customFavorites: [URL] = []
     @State private var favoriteMessage: String?
     @State private var favoriteStore = SidebarStore.shared
@@ -45,12 +53,15 @@ struct SidebarView: View {
 
     /// Tag aliases from D7. Each one opens the standard Finder color.
     private static let tags: [TagShortcut] = [
-        TagShortcut(alias: "Important", color: .red),
-        TagShortcut(alias: "Work", color: .orange),
-        TagShortcut(alias: "Personal", color: .yellow),
-        TagShortcut(alias: "Complete", color: .green),
-        TagShortcut(alias: "Archive", color: .blue),
-        TagShortcut(alias: "Review", color: .purple)
+        TagShortcut(alias: "Mercury", color: .mercury),
+        TagShortcut(alias: "Venus", color: .venus),
+        TagShortcut(alias: "Earth", color: .earth),
+        TagShortcut(alias: "Mars", color: .mars),
+        TagShortcut(alias: "Jupiter", color: .jupiter),
+        TagShortcut(alias: "Saturn", color: .saturn),
+        TagShortcut(alias: "Uranus", color: .uranus),
+        TagShortcut(alias: "Neptune", color: .neptune),
+        TagShortcut(alias: "Pluto", color: .pluto)
     ]
 
     var body: some View {
@@ -70,9 +81,8 @@ struct SidebarView: View {
 
                 if navigationExpanded {
                     sectionTitle("Devices")
-                    ForEach(volumes, id: \.self) { url in
-                        row(FileManager.default.displayName(atPath: url.path), symbol: "externaldrive",
-                            location: .folder(url))
+                    ForEach(volumes) { volume in
+                        row(volume.name, symbol: "externaldrive", location: .folder(volume.url))
                     }
 
                     Text("Favorites")
@@ -81,15 +91,15 @@ struct SidebarView: View {
                         .padding(.top, 10)
                         .padding(.horizontal, 8)
                         .dropDestination(for: URL.self) { urls, _ in
-                            guard let url = urls.first else { return false }
-                            Task { await addFavorite(url) }
+                            guard !urls.isEmpty else { return false }
+                            Task { await addFavorites(urls) }
                             return true
                         }
                     ForEach(Self.favorites) { shortcut in
                         row(shortcut.title, symbol: "folder", location: .folder(shortcut.url))
                     }
                     ForEach(customFavorites, id: \.self) { favorite in
-                        row(FileManager.default.displayName(atPath: favorite.path), symbol: "folder.badge.plus", location: .folder(favorite))
+                        row(favoriteNames[favorite] ?? favorite.lastPathComponent, symbol: "folder.badge.plus", location: .folder(favorite))
                             .draggable(favorite)
                             .dropDestination(for: URL.self) { urls, _ in
                                 guard let source = urls.first else { return false }
@@ -109,10 +119,6 @@ struct SidebarView: View {
 
                     sectionTitle("Recent")
                     row("Recent", symbol: "clock", location: .recents)
-
-                    sectionTitle("Collections")
-                    row("Starred", symbol: "star", location: .starred)
-                    row("Pinned", symbol: "pin", location: .pinned)
 
                     sectionTitle("Smart Folders")
                     ForEach(savedSearches) { savedSearch in
@@ -138,13 +144,13 @@ struct SidebarView: View {
             volumes = await Self.loadVolumes()
             do {
                 try await favoriteStore.load()
-                customFavorites = await favoriteStore.urls()
+                await reloadFavorites()
             } catch {
                 favoriteMessage = error.localizedDescription
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreSidebarFavoritesChanged)) { _ in
-            Task { customFavorites = await favoriteStore.urls() }
+            Task { await reloadFavorites() }
         }
         .alert("Favorites", isPresented: Binding(
             get: { favoriteMessage != nil },
@@ -156,10 +162,22 @@ struct SidebarView: View {
         }
     }
 
-    private func addFavorite(_ url: URL) async {
+    /// Reloads favorites and resolves their display names off the main actor.
+    private func reloadFavorites() async {
+        let urls = await favoriteStore.urls()
+        customFavorites = urls
+        favoriteNames = await Task.detached { () -> [URL: String] in
+            Dictionary(urls.map { ($0, FileManager.default.displayName(atPath: $0.path)) },
+                       uniquingKeysWith: { first, _ in first })
+        }.value
+    }
+
+    private func addFavorites(_ urls: [URL]) async {
         do {
-            try await favoriteStore.add(url)
-            customFavorites = await favoriteStore.urls()
+            for url in urls {
+                try await favoriteStore.add(url)
+            }
+            await reloadFavorites()
         } catch {
             favoriteMessage = error.localizedDescription
         }
@@ -168,7 +186,7 @@ struct SidebarView: View {
     private func removeFavorite(_ url: URL) async {
         do {
             try await favoriteStore.remove(url)
-            customFavorites = await favoriteStore.urls()
+            await reloadFavorites()
         } catch {
             favoriteMessage = error.localizedDescription
         }
@@ -177,7 +195,7 @@ struct SidebarView: View {
     private func moveFavorite(_ source: URL, before destination: URL) async {
         do {
             try await favoriteStore.move(source, before: destination)
-            customFavorites = await favoriteStore.urls()
+            await reloadFavorites()
         } catch {
             favoriteMessage = error.localizedDescription
         }
@@ -194,40 +212,40 @@ struct SidebarView: View {
     private func row(_ title: String, symbol: String, location: Location) -> some View {
         let isCurrent = current == location
         let isHovered = hoveredLocation == location
-        return Button { onSelect(location) } label: {
-            Label {
-                Text(title)
-            } icon: {
-                if symbol == "folder" || symbol == "folder.badge.plus" {
-                    FileGlyph(glyph: FileGlyphMapping.folder, size: 15)
-                } else {
-                    Image(systemName: symbol)
-                }
+        return HStack(spacing: 6) {
+            if symbol == "folder" || symbol == "folder.badge.plus" {
+                SystemFolderIcon(size: 15)
+            } else {
+                Image(systemName: symbol)
             }
-                .font(.system(size: 13 * textScale, weight: isCurrent ? .semibold : .regular))
+            Text(title)
+                .font(.system(size: 15.6 * textScale, weight: isCurrent ? .semibold : .regular))
                 .foregroundStyle(Color.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer()
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, 3.5)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             isCurrent ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
         )
+        .onTapGesture { onSelect(location) }
         .onHover { hovered in
             hoveredLocation = hovered ? location : (hoveredLocation == location ? nil : hoveredLocation)
         }
     }
 
-    /// Mount enumeration runs off the main thread (brief §1).
-    private static func loadVolumes() async -> [URL] {
-        await Task.detached { () -> [URL] in
+    /// Mount enumeration and display names run off the main thread (brief §1).
+    private static func loadVolumes() async -> [SidebarVolume] {
+        await Task.detached { () -> [SidebarVolume] in
             let mounted = FileManager.default.mountedVolumeURLs(
                 includingResourceValuesForKeys: nil,
                 options: [.skipHiddenVolumes]
             ) ?? []
-            return mounted.sorted { $0.path == "/" || $0.path < $1.path }
+            return mounted
+                .sorted { $0.path == "/" || $0.path < $1.path }
+                .map { SidebarVolume(url: $0, name: FileManager.default.displayName(atPath: $0.path)) }
         }.value
     }
 }

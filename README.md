@@ -5,7 +5,7 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 ## Features
 
 - Multi-tab browser with back/forward/up navigation, per-tab view/sort/filter state and session restoration.
-- Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents, Starred, Pinned, Smart Folders and Finder tags.
+- Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents, Smart Folders and Finder tags.
 - Grid, List and Columns views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls.
 - File operations: create folder/file, rename, preview-first batch rename, duplicate, copy/move, Finder Bin, name-collision handling, staged rename rollback and native UndoManager integration.
 - Duplicate detection using file-size grouping followed by streaming SHA-256. Results are read-only; RBWM never automatically deletes a duplicate.
@@ -47,7 +47,7 @@ swiftlint lint --strict
 
 The CI script regenerates RBWM.xcodeproj from project.yml, validates the plist and shell scripts, runs ShellCheck and strict SwiftLint, enables code coverage, and builds/tests the shared RBWM scheme, including unit and UI tests. Set RESULT_BUNDLE=/path/to/results.xcresult to preserve an Xcode result bundle.
 
-The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon and Intel runners. A separate opt-in performance job creates 10,000- and 50,000-file fixtures and records listing/sort measurements:
+The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon. A separate opt-in performance job creates 10,000- and 50,000-file fixtures and records listing/sort measurements:
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -62,7 +62,7 @@ Xcode products are placed under build/<Configuration>/; the Debug app is build/D
 RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no App Store distribution, no notarization, App Sandbox disabled and Hardened Runtime disabled. It is not configured as a generally distributable signed product.
 
 - Preferences and per-window sessions are stored in UserDefaults. Session schema v4 persists ordinary tab state and migrates earlier single- and dual-pane sessions into the standard tab strip.
-- Recents, collections, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
+- Recents, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
 - Comments remain in each containing folder's .rbwm-comments file. An advisory lock under Application Support serializes cooperating RBWM processes without creating lock files in browsed folders.
 - Duplicate detection reads regular file bytes to calculate SHA-256 and does not modify, move or delete source files.
 - Metadata inspection reads filesystem metadata only; it does not read document content.

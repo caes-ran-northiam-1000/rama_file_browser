@@ -1,6 +1,6 @@
 import Foundation
 
-/// A bookmark plus the last known path. Lets Recent, Starred and Pinned
+/// A bookmark plus the last known path. Lets Recents
 /// survive moves (brief §8.10). Resolve with URL(resolvingBookmarkData:).
 struct FileRef: Identifiable, Hashable, Codable, Sendable {
     let id: UUID

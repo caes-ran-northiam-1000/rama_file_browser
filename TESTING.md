@@ -16,7 +16,7 @@ swiftlint lint --strict
 
 The CI script regenerates the project, runs strict SwiftLint, enables code coverage, then runs the RBWM scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen and SwiftLint installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
 
-The GitHub Actions workflow runs on macOS 26 Apple Silicon and Intel. Performance tests are opt-in and run in a dedicated job:
+The GitHub Actions workflow runs on macOS 26 Apple Silicon. Performance tests are opt-in and run in a dedicated job:
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -115,15 +115,14 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Folders remain before files in ascending and descending order.
 - [ ] Selection and sort state survive tab switches and relaunch.
 
-## M10 — Search, filters and collections
+## M10 — Search and filters
 
 - [ ] Current-folder and recursive search return the expected local results.
 - [ ] Hidden files follow the Show Hidden preference in browse, search and duplicate scan.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
 - [ ] Type/date/size/tag/comment filters combine as AND. Saved Git filters are ignored while Git is disabled.
 - [ ] Smart Folders survive relaunch, preserve query and filters, update by case-insensitive name and can be deleted.
-- [ ] Starred, Pinned and Recents survive relaunch; stale bookmarks are pruned.
-- [ ] Symlink aliases do not create duplicate Starred/Pinned entries.
+- [ ] Recents survive relaunch; stale bookmarks are pruned.
 
 ## M11 — Quick Actions, Activity and Settings
 
@@ -161,7 +160,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M14 — Production quality
 
-- [ ] macOS CI passes on both macOS 26 Apple Silicon and Intel.
+- [ ] macOS CI passes on macOS 26 Apple Silicon.
 - [ ] CI runs `plutil`, Bash syntax checks, ShellCheck and strict SwiftLint before Xcode build/test.
 - [ ] GitHub Actions dependencies are pinned to immutable commit SHAs.
 - [ ] Xcode result bundles are uploaded for failed CI runs and performance runs.

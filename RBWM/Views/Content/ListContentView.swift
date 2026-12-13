@@ -17,12 +17,10 @@ struct ListContentView: View {
         Table(items, selection: $selection) {
             TableColumn("Name") { item in
                 HStack(spacing: 7) {
-                    FileGlyph(
-                        glyph: item.isDirectory ? FileGlyphMapping.folder : FileGlyphMapping.glyph(for: item.contentType),
-                        size: 16 * cardSize.scale
-                    )
+                    SystemFileIcon(item: item, size: 16 * cardSize.scale)
                     Text(item.name).lineLimit(1).truncationMode(.middle)
                 }
+                .draggable(item.url)
             }
             .width(min: 180 * cardSize.scale, ideal: 260 * cardSize.scale)
             TableColumn("Date Modified") { item in
@@ -48,6 +46,14 @@ struct ListContentView: View {
         }
         .font(.system(size: 12 * textScale * cardSize.scale))
         .tint(Color.cardSelected)
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    guard let folderURL else { return }
+                    onBackgroundAction(.openInTerminal, folderURL)
+                }
+        }
         .contextMenu(forSelectionType: FileItem.ID.self) { ids in
             if let item = items.first(where: { ids.contains($0.id) }) {
                 FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url })

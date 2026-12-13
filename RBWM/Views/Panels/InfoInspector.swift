@@ -5,34 +5,52 @@ import SwiftUI
 struct InfoInspector: View {
     let item: FileItem?
     let folderURL: URL?
-    var onToggleTag: (URL, TagColor, Bool) -> Void = { _, _, _ in }
+    var onClose: () -> Void = {}
 
     @State private var metadata: FileMetadata?
     @State private var metadataError: String?
+    @State private var commentsFile = CommentsFile()
+    @State private var draft = ""
+    @State private var loadError: CommentsError?
+    @State private var statusMessage: String?
+    @State private var isSaving = false
+    @State private var editingCommentID: UUID?
+    @State private var editDraft = ""
+    @State private var replyTargetID: UUID?
+    @State private var replyDraft = ""
+    @State private var store = CommentsStore.shared
 
     private var inspectedURL: URL? { item?.url ?? folderURL }
     private var displayedName: String { item?.name ?? folderURL?.lastPathComponent ?? "Get Info" }
-    private var displayedTags: [String] { item?.tagNames ?? [] }
+    private var itemName: String? { item?.name }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     if let item {
-                        ThumbnailView(item: item, size: 44)
+                        SystemFileIcon(item: item, size: 44)
                         Text(displayedName).font(.headline).lineLimit(2).textSelection(.enabled)
                     } else if folderURL != nil {
-                        FileGlyph(glyph: FileGlyphMapping.folder, size: 36)
+                        SystemFolderIcon(size: 36)
                         Text(displayedName).font(.headline).lineLimit(2).textSelection(.enabled)
                     } else {
                         Image(systemName: "info.circle").font(.title2)
                         Text("Get Info").font(.headline)
                     }
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.textPrimary)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(Color.secondary.opacity(0.2)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Close panel")
                 }
                 Divider()
                 if let inspectedURL {
-                    tagPicker(for: inspectedURL)
-                    Divider()
                     if let item {
                         metadataRow("Kind", value: item.isDirectory ? "Folder" : item.kind)
                         metadataRow("Size", value: item.isDirectory ? "—" : ByteFormat.string(from: item.size))
@@ -64,6 +82,8 @@ struct InfoInspector: View {
                         .font(.callout)
                         .foregroundStyle(Color.textSecondary)
                 }
+                Divider()
+                commentsSection
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,6 +103,205 @@ struct InfoInspector: View {
                 metadata = nil
                 metadataError = error.localizedDescription
             }
+        }
+        .task(id: commentsTaskKey) { await loadComments() }
+    }
+
+    private var commentsTaskKey: String {
+        "\(folderURL?.path ?? "")|\(itemName ?? "")"
+    }
+
+    @ViewBuilder
+    private var commentsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Comments")
+                .font(.headline)
+            if let loadError {
+                Text(loadError.userMessage)
+                    .font(.callout)
+                    .foregroundStyle(Color.textSecondary)
+                if let folderURL {
+                    Button("Reveal comments file in Finder") {
+                        CommentsPanel.reveal(CommentsStore.shared.fileURL(in: folderURL))
+                    }
+                }
+            } else if folderURL == nil {
+                Text("Open a folder to view local item comments.")
+                    .font(.callout)
+                    .foregroundStyle(Color.textSecondary)
+            } else if let itemName {
+                let comments = commentsFile.items[itemName] ?? []
+                if comments.isEmpty {
+                    Text("No comments yet")
+                        .font(.callout)
+                        .foregroundStyle(Color.textSecondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(comments.sorted { $0.createdAt < $1.createdAt }) { comment in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(comment.authorName).font(.caption.weight(.semibold))
+                                    Spacer()
+                                    Text(comment.createdAt, style: .date).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                if editingCommentID == comment.id {
+                                    TextEditor(text: $editDraft).frame(minHeight: 52, maxHeight: 90)
+                                    HStack {
+                                        Button("Save") { Task { await saveEdit(comment.id) } }
+                                        Button("Cancel") { editingCommentID = nil }
+                                    }
+                                } else {
+                                    Text(comment.text).font(.callout).textSelection(.enabled)
+                                    if comment.authorId == CommentIdentity.currentID {
+                                        HStack {
+                                            Button("Edit") { editingCommentID = comment.id; editDraft = comment.text }
+                                            Button("Delete", role: .destructive) { Task { await deleteComment(comment.id) } }
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .font(.caption)
+                                    }
+                                }
+                                ForEach(comment.replies) { reply in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("↳ \(reply.authorName)").font(.caption.weight(.semibold))
+                                        if editingCommentID == reply.id {
+                                            TextEditor(text: $editDraft).frame(minHeight: 44, maxHeight: 76)
+                                            HStack {
+                                                Button("Save") { Task { await saveEdit(reply.id) } }
+                                                Button("Cancel") { editingCommentID = nil }
+                                            }
+                                        } else {
+                                            Text(reply.text).font(.caption).textSelection(.enabled)
+                                            if reply.authorId == CommentIdentity.currentID {
+                                                HStack {
+                                                    Button("Edit reply") { editingCommentID = reply.id; editDraft = reply.text }
+                                                    Button("Delete reply", role: .destructive) { Task { await deleteComment(reply.id) } }
+                                                }
+                                                .buttonStyle(.borderless)
+                                                .font(.caption2)
+                                            }
+                                        }
+                                    }
+                                    .padding(.leading, 10)
+                                }
+                                Button("Reply") {
+                                    replyTargetID = comment.id
+                                    replyDraft = ""
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.caption)
+                                if replyTargetID == comment.id {
+                                    TextField("Write a reply…", text: $replyDraft)
+                                        .textFieldStyle(.roundedBorder)
+                                    HStack {
+                                        Button("Send") { Task { await postReply(to: comment.id) } }
+                                            .disabled(replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                                        Button("Cancel") { replyTargetID = nil }
+                                            .buttonStyle(.borderless)
+                                    }
+                                }
+                            }
+                            .padding(8)
+                            .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                TextEditor(text: $draft)
+                    .font(.callout)
+                    .frame(minHeight: 72, maxHeight: 120)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+                HStack {
+                    if let statusMessage { Text(statusMessage).font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Post") { Task { await postComment() } }
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                }
+            } else {
+                Text("Select a file to view or add comments.")
+                    .font(.callout)
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
+    }
+
+    private func loadComments() async {
+        guard let folderURL else {
+            commentsFile = CommentsFile()
+            loadError = nil
+            statusMessage = nil
+            return
+        }
+        do {
+            commentsFile = try await store.load(in: folderURL)
+            loadError = nil
+        } catch let error as CommentsError {
+            loadError = error
+        } catch {
+            loadError = .unreadable(CommentsStore.shared.fileURL(in: folderURL))
+        }
+    }
+
+    private func saveEdit(_ id: UUID) async {
+        guard let folderURL, let itemName else { return }
+        do {
+            try await store.editComment(id, itemNamed: itemName, text: editDraft, in: folderURL)
+            NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+            editingCommentID = nil
+            await loadComments()
+        } catch { statusMessage = error.localizedDescription }
+    }
+
+    private func deleteComment(_ id: UUID) async {
+        guard let folderURL, let itemName else { return }
+        do {
+            try await store.deleteComment(id, itemNamed: itemName, in: folderURL)
+            NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+            await loadComments()
+        } catch { statusMessage = error.localizedDescription }
+    }
+
+    private func postComment() async {
+        guard let folderURL, let itemName else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        isSaving = true
+        defer { isSaving = false }
+        let name = UserDefaults.standard.string(forKey: "rbwm.commentsDisplayName") ?? NSUserName()
+        let comment = Comment(
+            id: UUID(), authorId: CommentIdentity.currentID, authorName: name,
+            createdAt: Date(), editedAt: nil, text: text, replies: []
+        )
+        do {
+            try await store.addComment(comment, toItemNamed: itemName, in: folderURL)
+            NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+            draft = ""
+            statusMessage = String(localized: "Comment saved locally")
+            await loadComments()
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func postReply(to rootID: UUID) async {
+        guard let folderURL, let itemName else { return }
+        let text = replyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        isSaving = true
+        defer { isSaving = false }
+        let displayName = UserDefaults.standard.string(forKey: "rbwm.commentsDisplayName") ?? NSUserName()
+        let reply = Comment(
+            id: UUID(), authorId: CommentIdentity.currentID, authorName: displayName,
+            createdAt: Date(), editedAt: nil, text: text, replies: []
+        )
+        do {
+            try await store.addReply(reply, toThread: rootID, itemNamed: itemName, in: folderURL)
+            NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+            replyTargetID = nil
+            replyDraft = ""
+            statusMessage = String(localized: "Reply saved locally")
+            await loadComments()
+        } catch {
+            statusMessage = error.localizedDescription
         }
     }
 
@@ -109,39 +328,6 @@ struct InfoInspector: View {
             ].compactMap { $0 }.joined(separator: ", "))
             if value.isSymbolicLink, let destination = value.symbolicLinkDestination {
                 metadataRow("Link Target", value: destination)
-            }
-        }
-    }
-
-    private func tagPicker(for url: URL) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Tags").font(.caption).foregroundStyle(Color.textSecondary)
-            ForEach(TagColor.allCases, id: \.self) { color in
-                let name = TagService.finderName(for: color)
-                let isApplied = displayedTags.contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
-                Button {
-                    onToggleTag(url, color, isApplied)
-                } label: {
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(color.swatch)
-                            .frame(width: 28, height: 28)
-                            .overlay {
-                                Circle().strokeBorder(isApplied ? Color.textPrimary : Color.clear, lineWidth: 2)
-                            }
-                        Text(name).foregroundStyle(Color.textPrimary)
-                        Spacer(minLength: 0)
-                        if isApplied {
-                            Image(systemName: "checkmark").foregroundStyle(Color.textSecondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(name) tag")
-                .accessibilityValue(isApplied ? "Applied" : "Not applied")
-                .help(isApplied ? "Remove \(name) tag" : "Add \(name) tag")
             }
         }
     }

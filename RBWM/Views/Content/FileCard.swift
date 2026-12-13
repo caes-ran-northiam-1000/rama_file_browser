@@ -16,7 +16,7 @@ struct FileCard: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ThumbnailView(item: item, size: 40 * cardSize.scale)
+            SystemFileIcon(item: item, size: 40 * cardSize.scale)
             Text(item.name)
                 .font(.system(size: 11 * textScale * cardSize.scale))
                 .foregroundStyle(Color.textPrimary)

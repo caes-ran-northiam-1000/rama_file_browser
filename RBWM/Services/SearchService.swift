@@ -77,7 +77,8 @@ struct SearchService: Sendable {
     func search(
         tag: String,
         under root: URL = FileManager.default.homeDirectoryForCurrentUser,
-        showHidden: Bool = false
+        showHidden: Bool = false,
+        limit: Int = SearchService.defaultLimit
     ) async throws -> [FileItem] {
         let worker = Task.detached(priority: .utility) {
             let options: FileManager.DirectoryEnumerationOptions = showHidden
@@ -94,6 +95,8 @@ struct SearchService: Sendable {
                 guard let item = try? FileItem(url: url) else { continue }
                 if item.tagNames.contains(where: { $0.localizedCaseInsensitiveContains(tag) }) {
                     matches.append(item)
+                    // Same bound the streaming search applies, so a tag over a large home folder stays responsive.
+                    if matches.count >= limit { break }
                 }
             }
             return matches
@@ -188,6 +191,9 @@ struct SearchService: Sendable {
         return false
     }
 
+    /// Folders skipped during recursive search unless the search term names them.
+    private static let heavyDirectoryNames: Set<String> = [".git", "node_modules", ".build", "DerivedData"]
+
     /// Recursive walk. Names are matched from the URL, and a `FileItem` (which reads about ten
     /// resource keys) is only built for actual matches. Returns true if the limit was hit.
     private static func walk(
@@ -213,8 +219,11 @@ struct SearchService: Sendable {
                 batcher.add(item)
                 if batcher.total >= limit { return true }
             }
-            // Matches inside dependency folders are almost never wanted and the folders are huge.
-            if name == "node_modules" { enumerator.skipDescendants() }
+            // Dependency and build folders are huge and rarely searched by accident. Descend into them
+            // only when the search names the folder itself.
+            if Self.heavyDirectoryNames.contains(name), !matcher.matches(name) {
+                enumerator.skipDescendants()
+            }
         }
         return false
     }

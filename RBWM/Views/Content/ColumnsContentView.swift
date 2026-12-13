@@ -39,7 +39,14 @@ struct ColumnsContentView: View {
                     }
                     .frame(width: 230 * cardSize.scale)
                     .background(Color.cardBackground.opacity(index.isMultiple(of: 2) ? 0.25 : 0.45))
-                    .background(Color.clear.contentShape(Rectangle()))
+                    .background {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) {
+                                guard let folderURL = contextFolderURL(forColumn: index) else { return }
+                                onBackgroundAction(.openInTerminal, folderURL)
+                            }
+                    }
                     .contextMenu {
                         if let folderURL = contextFolderURL(forColumn: index) {
                             FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
@@ -105,10 +112,7 @@ struct ColumnsContentView: View {
             }
         } label: {
             HStack(spacing: 7) {
-                FileGlyph(
-                    glyph: item.isDirectory ? FileGlyphMapping.folder : FileGlyphMapping.glyph(for: item.contentType),
-                    size: 16 * cardSize.scale
-                )
+                SystemFileIcon(item: item, size: 16 * cardSize.scale)
                 Text(item.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 if item.isDirectory {
@@ -126,13 +130,21 @@ struct ColumnsContentView: View {
             )
             .contentShape(Rectangle())
         }
+        .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
+        .draggable(item.url)
         .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })
         .onHover { hovered in
             hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
         }
         .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
         .contextMenu { FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url }) }
+    }
+
+    private func quickLookKeyPress(for item: FileItem) -> KeyPress.Result {
+        guard selection.contains(item.id) else { return .ignored }
+        quickLookURL = item.url
+        return .handled
     }
 
     private func select(_ item: FileItem, in columnItems: [FileItem], columnIndex: Int) {

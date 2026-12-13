@@ -27,8 +27,6 @@ targets:
       - path: RBWM
         excludes:
           - Resources/**
-          - Views/Panels/GitPanel.swift
-          - Views/Panels/TerminalDrawer.swift
       # XcodeGen treats resources as source entries with an explicit build phase.
       # Keeping this inside `sources` avoids the dropped-resource issue when the
       # target also has nested source directories.
@@ -65,11 +63,11 @@ targets:
       - name: SwiftLint
         basedOnDependencyAnalysis: false
         script: |
-          if command -v swiftlint >/dev/null 2>&1; then
-            swiftlint lint --strict
-          else
-            echo "SwiftLint not installed; scripts/ci.sh installs/checks it before building."
+          if ! command -v swiftlint >/dev/null 2>&1; then
+            echo "error: SwiftLint is required to build RBWM (brew install swiftlint)" >&2
+            exit 1
           fi
+          swiftlint lint --strict
 
   RBWMTests:
     type: bundle.unit-test

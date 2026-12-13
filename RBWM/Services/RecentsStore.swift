@@ -1,7 +1,6 @@
 import Foundation
 
-/// Recent files and folders, last 30, de-duplicated (brief §8.10). Also holds the
-/// bookmark helpers that Collections uses.
+/// Recent files and folders, last 30, de-duplicated (brief §8.10).
 actor RecentsStore {
     static let shared = RecentsStore(store: PersistenceStore.shared)
     static let limit = 30
@@ -54,7 +53,7 @@ actor RecentsStore {
         NotificationCenter.default.post(name: .rbwmStoreRecentsChanged, object: nil)
     }
 
-    // MARK: Bookmark helpers (shared with CollectionsStore)
+    // MARK: Bookmark helpers
 
     static func makeRef(for url: URL) throws -> FileRef {
         let bookmark = try url.bookmarkData(options: .suitableForBookmarkFile)

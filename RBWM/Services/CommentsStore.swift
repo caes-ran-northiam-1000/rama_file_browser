@@ -23,17 +23,31 @@ enum CommentsError: Error, Equatable, Sendable {
     }
 }
 
-/// Reads and writes .rbwm-comments files. The process-wide actor serializes app callers;
-/// an advisory folder lock also coordinates separate RBWM processes and cooperating tools.
+/// Reads and writes comments in a private store under Application Support, one file per folder, keyed by
+/// the folder's canonical path. Browsed folders never receive a comments file. A legacy `.rbwm-comments` file
+/// is read once when no private file exists yet, and it is copied into the private store on the next write.
+/// Legacy files are never deleted.
 actor CommentsStore {
+    /// Name of the legacy in-folder file. Read for migration only.
     static let fileName = ".rbwm-comments"
     static let shared = CommentsStore()
     private static let currentVersion = 1
-    private let logger = Logger(subsystem: "com.rama.rbwm", category: "Comments")
+    private static let logger = Logger(subsystem: "com.rama.rbwm", category: "Comments")
+
+    static var defaultStoreDirectory: URL {
+        PersistenceStore.defaultDirectory.appendingPathComponent("Comments", isDirectory: true)
+    }
+
+    private let storeDirectory: URL
     private(set) var lastError: CommentsError?
 
-    static func fileURL(in directory: URL) -> URL {
-        directory.appendingPathComponent(fileName)
+    init(storeDirectory: URL = CommentsStore.defaultStoreDirectory) {
+        self.storeDirectory = storeDirectory
+    }
+
+    /// The private store file for a folder. Nonisolated so views can name it for "Reveal in Finder".
+    nonisolated func fileURL(in directory: URL) -> URL {
+        storeDirectory.appendingPathComponent(Self.digest(for: Self.canonicalPath(directory)) + ".json")
     }
 
     func load(in directory: URL) throws -> CommentsFile {
@@ -76,7 +90,7 @@ actor CommentsStore {
             var file = try readUnlocked(in: directory)
             guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
             if let index = comments.firstIndex(where: { $0.id == id }) {
-                guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
+                guard comments[index].authorId == CommentIdentity.currentID else { throw CommentsError.notAuthor }
                 comments[index].text = text
                 comments[index].editedAt = Date()
                 file.items[name] = comments
@@ -85,7 +99,7 @@ actor CommentsStore {
             }
             for commentIndex in comments.indices {
                 guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
-                guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
+                guard comments[commentIndex].replies[replyIndex].authorId == CommentIdentity.currentID else {
                     throw CommentsError.notAuthor
                 }
                 comments[commentIndex].replies[replyIndex].text = text
@@ -103,13 +117,13 @@ actor CommentsStore {
             var file = try readUnlocked(in: directory)
             guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
             if let index = comments.firstIndex(where: { $0.id == id }) {
-                guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
+                guard comments[index].authorId == CommentIdentity.currentID else { throw CommentsError.notAuthor }
                 comments.remove(at: index)
             } else {
                 var didDelete = false
                 for commentIndex in comments.indices {
                     guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
-                    guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
+                    guard comments[commentIndex].replies[replyIndex].authorId == CommentIdentity.currentID else {
                         throw CommentsError.notAuthor
                     }
                     comments[commentIndex].replies.remove(at: replyIndex)
@@ -156,37 +170,43 @@ actor CommentsStore {
     }
 
     private func readUnlocked(in directory: URL) throws -> CommentsFile {
-        let url = Self.fileURL(in: directory)
+        let url = fileURL(in: directory)
         lastError = nil
-        guard FileManager.default.fileExists(atPath: url.path) else { return CommentsFile() }
+        let legacyURL = directory.appendingPathComponent(Self.fileName)
+        let source = FileManager.default.fileExists(atPath: url.path) ? url : legacyURL
+        guard FileManager.default.fileExists(atPath: source.path) else { return CommentsFile() }
         do {
-            let file = try Self.makeDecoder().decode(CommentsFile.self, from: Data(contentsOf: url))
+            let file = try Self.makeDecoder().decode(CommentsFile.self, from: Data(contentsOf: source))
             guard file.version == Self.currentVersion else { throw CommentsError.unreadable(url) }
             return file
         } catch {
-            logger.error("Comments file could not be decoded")
+            Self.logger.error("Comments file could not be decoded")
             lastError = .unreadable(url)
             throw CommentsError.unreadable(url)
         }
     }
 
     private func writeUnlocked(_ file: CommentsFile, in directory: URL) throws {
-        let url = Self.fileURL(in: directory)
+        let url = fileURL(in: directory)
         do {
+            try FileManager.default.createDirectory(
+                at: storeDirectory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
             let data = try Self.makeEncoder().encode(file)
             try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {
+            Self.logger.error("Comments could not be written")
             throw CommentsError.writeFailed(url)
         }
     }
 
-    /// Open obtains a flock-style advisory lock atomically. The persistent lock file lives in
-    /// Application Support, never in the browsed folder (which may be read-only).
+    /// Open obtains a flock-style advisory lock atomically. The lock file lives in the private store,
+    /// so no lock or other file is ever created inside a browsed folder.
     private func withFileLock<T>(in directory: URL, exclusive: Bool, _ body: () throws -> T) throws -> T {
-        let canonicalDirectory = directory.resolvingSymlinksInPath().standardizedFileURL
-        let lockDirectory = PersistenceStore.defaultDirectory
-            .appendingPathComponent("Locks", isDirectory: true)
-            .appendingPathComponent("Comments", isDirectory: true)
+        let lockDirectory = storeDirectory.appendingPathComponent("Locks", isDirectory: true)
         do {
             try FileManager.default.createDirectory(
                 at: lockDirectory,
@@ -196,8 +216,7 @@ actor CommentsStore {
         } catch {
             throw CommentsError.writeFailed(lockDirectory)
         }
-        let lockName = Self.lockFileName(for: canonicalDirectory.path)
-        let lockURL = lockDirectory.appendingPathComponent(lockName)
+        let lockURL = lockDirectory.appendingPathComponent(Self.digest(for: Self.canonicalPath(directory)) + ".lock")
         let lockFlag = exclusive ? O_EXLOCK : O_SHLOCK
         let descriptor = lockURL.path.withCString { path in
             Darwin.open(path, O_CREAT | O_RDWR | O_CLOEXEC | lockFlag, mode_t(0o600))
@@ -207,12 +226,16 @@ actor CommentsStore {
         return try body()
     }
 
+    private static func canonicalPath(_ directory: URL) -> String {
+        directory.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
     /// Stable FNV-1a path hash: unlike Swift's randomized hashValue, this is shared by processes.
-    private static func lockFileName(for canonicalPath: String) -> String {
+    private static func digest(for canonicalPath: String) -> String {
         let hash = canonicalPath.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { partial, byte in
             (partial ^ UInt64(byte)) &* 1_099_511_628_211
         }
-        return String(format: "%016llx.lock", hash)
+        return String(format: "%016llx", hash)
     }
 
     private static func makeEncoder() -> JSONEncoder {

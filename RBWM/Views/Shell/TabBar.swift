@@ -1,18 +1,49 @@
 import SwiftUI
 
-/// The tab strip above the sidebar (design part 2, brief §9.1).
+/// The tab strip and navigation controls above the sidebar.
 struct TabBar: View {
     let tabs: [TabModel]
     let selectedID: TabModel.ID
     let gitStatus: GitStatus?
     let onSelect: (TabModel.ID) -> Void
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let onBack: () -> Void
+    let onForward: () -> Void
     let onNew: () -> Void
     let onClose: (TabModel.ID) -> Void
+    let showSidebar: Bool
+    let onToggleSidebar: () -> Void
     @Environment(\.rbwmTextScale) private var textScale
     @State private var hoveredTabID: TabModel.ID?
 
     var body: some View {
         HStack(spacing: 2) {
+            Button(action: onToggleSidebar) {
+                Image(systemName: "sidebar.left")
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 4)
+            .accessibilityLabel("Toggle sidebar")
+            .help("Toggle sidebar")
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+            }
+            .buttonStyle(.borderless)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+            .disabled(!canGoBack)
+            .accessibilityLabel("Back")
+            .help("Back")
+            Button(action: onForward) {
+                Image(systemName: "chevron.right")
+            }
+            .buttonStyle(.borderless)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+            .disabled(!canGoForward)
+            .accessibilityLabel("Forward")
+            .help("Forward")
             ForEach(tabs) { tab in
                 tabButton(tab)
             }
@@ -59,14 +90,15 @@ struct TabBar: View {
         let isSelected = tab.id == selectedID
         let isHovered = hoveredTabID == tab.id
         return HStack(spacing: 6) {
-            Text(tab.location.displayName)
-                .lineLimit(1)
-                .truncationMode(.middle)
             Button { onClose(tab.id) } label: {
                 Image(systemName: "xmark").font(.caption2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close tab")
+            .opacity(isHovered ? 1 : 0)
+            Text(tab.location.displayName)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
         .font(.system(size: 12 * textScale))
         .padding(.horizontal, 10)
@@ -94,8 +126,14 @@ struct TabBar: View {
         selectedID: first.id,
         gitStatus: nil,
         onSelect: { _ in },
+        canGoBack: false,
+        canGoForward: true,
+        onBack: {},
+        onForward: {},
         onNew: {},
-        onClose: { _ in }
+        onClose: { _ in },
+        showSidebar: true,
+        onToggleSidebar: {}
     )
     .frame(width: 600)
 }

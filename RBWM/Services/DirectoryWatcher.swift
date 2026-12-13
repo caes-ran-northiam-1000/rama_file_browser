@@ -75,3 +75,28 @@ final class DirectoryWatcher: @unchecked Sendable {
         stop()
     }
 }
+
+/// Summary of a folder's visible entries (names, sizes, modification dates). It notices in-place edits that a
+/// directory watch cannot see. Returns nil for folders too large to re-check cheaply.
+enum DirectoryFingerprint {
+    static let entryLimit = 2_000
+
+    static func compute(_ directory: URL, showHidden: Bool) async -> Int? {
+        await Task.detached(priority: .utility) { () -> Int? in
+            let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+            guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: showHidden ? [] : [.skipsHiddenFiles]
+            ), urls.count <= entryLimit else { return nil }
+            var hasher = Hasher()
+            for url in urls.sorted(by: { $0.path < $1.path }) {
+                let values = try? url.resourceValues(forKeys: Set(keys))
+                hasher.combine(url.path)
+                hasher.combine(values?.contentModificationDate)
+                hasher.combine(values?.fileSize)
+            }
+            return hasher.finalize()
+        }.value
+    }
+}

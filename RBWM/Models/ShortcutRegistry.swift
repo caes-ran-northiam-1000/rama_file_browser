@@ -47,6 +47,7 @@ enum ShortcutRegistry {
     static let quickActions = AppShortcut(action: "Quick Actions", key: "a", modifiers: [.command, .shift])
     static let search = AppShortcut(action: "Search", key: "f", modifiers: [.command])
     static let naturalSearch = AppShortcut(action: "Natural-Language Search", key: "f", modifiers: [.command, .shift])
+    static let searchWindow = AppShortcut(action: "Search in New Window", key: "f", modifiers: [.command, .option])
     static let getInfo = AppShortcut(action: "Get Info", key: "i", modifiers: [.command])
     static let zoomIn = AppShortcut(action: "Zoom In", key: "+", modifiers: [.command])
     static let zoomOut = AppShortcut(action: "Zoom Out", key: "-", modifiers: [.command])
@@ -54,6 +55,6 @@ enum ShortcutRegistry {
     static let all: [AppShortcut] = [
         newWindow, open, newTab, newFolder, closeTab, reopenTab, refresh, home,
         enclosingFolder, toggleSidebar, grid, list, columns, terminal,
-        quickActions, search, naturalSearch, getInfo, zoomIn, zoomOut
+        quickActions, search, naturalSearch, searchWindow, getInfo, zoomIn, zoomOut
     ]
 }

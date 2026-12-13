@@ -75,3 +75,13 @@ enum CardSizePreset: String, CaseIterable, Codable, Sendable {
         }
     }
 }
+
+/// Label position for icon view.
+enum LabelPosition: String, CaseIterable, Codable, Sendable {
+    case bottom, right
+}
+
+/// Background style for views.
+enum BackgroundStyle: String, CaseIterable, Codable, Sendable {
+    case `default`, colour, picture
+}

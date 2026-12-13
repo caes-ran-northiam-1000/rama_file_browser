@@ -40,7 +40,7 @@ jobs:
           swift --version
 
       - name: Install project tools
-        run: brew install xcodegen swiftlint shellcheck shellcheck
+        run: brew install xcodegen swiftlint shellcheck
 
       - name: Build, lint, and test
         env:

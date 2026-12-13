@@ -52,7 +52,7 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 
 ## Build, quality and release
 
-- scripts/ci.sh regenerates the project, validates property lists, syntax-checks and ShellChecks shell scripts, runs strict SwiftLint, builds with code coverage and executes unit/UI tests.
+- scripts/ci.sh regenerates the project, validates property lists, syntax-checks shell scripts and runs ShellCheck, runs strict SwiftLint, builds with code coverage and executes unit/UI tests.
 - GitHub Actions use immutable commit pins for checkout and artifact upload, disable persisted checkout credentials and scope CI permissions to repository contents read; release permissions are only used for the draft release.
 - .github/workflows/ci.yml runs on macOS 26 Apple Silicon and Intel, with a separate opt-in 10k/50k performance job.
 - scripts/benchmark.sh creates local performance fixtures and records Xcode metrics/results.

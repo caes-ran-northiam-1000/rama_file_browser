@@ -166,7 +166,6 @@ struct SearchService: Sendable {
     }
 }
 
-
 /// Distinguishes a successful empty Spotlight query from Spotlight being unavailable.
 /// An empty result is final; recursively crawling the home folder in that case is wasteful.
 enum SpotlightSearchResult: Sendable {

@@ -68,7 +68,6 @@ final class FilePerformanceTests: XCTestCase {
         }
     }
 
-
     func testSortFiftyThousandItemsByGitStatusPerformance() throws {
         try requirePerformanceRun()
         let items = Self.previewItems(count: 50_000)

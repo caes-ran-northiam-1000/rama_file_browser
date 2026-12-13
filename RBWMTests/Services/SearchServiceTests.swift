@@ -54,7 +54,7 @@ final class SearchServiceTests: XCTestCase {
     func testSuccessfulEmptySpotlightQueryDoesNotTriggerRecursiveFallback() throws {
         var fallbackWasCalled = false
 
-        let results = try SearchService.resolveGlobalResults(
+        let results = SearchService.resolveGlobalResults(
             from: .completed([]),
             showHidden: false
         ) {
@@ -69,7 +69,7 @@ final class SearchServiceTests: XCTestCase {
     func testUnavailableSpotlightUsesRecursiveFallback() throws {
         var fallbackWasCalled = false
 
-        _ = try SearchService.resolveGlobalResults(
+        _ = SearchService.resolveGlobalResults(
             from: .unavailable,
             showHidden: false
         ) {

@@ -14,7 +14,7 @@ final class FilterSetTests: XCTestCase {
     }
 
     func testEachFilterKindCountsAsActive() {
-        var tagged = FilterSet(); tagged.tags = [.red]
+        var tagged = FilterSet(); tagged.tags = [.mars]
         var git = FilterSet(); git.git = [.modified]
         var comments = FilterSet(); comments.comments = .hasComments
         XCTAssertFalse(tagged.isEmpty)

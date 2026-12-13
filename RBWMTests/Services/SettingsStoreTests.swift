@@ -28,7 +28,7 @@ final class SettingsStoreTests: XCTestCase {
         var changed = AppSettings()
         changed.cardSize = .large
         changed.showHidden = true
-        changed.tagNames = [.red: "Urgent"]
+        changed.tagNames = [.mars: "Urgent"]
 
         let first = SettingsStore(store: PersistenceStore(directory: directory))
         try await first.update(changed)

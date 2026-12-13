@@ -13,19 +13,19 @@ The release workflow rejects a tag whose version does not match MARKETING_VERSIO
 
 ## Automated pipeline
 
-A pushed version tag triggers .github/workflows/release.yml on macOS 26. It:
+A pushed semantic version tag (`vMAJOR.MINOR.PATCH`) triggers .github/workflows/release.yml on macOS 26. The release script validates tag syntax and requires its version to match `MARKETING_VERSION`. It:
 
 1. Generates the Xcode project, runs strict SwiftLint, builds and runs unit/UI tests.
 2. Archives the app in Release configuration using ad-hoc signing.
 3. Creates Rama-File-Browser-vX.Y.Z-macOS.zip and a SHA-256 checksum.
 4. Creates a **draft** GitHub release with the archive, checksum and build metadata for manual review.
 
-The CI workflow also runs on pushes to main and caes, pull requests to main, and manual dispatch. Its performance job creates the 10k/50k fixtures and records directory-listing and sorting measurements.
+The CI workflow runs on pushes to `main`, pull requests targeting `main`, and manual dispatch. Its performance job creates the 10k/50k fixtures and records directory-listing and sorting measurements. Checkout and artifact-upload actions are pinned to immutable commit SHAs.
 
 ## Local commands
 
 ~~~sh
-brew install xcodegen swiftlint
+brew install xcodegen swiftlint shellcheck
 ./scripts/ci.sh
 ./scripts/benchmark.sh
 ~~~

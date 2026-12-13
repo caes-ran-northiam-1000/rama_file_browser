@@ -13,15 +13,15 @@
 | M0 — Project setup | Implemented in source; CI execution pending | XcodeGen project without active external Swift packages, assets, app entry, app metadata, strict lint/build/test scripts and GitHub Actions CI. |
 | M1 — Window and browsing | Implemented in source; manual verification required | Window shell, sidebar, mounted volumes, favorites, path bar, navigation history, loading/error states, file listing and debounced directory watcher. |
 | M2 — Visual quality | Implemented in source; design comparison pending | Squircle cards, folder/file sections, semantic light/dark colors, generated app icon, card size/corner presets and adjustable text scaling. Exact visual sign-off needs the missing design reference. |
-| M3 — Tabs and windows | Implemented in source; macOS UI verification required | Independent multi-tab navigation, per-tab state snapshots, closed-tab restoration, per-window sessions and v4 migration from earlier dual-pane sessions. |
+| M3 — Tabs and windows | Implemented in source; macOS UI verification required | Independent multi-tab navigation, per-tab state snapshots, closed-tab restoration, per-window sessions and v4 migration of former split-pane sessions into ordinary tabs. No dual-pane state remains in the active window model. |
 | M4 — File operations | Implemented in source; manual verification required | Create, rename, duplicate, copy/move, Bin, collision handling, cross-volume safety, staged batch rename, comments migration, undo and filesystem watching. |
-| M5 — Terminal | Temporarily disabled in Core | Terminal UI source is retained but excluded from the active target; SwiftTerm is not a project dependency. |
+| M5 — Terminal | External launch implemented; embedded terminal disabled | Toolbar `T` action opens the active folder in Terminal.app through `/usr/bin/open`; embedded SwiftTerm/PTY drawer source is excluded from the active target. |
 | M6 — Git | Temporarily disabled in Core | Git panel source is retained but excluded from the active target; startup status scans, automatic refreshes and Git UI entry points are removed. Git service and tests remain available in source. |
 | M7 — Comments | Implemented in source; multi-process and user workflow verification required | Folder-local comments, replies, oldest-first display, owner-only edit/delete, rename migration, local persistence and advisory per-folder process lock. |
 | M8 — Menus and shortcuts | Implemented in source; manual shortcut verification required | Menu commands, centralized shortcut registry with uniqueness test, context menus, file-opening panel and Finder Services entry. |
 | M9 — Alternate views | Implemented in source; visual verification required | Grid, List, Columns, shared sorting, selection and context actions. |
 | M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; persisted Smart Folders; Starred, Pinned and Recents collections. |
-| M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with search/type filter/CSV export/clear and inspector. |
+| M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with bounded text/details, search/type filter/formula-neutralized CSV export/clear and inspector. |
 | M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
 | M13 — Advanced file management | Implemented in source; macOS verification required | Read-only duplicate detector (size + streaming SHA-256), extended metadata inspector and expanded activity history. |
 | M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 ARM/Intel CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
@@ -51,3 +51,8 @@ Run xcodegen generate and ./scripts/ci.sh on macOS 26.0+ before relying on the f
 ## External references not present in the project
 
 The supplied notes refer to rbwm_file_browser_design.txt v1.1 and Coding Agent Brief v3, but those source documents were not included in the original upload. The structure and decisions in this project follow the available notes; exact mockup fidelity and specification-by-specification reconciliation cannot be independently completed without those references.
+
+
+## Latest hardening pass (caes)
+
+The current hardening work adds bounded activity payloads and spreadsheet-safe CSV export; private Application Support permissions and safe persistence filename validation; atomic backup replacement; archive staging; duplicate-scan consistency checks; metadata fallback behavior; regression tests for these paths; and CI shell/property-list validation. These are source changes, not claims of a successful macOS build or test run.

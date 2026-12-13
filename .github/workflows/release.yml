@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   archive:
     name: Verify and archive personal-use app
@@ -15,7 +19,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check out tagged source
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Show Apple toolchain
         run: |
@@ -23,7 +29,7 @@ jobs:
           xcodebuild -version
 
       - name: Install project tools
-        run: brew install xcodegen swiftlint
+        run: brew install xcodegen swiftlint shellcheck
 
       - name: Verify and build archive
         run: ./scripts/release.sh "$GITHUB_REF_NAME"

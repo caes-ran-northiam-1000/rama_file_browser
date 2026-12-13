@@ -5,7 +5,11 @@ Do not mark a milestone complete from source inspection alone. Record the actual
 ## Local verification commands
 
 ~~~sh
+brew install xcodegen swiftlint shellcheck
 xcodegen generate
+plutil -lint RBWM/Resources/Info.plist RBWM/Resources/RBWM.entitlements
+for script in scripts/*.sh; do bash -n "$script"; done
+shellcheck scripts/*.sh
 swiftlint lint --strict
 ./scripts/ci.sh
 ~~~
@@ -71,12 +75,10 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M5 — Terminal
 
-- [x] Embedded terminal integration is intentionally disabled in Core and excluded from the active build.
-- [ ] The toolbar's “Open folder in Terminal” action launches Terminal at the active tab's current folder, including paths containing spaces.
-- [ ] Re-enable only as part of the Developer Edition.
-- [ ] vim, top, colors, alternate screen, resize and Ctrl-C work.
-- [ ] Closing the drawer terminates its shell process.
-- [ ] Navigation does not type into an already running foreground application.
+- [x] Embedded SwiftTerm/PTY drawer is intentionally disabled in Core and excluded from the active build.
+- [ ] The toolbar's “Open folder in Terminal” action launches Terminal at the selected tab's current folder.
+- [ ] Verify spaces, Unicode, leading hyphens and deep folder paths on macOS.
+- [ ] Re-check that the external launcher does not open a shell command or inject path text into an existing terminal session.
 
 ## M6 — Git
 
@@ -129,7 +131,9 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Custom actions receive selected paths through the newline-delimited and JSON environment variables.
 - [ ] Activity History opens from Quick Actions and lists newest events first.
 - [ ] Activity filters by text and kind, exports filtered CSV and clears history only after confirmation.
-- [ ] Legacy activity JSON without location/details still decodes; history is capped at 500 entries.
+- [ ] CSV output quotes commas/quotes/newlines and neutralizes formula-like values beginning with `=`, `+`, `-` or `@`.
+- [ ] Confirm exported CSV visibly contains local paths and treat the export file as sensitive.
+- [ ] Activity text/details are bounded; legacy activity JSON without location/details still decodes; history is capped at 500 entries.
 - [ ] Run only trusted custom commands and verify output/error handling.
 
 ## M12 — System integration and release
@@ -149,6 +153,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Hidden files follow the Show Hidden preference; package descendants and symbolic links are excluded.
 - [ ] Duplicate results display file count, size, potential savings, SHA-256 and paths; Reveal/Copy Path work.
 - [ ] Duplicate scanning is read-only and never offers automatic deletion.
+- [ ] A file modified or replaced during hashing is rejected with a rescan message.
 - [ ] Metadata inspector reads size/allocated size, dates, UTI, permissions, owner/group, volume, inode/link count and symlink target where supported.
 - [ ] Unsupported metadata appears as Unknown/unavailable and does not break the inspector.
 - [ ] Activity History search, kind filter, export and clear behavior are verified with real events.
@@ -156,6 +161,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 ## M14 — Production quality
 
 - [ ] macOS CI passes on both macOS 26 Apple Silicon and Intel.
+- [ ] CI runs `plutil`, Bash syntax checks, ShellCheck and strict SwiftLint before Xcode build/test.
+- [ ] GitHub Actions dependencies are pinned to immutable commit SHAs.
 - [ ] Xcode result bundles are uploaded for failed CI runs and performance runs.
 - [ ] UI automation verifies accessibility identifiers and meaningful labels for key workflows.
 - [ ] VoiceOver, Increase Contrast, Reduce Motion and keyboard-only interaction are swept manually on macOS 26.

@@ -22,6 +22,9 @@ struct DuplicateDetectionService: Sendable {
     private static let resourceKeys: Set<URLResourceKey> = [
         .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .fileSizeKey
     ]
+    private static let verificationKeys: Set<URLResourceKey> = [
+        .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey
+    ]
 
     func scan(in root: URL, includingHidden: Bool = false) async throws -> DuplicateScanResult {
         let worker = Task.detached(priority: .utility) {
@@ -131,7 +134,12 @@ struct DuplicateDetectionService: Sendable {
         return urlsByDigest
     }
 
+    /// Rejects a file that changes type, size or modification date during hashing.
     private static func sha256(of url: URL) throws -> String {
+        let before = try url.resourceValues(forKeys: verificationKeys)
+        guard before.isRegularFile == true, before.isSymbolicLink != true else {
+            throw DuplicateDetectionError.changedDuringScan(url)
+        }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
@@ -141,6 +149,14 @@ struct DuplicateDetectionService: Sendable {
             guard !chunk.isEmpty else { break }
             hasher.update(data: chunk)
         }
+
+        let after = try url.resourceValues(forKeys: verificationKeys)
+        guard after.isRegularFile == true,
+              after.isSymbolicLink != true,
+              before.fileSize == after.fileSize,
+              before.contentModificationDate == after.contentModificationDate else {
+            throw DuplicateDetectionError.changedDuringScan(url)
+        }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
@@ -148,6 +164,7 @@ struct DuplicateDetectionService: Sendable {
 enum DuplicateDetectionError: Error, Equatable, LocalizedError, Sendable {
     case folderRequired
     case unreadableFolder(URL)
+    case changedDuringScan(URL)
 
     var errorDescription: String? {
         switch self {
@@ -155,6 +172,8 @@ enum DuplicateDetectionError: Error, Equatable, LocalizedError, Sendable {
             "Choose a folder to scan for duplicates."
         case .unreadableFolder(let url):
             "This folder couldn't be scanned: \(url.path)"
+        case .changedDuringScan(let url):
+            "\(url.lastPathComponent) changed while duplicates were being scanned. Run the scan again."
         }
     }
 }

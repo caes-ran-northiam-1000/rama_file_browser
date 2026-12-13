@@ -1,27 +1,27 @@
 import Foundation
 
 /// On-disk envelope used by every Application Support JSON store.
-/// Legacy unwrapped values are decoded as schema 0 and rewritten in the current envelope on save.
 private struct PersistenceEnvelope<Value: Codable & Sendable>: Codable, Sendable {
     let schemaVersion: Int
     let payload: Value
 }
 
-/// Errors from reading or writing the Application Support JSON files (brief §14).
+/// Errors from reading or writing the Application Support JSON files.
 enum PersistenceError: Error, Equatable, Sendable {
     case decodeFailed(String)
     case unsupportedVersion(String, Int)
+    case invalidFileName(String)
     case writeFailed(String)
 }
 
-/// A loaded value, plus a notice the UI can show when the saved data was reset (brief §14).
+/// A loaded value, plus a notice the UI can show when saved data was reset.
 struct LoadResult<T: Sendable>: Sendable {
     let value: T
     let notice: String?
 }
 
-/// Reads and writes versioned JSON in ~/Library/Application Support/RBWM/.
-/// Legacy unwrapped files remain readable; every subsequent save migrates them atomically.
+/// Reads and writes versioned JSON in a private Application Support directory.
+/// Legacy unwrapped values remain readable and are migrated on the next save.
 actor PersistenceStore {
     static let shared = PersistenceStore()
     static let currentSchemaVersion = 1
@@ -44,7 +44,7 @@ actor PersistenceStore {
 
     /// Strict load. Legacy plain JSON is treated as schema 0 and transparently migrated on save.
     func load<T: Codable & Sendable>(_ type: T.Type, from name: String) throws -> T? {
-        let url = directory.appendingPathComponent(name)
+        let url = try fileURL(for: name)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         do {
             let data = try Data(contentsOf: url)
@@ -80,21 +80,48 @@ actor PersistenceStore {
     }
 
     func save<T: Codable & Sendable>(_ value: T, to name: String) throws {
+        let destination = try fileURL(for: name)
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700],
+                ofItemAtPath: directory.path
+            )
             let envelope = PersistenceEnvelope(schemaVersion: Self.currentSchemaVersion, payload: value)
             let data = try Self.makeEncoder().encode(envelope)
-            try data.write(to: directory.appendingPathComponent(name), options: .atomic)
+            try data.write(to: destination, options: .atomic)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o600],
+                ofItemAtPath: destination.path
+            )
         } catch {
             throw PersistenceError.writeFailed(name)
         }
     }
 
-    /// Keeps unreadable or unsupported data as .bak. Backup failure never hides the original error.
+    /// Store files are single path components; callers cannot escape Application Support.
+    private func fileURL(for name: String) throws -> URL {
+        guard !name.isEmpty,
+              name != ".",
+              name != "..",
+              !name.contains("/"),
+              !name.contains("\\"),
+              !name.unicodeScalars.contains(where: { $0.value == 0 }) else {
+            throw PersistenceError.invalidFileName(name)
+        }
+        return directory.appendingPathComponent(name, isDirectory: false)
+    }
+
+    /// Atomically replace the backup only after the replacement bytes are safely available.
+    /// A failed backup attempt never deletes the last known backup.
     private func backUp(_ url: URL) {
         let backup = url.appendingPathExtension("bak")
-        try? FileManager.default.removeItem(at: backup)
-        try? FileManager.default.copyItem(at: url, to: backup)
+        guard let data = try? Data(contentsOf: url) else { return }
+        try? data.write(to: backup, options: .atomic)
     }
 
     private static func makeEncoder() -> JSONEncoder {

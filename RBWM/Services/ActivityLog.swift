@@ -1,9 +1,11 @@
 import Foundation
 
-/// The last 500 actions, kept locally for Quick Actions > Recent Actions (brief §8.10).
+/// The last 500 actions, kept locally for Quick Actions > Recent Actions.
 actor ActivityLog {
     static let shared = ActivityLog(store: PersistenceStore.shared)
     static let limit = 500
+    static let maximumTextLength = 512
+    static let maximumDetailsLength = 2_048
     private static let fileName = "activity-log.json"
 
     private(set) var entries: [ActivityEntry] = []
@@ -15,7 +17,7 @@ actor ActivityLog {
         self.store = store
     }
 
-    /// Never fails on corrupt data. Starts empty and sets `notice` instead (brief §14).
+    /// Never fails on corrupt data. Starts empty and sets \`notice\` instead.
     func load() async throws {
         guard !hasLoaded else { return }
         let result = try await store.loadOrDefault([ActivityEntry].self, from: Self.fileName, default: [])
@@ -24,7 +26,7 @@ actor ActivityLog {
         hasLoaded = true
     }
 
-    /// Stores the entry first, then persists. Entry text must never include file contents or comment text.
+    /// Activity stores bounded labels and paths, never document contents or comment text.
     func record(
         _ kind: ActivityEntry.Kind,
         _ text: String,
@@ -35,9 +37,9 @@ actor ActivityLog {
         let previousEntries = entries
         entries.insert(ActivityEntry(
             kind: kind,
-            text: text,
+            text: String(text.prefix(Self.maximumTextLength)),
             location: location?.standardizedFileURL.path,
-            details: details
+            details: details.map { String($0.prefix(Self.maximumDetailsLength)) }
         ), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
         do {

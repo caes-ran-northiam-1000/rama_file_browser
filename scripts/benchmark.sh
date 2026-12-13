@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for tool in xcodegen xcodebuild swiftlint; do
+for tool in xcodegen xcodebuild swiftlint shellcheck plutil; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "error: $tool is required" >&2
     exit 1
@@ -12,6 +12,9 @@ done
 
 ./scripts/make_perf_fixtures.sh
 xcodegen generate
+plutil -lint RBWM/Resources/Info.plist RBWM/Resources/RBWM.entitlements
+for script in scripts/*.sh; do bash -n "$script"; done
+shellcheck scripts/*.sh
 swiftlint lint --strict
 
 OUT="${BENCHMARK_OUTPUT_DIR:-$PWD/build/benchmarks}"

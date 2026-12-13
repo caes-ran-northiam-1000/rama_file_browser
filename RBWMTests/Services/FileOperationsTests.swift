@@ -69,7 +69,7 @@ final class FileOperationsTests: XCTestCase {
 
         options.replacementText = ""
         options.findText = "draft-a"
-        let duplicate = BatchRenameEngine.preview([a, b], options: options)
+        let duplicate = BatchRenameEngine.preview([firstDraft, secondDraft], options: options)
         XCTAssertTrue(duplicate[0].isValid)
     }
 
@@ -146,6 +146,22 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+    }
+
+    func testCreateAndRenameRejectNamesLongerThanFilesystemComponentLimit() throws {
+        let tooLong = String(repeating: "a", count: 256)
+        XCTAssertThrowsError(try operations.createFile(named: tooLong, in: root))
+        let source = try makeFile("short.txt")
+        XCTAssertThrowsError(try operations.rename(source, to: tooLong))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    func testCompressionRemovesTemporaryStagingArchiveAfterSuccess() throws {
+        let source = try makeFile("staged-archive.txt")
+        let result = try operations.compress(source)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertFalse(names.contains(where: { $0.hasPrefix(".rbwm-archive-") }))
     }
 
     func testUndoRestoreDoesNotOverwriteAnItemCreatedAtOriginalPath() throws {

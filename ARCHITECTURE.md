@@ -61,4 +61,4 @@ Activity is a local bounded JSON history of at most 500 events. Each event conta
 
 ## Known architectural boundaries
 
-Directory listing still materializes a complete folder snapshot; it is not incremental/streaming. Search result memory and thumbnail caches remain bounded only by the existing service implementations. The app's terminal and Git integrations are intentionally excluded from the active Core build.
+Directory listing still materializes a complete folder snapshot; it is not incremental/streaming. Search result memory and thumbnail caches remain bounded only by the existing service implementations. The embedded terminal and Git integrations are intentionally excluded from the active Core build; the external Terminal.app folder launcher remains active.

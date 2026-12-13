@@ -87,7 +87,6 @@ private struct PaneResizeHandle: NSViewRepresentable {
         var range: ClosedRange<CGFloat>
         var edge: PaneHandleEdge
         private var startWidth: CGFloat?
-        private var startX: CGFloat?
 
         init(width: Binding<CGFloat>, range: ClosedRange<CGFloat>, edge: PaneHandleEdge) {
             self.width = width
@@ -114,7 +113,6 @@ private struct PaneResizeHandle: NSViewRepresentable {
 
         func finish() {
             startWidth = nil
-            startX = nil
         }
     }
 }

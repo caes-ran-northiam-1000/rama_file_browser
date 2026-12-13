@@ -2,7 +2,7 @@
 
 Format: Dxx: title. Context. Decision. Consequences.
 
-D1  Distribution: personal use on the owner's Mac only. No App Store, no notarization. Ad-hoc/local signing. Hardened Runtime OFF. App Sandbox OFF because the integrated terminal and Git need unrestricted access. Revisit only if distribution changes.
+D1  Distribution: personal use on the owner's Mac only. No App Store, no notarization. Ad-hoc/local signing. Hardened Runtime OFF. App Sandbox OFF for the current direct-filesystem and trusted user-authored Quick Action model; the embedded terminal and Git are disabled in Core. Revisit signing, sandbox and entitlements before distribution changes.
 D2  Title bar: standard and visible, not hidden. Confirm visually against the v1.1 design reference when supplied.
 D3  Git indicator: pill at the trailing end of the tab bar (branch, ahead/behind, state dot), shown only inside a repository.
 D4  Keyboard shortcuts are centralized in ShortcutRegistry. Tests assert that no combinations collide. Menu items consume the same registry values.

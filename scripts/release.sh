@@ -5,6 +5,11 @@ cd "$(dirname "$0")/.."
 
 TAG="${1:?Usage: scripts/release.sh v1.0.0}"
 VERSION="${TAG#v}"
+
+if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: release tags must use vMAJOR.MINOR.PATCH (for example v1.0.0)" >&2
+  exit 1
+fi
 MARKETING_VERSION="$(awk '/MARKETING_VERSION:/ { gsub(/"/, "", $2); print $2; exit }' project.yml)"
 
 if [[ "$VERSION" != "$MARKETING_VERSION" ]]; then
@@ -12,7 +17,7 @@ if [[ "$VERSION" != "$MARKETING_VERSION" ]]; then
   exit 1
 fi
 
-for tool in xcodegen xcodebuild swiftlint ditto shasum; do
+for tool in xcodegen xcodebuild swiftlint shellcheck plutil ditto shasum; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "error: $tool is required" >&2
     exit 1

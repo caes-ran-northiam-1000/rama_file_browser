@@ -216,19 +216,38 @@ struct FileOperations: Sendable {
         let baseName = isDirectory ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
         let archiveName = uniqueName("\(baseName).zip", existing: existing)
         let destination = parent.appendingPathComponent(archiveName)
+        let staging = parent.appendingPathComponent(".rbwm-archive-\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: staging) }
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-c", "-k", "--sequesterRsrc"] + (isDirectory ? ["--keepParent"] : []) + [url.path, destination.path]
+        process.arguments = ["-c", "-k", "--sequesterRsrc"]
+            + (isDirectory ? ["--keepParent"] : [])
+            + [url.path, staging.path]
         let errorPipe = Pipe()
         process.standardError = errorPipe
         process.standardOutput = FileHandle.nullDevice
-        do { try process.run() } catch { throw FileOperationError.failed(error.localizedDescription) }
+        do {
+            try process.run()
+        } catch {
+            throw FileOperationError.failed(error.localizedDescription)
+        }
         let details = errorPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            try? FileManager.default.removeItem(at: destination)
             let message = String(data: details, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw FileOperationError.failed(message.flatMap { $0.isEmpty ? nil : $0 } ?? "The archive could not be created.")
+            throw FileOperationError.failed(
+                message.flatMap { $0.isEmpty ? nil : $0 } ?? "The archive could not be created."
+            )
+        }
+
+        do {
+            // Finalization fails rather than replacing a destination created during compression.
+            try FileManager.default.moveItem(at: staging, to: destination)
+        } catch {
+            throw FileOperationError.failed(
+                "The archive was created, but could not be safely placed: \(error.localizedDescription)"
+            )
         }
         return destination
     }
@@ -284,8 +303,9 @@ struct FileOperations: Sendable {
     }
 
     private static func isValidName(_ name: String) -> Bool {
-        !name.isEmpty && name != "." && name != ".." && !name.contains("/")
-            && !name.contains("\\") && !name.unicodeScalars.contains(where: { $0.value == 0 })
+        !name.isEmpty && name != "." && name != ".." && name.utf8.count <= 255
+            && !name.contains("/") && !name.contains("\\")
+            && !name.unicodeScalars.contains(where: { $0.value == 0 })
     }
 
     private static func validateTransfer(_ sourceURL: URL, into destinationFolder: URL) throws {

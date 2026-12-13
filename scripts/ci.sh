@@ -3,10 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for tool in xcodegen xcodebuild swiftlint; do
+for tool in xcodegen xcodebuild swiftlint shellcheck plutil; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     case "$tool" in
-      xcodegen|swiftlint) echo "error: $tool is required (brew install xcodegen swiftlint)" >&2 ;;
+      xcodegen|swiftlint|shellcheck) echo "error: $tool is required (brew install xcodegen swiftlint shellcheck)" >&2 ;;
+      plutil) echo "error: plutil is required; run this script on macOS" >&2 ;;
       xcodebuild) echo "error: xcodebuild is required; run this script on macOS with Xcode installed" >&2 ;;
     esac
     exit 1
@@ -14,6 +15,9 @@ for tool in xcodegen xcodebuild swiftlint; do
 done
 
 xcodegen generate
+plutil -lint RBWM/Resources/Info.plist RBWM/Resources/RBWM.entitlements
+for script in scripts/*.sh; do bash -n "$script"; done
+shellcheck scripts/*.sh
 swiftlint lint --strict
 
 XCODEBUILD_ARGS=(

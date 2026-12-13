@@ -26,23 +26,30 @@ struct FileMetadata: Equatable, Sendable {
     let symbolicLinkDestination: String?
 }
 
-/// Reads extended filesystem metadata without reading the file's contents.
+/// Reads filesystem metadata without opening or reading document contents.
+/// Optional POSIX attributes degrade independently when a volume does not expose them.
 struct FileMetadataService: Sendable {
     func metadata(for url: URL) async throws -> FileMetadata {
-        try await Task.detached(priority: .utility) {
+        let worker = Task.detached(priority: .utility) {
             try Self.readMetadata(for: url)
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 
     private static func readMetadata(for url: URL) throws -> FileMetadata {
+        try Task.checkCancellation()
         let resourceKeys: Set<URLResourceKey> = [
             .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isHiddenKey,
             .isReadableKey, .isWritableKey, .isExecutableKey, .contentTypeKey,
             .localizedTypeDescriptionKey, .fileSizeKey, .fileAllocatedSizeKey,
-            .volumeNameKey, .contentAccessDateKey
+            .volumeNameKey, .contentAccessDateKey, .creationDateKey, .contentModificationDateKey
         ]
         let values = try url.resourceValues(forKeys: resourceKeys)
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
         let permissions = (attributes[.posixPermissions] as? NSNumber)?.intValue
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? values.fileSize.map(Int64.init)
         let allocated = values.fileAllocatedSize.map(Int64.init)

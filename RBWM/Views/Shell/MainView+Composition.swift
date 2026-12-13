@@ -114,7 +114,6 @@ extension MainView {
             if !selection.isEmpty { window.inspectedFolderURL = nil }
         }
         .onChange(of: window.selectedTabID) { _, _ in window.inspectedFolderURL = nil }
-        .onChange(of: window.activeTabID) { _, _ in window.inspectedFolderURL = nil }
         .overlay(alignment: .topTrailing) {
             if window.quickActionsOpen {
                 QuickActionsPanel(

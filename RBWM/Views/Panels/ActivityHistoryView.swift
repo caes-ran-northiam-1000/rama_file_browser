@@ -59,6 +59,7 @@ struct ActivityHistoryView: View {
                 Spacer()
                 Button("Export CSV", action: exportCSV)
                     .accessibilityIdentifier("activity.export")
+                    .help("Exports the visible events, including stored local file paths.")
                 Button("Clear History", role: .destructive) {
                     isClearConfirmationPresented = true
                 }
@@ -136,28 +137,13 @@ struct ActivityHistoryView: View {
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
-        let rows = [["Date", "Type", "Action", "Location", "Details"]]
-            + filteredEntries.map { entry in
-                [
-                    entry.date.ISO8601Format(),
-                    entry.kind.rawValue,
-                    entry.text,
-                    entry.location ?? "",
-                    entry.details ?? ""
-                ]
-            }
-        let csv = rows.map { $0.map(Self.csvField).joined(separator: ",") }.joined(separator: "\n") + "\n"
         do {
+            let csv = ActivityCSVExporter.csv(for: filteredEntries)
             try csv.write(to: destination, atomically: true, encoding: .utf8)
         } catch {
             exportError = error.localizedDescription
             isExportErrorPresented = true
         }
-    }
-
-    private static func csvField(_ value: String) -> String {
-        let escaped = value.replacingOccurrences(of: "\"", with: "\"\"")
-        return "\"\(escaped)\""
     }
 }
 

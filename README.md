@@ -96,3 +96,4 @@ See RELEASE.md before creating a tag.
 - PROJECT_STATUS.md — implementation inventory and verification boundary.
 - TESTING.md — automated and manual acceptance checklist.
 - RELEASE.md — tag, archive and personal-use release process.
+- SECURITY.md — local data handling, filesystem guarantees and executable integration boundaries.

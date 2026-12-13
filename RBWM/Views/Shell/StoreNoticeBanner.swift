@@ -1,0 +1,37 @@
+import SwiftUI
+
+/// Shows a one-line notice when saved data was reset (brief §14). Hidden when there is no notice.
+struct StoreNoticeBanner: View {
+    let message: String?
+    @State private var dismissed = false
+
+    var body: some View {
+        if let message, !dismissed {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle")
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(.caption)
+                    .lineLimit(2)
+                Spacer()
+                Button {
+                    dismissed = true
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss notice")
+            }
+            .padding(8)
+            .background(Color.cardHover)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+#if DEBUG
+#Preview {
+    StoreNoticeBanner(message: PersistenceStore.resetNotice)
+        .frame(width: 480)
+}
+#endif

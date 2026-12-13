@@ -1,0 +1,96 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// Applies the filters supported by the current item metadata. Filters combine with AND.
+enum FilterSetFiltering {
+    static func apply(
+        _ items: [FileItem],
+        filters: FilterSet,
+        now: Date = Date(),
+        gitStatus: GitStatus? = nil,
+        commentedNames: Set<String> = []
+    ) -> [FileItem] {
+        guard !filters.isEmpty else { return items }
+        return items.filter { item in
+            if !filters.types.isEmpty && !filters.types.contains(where: { matchesType(item, filter: $0) }) {
+                return false
+            }
+            if let dateFilter = filters.date, !matchesDate(item, filter: dateFilter, now: now) { return false }
+            if let sizeFilter = filters.size, !matchesSize(item, filter: sizeFilter) { return false }
+            if !filters.tags.isEmpty && !filters.tags.contains(where: { color in
+                item.tagNames.contains { $0.localizedCaseInsensitiveContains(TagService.finderName(for: color)) }
+            }) { return false }
+            if FeatureFlags.gitEnabled, !filters.git.isEmpty,
+               !matchesGit(item, filters: filters.git, status: gitStatus) { return false }
+            if FeatureFlags.commentsEnabled, let commentFilter = filters.comments {
+                let hasComment = commentedNames.contains(item.name)
+                if commentFilter == .hasComments && !hasComment { return false }
+                if commentFilter == .noComments && hasComment { return false }
+            }
+            return true
+        }
+    }
+
+    private static func matchesType(_ item: FileItem, filter: TypeFilter) -> Bool {
+        guard !item.isDirectory, let type = item.contentType else { return false }
+        switch filter {
+        case .documents:
+            return type.conforms(to: .pdf) || type.conforms(to: .text) || type.conforms(to: .rtf)
+        case .images:
+            return type.conforms(to: .image)
+        case .videos:
+            return type.conforms(to: .movie) || type.conforms(to: .video)
+        case .audio:
+            return type.conforms(to: .audio)
+        case .code:
+            return type.conforms(to: .sourceCode) || type.conforms(to: .script)
+        case .archives:
+            return type.conforms(to: .archive)
+        }
+    }
+
+    private static func matchesDate(_ item: FileItem, filter: DateFilter, now: Date) -> Bool {
+        guard let modified = item.modified else { return false }
+        let calendar = Calendar.current
+        switch filter {
+        case .today:
+            return calendar.isDate(modified, inSameDayAs: now)
+        case .yesterday:
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else { return false }
+            return calendar.isDate(modified, inSameDayAs: yesterday)
+        case .pastWeek:
+            return modified >= (calendar.date(byAdding: .day, value: -7, to: now) ?? .distantPast)
+        case .pastMonth:
+            return modified >= (calendar.date(byAdding: .month, value: -1, to: now) ?? .distantPast)
+        case .custom(let range):
+            return range.contains(modified)
+        }
+    }
+
+    private static func matchesSize(_ item: FileItem, filter: SizeFilter) -> Bool {
+        guard let size = item.size else { return false }
+        switch filter {
+        case .small: return size < 1_000_000
+        case .medium: return (1_000_000..<100_000_000).contains(size)
+        case .large: return size >= 100_000_000
+        case .custom(let range): return range.contains(size)
+        }
+    }
+
+    private static func matchesGit(_ item: FileItem, filters: Set<GitFilter>, status: GitStatus?) -> Bool {
+        guard let status else { return false }
+        // The committed filter means a file in a local commit that is not on its upstream.
+        // Such paths are clean in the working tree and therefore absent from porcelain status.
+        let isUnpushed = status.isUnpushed(item.url)
+        guard let entry = status.entry(for: item.url) else { return filters.contains(.committed) && isUnpushed }
+        let isModified = entry.index == .modified || entry.worktree == .modified || entry.index == .renamed || entry.worktree == .renamed
+        let isNew = entry.isUntracked || entry.index == .added || entry.worktree == .added
+        let isDeleted = entry.index == .deleted || entry.worktree == .deleted
+        let isStaged = entry.index != nil
+        return (filters.contains(.modified) && isModified)
+            || (filters.contains(.new) && isNew)
+            || (filters.contains(.deleted) && isDeleted)
+            || (filters.contains(.staged) && isStaged)
+            || (filters.contains(.committed) && isUnpushed)
+    }
+}

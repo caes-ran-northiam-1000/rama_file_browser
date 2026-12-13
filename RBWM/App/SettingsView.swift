@@ -1,0 +1,178 @@
+import SwiftUI
+
+/// Native preferences for browsing, appearance, terminal and local integrations.
+struct SettingsView: View {
+    @AppStorage("rbwm.defaultViewMode") private var defaultViewMode = ViewMode.grid.rawValue
+    @AppStorage("rbwm.cardSize") private var cardSize = CardSizePreset.medium.rawValue
+    @AppStorage("rbwm.cornerStyle") private var cornerStyle = CornerStyle.medium.rawValue
+    @AppStorage("rbwm.textSize") private var textSize = TextSize.medium.rawValue
+    @AppStorage("rbwm.showHidden") private var showHidden = false
+    @AppStorage("rbwm.commentsDisplayName") private var commentsDisplayName = NSUserName()
+    @AppStorage("rbwm.quickActionsJSON") private var quickActionsJSON = "[]"
+    @State private var quickActions: [QuickAction] = []
+    @State private var newActionName = ""
+    @State private var newActionCommand = ""
+
+    var body: some View {
+        TabView {
+            generalSettings
+                .tabItem { Label("General", systemImage: "slider.horizontal.3") }
+            appearanceSettings
+                .tabItem { Label("Appearance", systemImage: "paintpalette") }
+            if FeatureFlags.terminalEnabled {
+                terminalSettings
+                    .tabItem { Label("Terminal", systemImage: "terminal") }
+            }
+            if FeatureFlags.gitEnabled || FeatureFlags.commentsEnabled {
+                integrationSettings
+                    .tabItem {
+                        Label(
+                            FeatureFlags.gitEnabled ? "Integrations" : "Comments",
+                            systemImage: "bubble.left"
+                        )
+                    }
+            }
+            quickActionSettings
+                .tabItem { Label("Quick Actions", systemImage: "bolt") }
+        }
+        .onAppear(perform: loadQuickActions)
+        .onChange(of: quickActions) { _, _ in saveQuickActions() }
+        .padding(16)
+        .frame(width: 560, height: 430)
+    }
+
+    private var generalSettings: some View {
+        Form {
+            Picker("Default view", selection: $defaultViewMode) {
+                Text("Grid").tag(ViewMode.grid.rawValue)
+                Text("List").tag(ViewMode.list.rawValue)
+                Text("Columns").tag(ViewMode.columns.rawValue)
+                Text("Gallery").tag(ViewMode.gallery.rawValue)
+            }
+            Toggle("Show hidden files", isOn: $showHidden)
+            Text("RBWM stores preferences and local metadata in ~/Library/Application Support/RBWM. Your files remain in their original locations.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+    }
+
+    private var appearanceSettings: some View {
+        Form {
+            Picker("Icon size", selection: $cardSize) {
+                Text("Small").tag(CardSizePreset.small.rawValue)
+                Text("Medium").tag(CardSizePreset.medium.rawValue)
+                Text("Large").tag(CardSizePreset.large.rawValue)
+            }
+            Picker("Selection highlight corners", selection: $cornerStyle) {
+                Text("Small").tag(CornerStyle.small.rawValue)
+                Text("Medium").tag(CornerStyle.medium.rawValue)
+                Text("Large").tag(CornerStyle.large.rawValue)
+                Text("Extra Large").tag(CornerStyle.extraLarge.rawValue)
+            }
+            Picker("Text size", selection: $textSize) {
+                Text("Small").tag(TextSize.small.rawValue)
+                Text("Medium").tag(TextSize.medium.rawValue)
+                Text("Large").tag(TextSize.large.rawValue)
+            }
+        }
+        .padding(16)
+    }
+
+    private var terminalSettings: some View {
+        Form {
+            Text(
+                "The terminal starts in the active folder when opened. It does not auto-type directory changes " +
+                "into a running shell, editor or other foreground program; use cd to change folders."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text("The terminal runs a local shell through a pseudo-terminal. Commands execute with your macOS user permissions.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+    }
+
+    private var integrationSettings: some View {
+        Form {
+            TextField("Comments display name", text: $commentsDisplayName)
+                .textFieldStyle(.roundedBorder)
+            Text("Comments are stored locally with the folder they belong to.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+    }
+
+    private var quickActionSettings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(
+                "Custom commands run locally as your macOS user. They can access your files and account. " +
+                "Selected paths are provided in RBWM_SELECTED_PATHS (one per line) and RBWM_SELECTED_PATHS_JSON (a JSON array). Only add commands you trust."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            List {
+                ForEach(quickActions) { action in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(action.name).font(.headline)
+                            Spacer()
+                            Button("Remove", role: .destructive) {
+                                quickActions.removeAll { $0.id == action.id }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        Text(action.command).font(.system(.caption, design: .monospaced)).lineLimit(2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 3)
+                }
+            }
+            .frame(minHeight: 100)
+            Divider()
+            TextField("Action name", text: $newActionName)
+                .textFieldStyle(.roundedBorder)
+            TextEditor(text: $newActionCommand)
+                .font(.system(.body, design: .monospaced))
+                .frame(minHeight: 70, maxHeight: 100)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+            HStack {
+                Spacer()
+                Button("Add Action") { addQuickAction() }
+                    .disabled(newActionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || newActionCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(16)
+    }
+
+    private func loadQuickActions() {
+        guard let data = quickActionsJSON.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([QuickAction].self, from: data) else {
+            quickActions = []
+            return
+        }
+        quickActions = decoded
+    }
+
+    private func saveQuickActions() {
+        guard let data = try? JSONEncoder().encode(quickActions),
+              let encoded = String(data: data, encoding: .utf8) else { return }
+        quickActionsJSON = encoded
+    }
+
+    private func addQuickAction() {
+        let name = newActionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let command = newActionCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !command.isEmpty else { return }
+        quickActions.append(QuickAction(id: UUID(), name: name, command: command))
+        newActionName = ""
+        newActionCommand = ""
+    }
+}
+
+#Preview {
+    SettingsView()
+}

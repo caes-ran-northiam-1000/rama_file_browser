@@ -1,0 +1,421 @@
+import AppKit
+import SwiftUI
+
+/// File actions, reversible mutations and folder transfers.
+@MainActor
+extension MainView {
+    // MARK: File actions
+
+    func handle(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        switch action {
+        case .open, .openInNewTab:
+            handleOpenAction(item, action: action, in: tab)
+        case .pasteIntoFolder, .copy, .copyPath, .reveal:
+            handleUtilityAction(item, action: action, in: tab)
+        case .compress, .duplicate, .moveToBin, .rename:
+            handleMutationAction(item, action: action, in: tab)
+        case .getInfo, .quickActions:
+            handleInspectorAction(item, action: action, in: tab)
+        case .star, .unstar, .pin, .unpin:
+            updateCollection(item, action: action, in: tab)
+        case .addTag, .removeTag:
+            handleTagAction(item, action: action, in: tab)
+        }
+    }
+
+    private func handleOpenAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        switch action {
+        case .open:
+            open(item, in: tab)
+        case .openInNewTab:
+            openInNewTab(item, from: tab)
+        default:
+            break
+        }
+    }
+
+    private func handleUtilityAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        switch action {
+        case .pasteIntoFolder:
+            pasteItems(into: item.url, in: tab)
+        default:
+            performUtilityAction(item, action: action)
+        }
+    }
+
+    private func handleMutationAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        switch action {
+        case .compress:
+            compress(item, in: tab)
+        case .duplicate:
+            duplicate(item, in: tab)
+        case .moveToBin:
+            requestTrash(item)
+        case .rename:
+            beginRename(item)
+        default:
+            break
+        }
+    }
+
+    private func handleInspectorAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        tab.selection = [item.id]
+        window.inspectedFolderURL = nil
+        switch action {
+        case .getInfo:
+            window.rightPanel = .info
+        case .quickActions:
+            window.quickActionsOpen = true
+        default:
+            break
+        }
+    }
+
+    private func handleTagAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        switch action {
+        case .addTag(let color):
+            updateTag(color, on: item.url, isApplied: false, in: tab)
+        case .removeTag(let color):
+            updateTag(color, on: item.url, isApplied: true, in: tab)
+        default:
+            break
+        }
+    }
+
+    func handleBackgroundAction(_ action: FolderBackgroundAction, in folder: URL, tab: TabModel) {
+        switch action {
+        case .newFolder:
+            beginCreateFolder(in: folder)
+        case .newFile:
+            beginCreateFile(in: folder)
+        case .paste:
+            pasteItems(into: folder, in: tab)
+        case .getInfo:
+            tab.selection.removeAll()
+            window.inspectedFolderURL = folder
+            window.rightPanel = .info
+        case .openInTerminal:
+            openInTerminal(at: folder)
+        case .showViewOptions:
+            window.showViewOptions = true
+        case .newTextFile:
+            createTextFile(in: folder, tab: tab)
+        }
+    }
+
+    private func updateCollection(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
+        let requiresDirectory: Bool
+        switch action {
+        case .pin, .unpin:
+            requiresDirectory = true
+        default:
+            requiresDirectory = false
+        }
+        guard !requiresDirectory || item.isDirectory else { return }
+        Task {
+            do {
+                try await collectionsStore.load()
+                switch action {
+                case .star:
+                    try await collectionsStore.star(item.url)
+                    recordActivity(.star, item.name)
+                case .unstar:
+                    try await collectionsStore.unstar(item.url)
+                case .pin:
+                    try await collectionsStore.pin(item.url)
+                case .unpin:
+                    try await collectionsStore.unpin(item.url)
+                default:
+                    return
+                }
+                await reloadCollectionIfVisible(in: tab)
+            } catch { showError(error) }
+        }
+    }
+
+    private func beginRename(_ item: FileItem) {
+        renameTarget = item
+        renameName = item.name
+        isRenamePresented = true
+    }
+
+    private func duplicate(_ item: FileItem, in tab: TabModel) {
+        Task {
+            do {
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().duplicateUndoable(item.url)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                recordActivity(.duplicate, item.name)
+                await load(tab, recordRecent: false)
+            } catch { showError(error) }
+        }
+    }
+
+    private func compress(_ item: FileItem, in tab: TabModel) {
+        Task {
+            do {
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().compressUndoable(item.url)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                await load(tab, recordRecent: false)
+            } catch { showError(error) }
+        }
+    }
+
+    private func requestTrash(_ item: FileItem) {
+        pendingTrash = item
+        isTrashConfirmationPresented = true
+    }
+
+    private func performUtilityAction(_ item: FileItem, action: FileItemAction) {
+        switch action {
+        case .copy:
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            if !pasteboard.writeObjects([item.url as NSURL]) {
+                showErrorMessage("The item could not be copied to the clipboard.")
+            }
+        case .copyPath:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(item.url.path, forType: .string)
+        case .reveal:
+            NSWorkspace.shared.activateFileViewerSelecting([item.url])
+        default:
+            break
+        }
+    }
+
+    func updateTag(_ color: TagColor, on url: URL, isApplied: Bool, in tab: TabModel) {
+        Task {
+            do {
+                try await Task.detached {
+                    if isApplied {
+                        try TagService().remove(color, from: url)
+                    } else {
+                        try TagService().add(color, to: url)
+                    }
+                }.value
+                let change = isApplied ? "removed" : "added"
+                recordActivity(.tag, "\(url.lastPathComponent): \(color.rawValue) \(change)")
+                postFolderContentsChanged(url.deletingLastPathComponent())
+                await load(tab, recordRecent: false)
+            } catch { showError(error) }
+        }
+    }
+
+    private func pasteItems(into folder: URL, in tab: TabModel) {
+        let urls = NSPasteboard.general.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL] ?? []
+        guard !urls.isEmpty else {
+            showErrorMessage("The clipboard does not contain any files to paste.")
+            return
+        }
+        Task {
+            var completed = 0
+            var failures: [String] = []
+            for url in urls {
+                do {
+                    let (_, undoOperation) = try await Task.detached {
+                        try FileOperations().transferUndoable(url, into: folder, copy: true)
+                    }.value
+                    FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                    completed += 1
+                } catch {
+                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+            if completed > 0 {
+                postFolderContentsChanged(folder)
+                await load(tab, recordRecent: false)
+                await refreshComments(for: folder)
+            }
+            if !failures.isEmpty { showErrorMessage(failures.joined(separator: "\n")) }
+        }
+    }
+
+    func beginCreateFolder(in folder: URL?) {
+        guard let folder else {
+            showErrorMessage("Create folders while browsing a real folder.")
+            return
+        }
+        pendingCreateFolderURL = folder
+        newFolderName = "Untitled Folder"
+        isNewFolderPresented = true
+    }
+
+    private func beginCreateFile(in folder: URL) {
+        pendingCreateFolderURL = folder
+        newFileName = "Untitled"
+        isNewFilePresented = true
+    }
+
+    func createFolder() {
+        guard let parent = pendingCreateFolderURL ?? folderURL(of: selectedTab) else {
+            showErrorMessage("Create folders while browsing a real folder.")
+            return
+        }
+        let name = newFolderName
+        Task {
+            do {
+                let (_, undoOperation) = try await Task.detached { try FileOperations().createFolderUndoable(named: name, in: parent) }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                recordActivity(.createFolder, name)
+                postFolderContentsChanged(parent)
+                await load(selectedTab, recordRecent: false)
+                newFolderName = "Untitled Folder"
+                pendingCreateFolderURL = nil
+            } catch { showError(error) }
+        }
+    }
+
+    func createFile() {
+        guard let parent = pendingCreateFolderURL ?? folderURL(of: selectedTab) else {
+            showErrorMessage("Create files while browsing a real folder.")
+            return
+        }
+        let name = newFileName
+        Task {
+            do {
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().createFileUndoable(named: name, in: parent)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                postFolderContentsChanged(parent)
+                await load(selectedTab, recordRecent: false)
+                newFileName = "Untitled"
+                pendingCreateFolderURL = nil
+            } catch { showError(error) }
+        }
+    }
+
+    private func createTextFile(in folder: URL, tab: TabModel) {
+        Task {
+            do {
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().createTextFileUndoable(in: folder)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                postFolderContentsChanged(folder)
+                await load(tab, recordRecent: false)
+            } catch { showError(error) }
+        }
+    }
+
+    private func openInTerminal(at folder: URL) {
+        Task {
+            do {
+                let status = try await Task.detached {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                    process.arguments = ["-a", "Terminal", "--", folder.path]
+                    try process.run()
+                    process.waitUntilExit()
+                    return process.terminationStatus
+                }.value
+                guard status == 0 else {
+                    showErrorMessage("Terminal could not open this folder.")
+                    return
+                }
+            } catch { showError(error) }
+        }
+    }
+
+    func renameItem() {
+        guard let item = renameTarget else { return }
+        let newName = renameName
+        Task {
+            do {
+                let (renamedURL, fileUndo) = try await Task.detached {
+                    try FileOperations().renameUndoable(item.url, to: newName)
+                }.value
+                let parentFolder = item.url.deletingLastPathComponent()
+                do {
+                    try await commentsIndex.renameItem(from: item.name, to: newName, in: parentFolder)
+                } catch {
+                    do {
+                        _ = try await Task.detached {
+                            try FileOperations().rename(renamedURL, to: item.name)
+                        }.value
+                    } catch {
+                        showErrorMessage("The file was renamed, but its comments could not be migrated and the file could not be restored: \(error.localizedDescription)")
+                        return
+                    }
+                    throw error
+                }
+                let combinedUndo = UndoableOperation(label: fileUndo.label) {
+                    try await fileUndo.undo()
+                    do {
+                        try await commentsIndex.renameItem(from: newName, to: item.name, in: parentFolder)
+                        NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+                    } catch {
+                        // Best-effort rollback keeps the file name aligned with the comments key.
+                        _ = try? FileOperations().rename(item.url, to: newName)
+                        throw error
+                    }
+                }
+                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
+                recordActivity(.rename, "\(item.name) → \(newName)")
+                postFolderContentsChanged(parentFolder)
+                renameTarget = nil
+                await load(selectedTab, recordRecent: false)
+            } catch { showError(error) }
+        }
+    }
+
+    func trashItem() {
+        guard let item = pendingTrash else { return }
+        pendingTrash = nil
+        isTrashConfirmationPresented = false
+        Task {
+            do {
+                if let undoOperation = try await Task.detached(operation: { try FileOperations().trashUndoable(item.url) }).value {
+                    FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                }
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                recordActivity(.moveToBin, item.name)
+                await load(selectedTab, recordRecent: false)
+            } catch { showError(error) }
+        }
+    }
+
+    func transfer(_ urls: [URL], into folder: URL, in tab: TabModel) {
+        Task {
+            var completed: [String] = []
+            var failures: [String] = []
+            for url in urls {
+                do {
+                    let (_, undoOperation) = try await Task.detached {
+                        try FileOperations().transferUndoable(url, into: folder, copy: false)
+                    }.value
+                    FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                    completed.append(url.lastPathComponent)
+                } catch {
+                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+            if !completed.isEmpty {
+                recordActivity(.move, completed.joined(separator: ", "))
+                postFolderContentsChanged(folder)
+                for url in urls {
+                    postFolderContentsChanged(url.deletingLastPathComponent())
+                }
+                await load(tab, recordRecent: false)
+                await refreshComments(for: folderURL(of: tab))
+            }
+            if !failures.isEmpty {
+                showErrorMessage(failures.joined(separator: "\n"))
+            }
+        }
+    }
+
+    private func postFolderContentsChanged(_ folder: URL) {
+        NotificationCenter.default.post(name: .rbwmFolderContentsChanged, object: folder)
+    }
+
+}

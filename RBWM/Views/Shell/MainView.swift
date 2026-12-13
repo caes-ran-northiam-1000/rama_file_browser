@@ -1,0 +1,65 @@
+import AppKit
+import SwiftUI
+
+/// Main browser window. All navigation and filesystem changes are coordinated here;
+/// expensive enumeration, search, Git and persistence work stays off the main actor.
+struct MainView: View {
+    @Bindable var window: WindowModel
+    @Environment(\.undoManager) var undoManager
+    @AppStorage("rbwm.textSize") var textSizeRaw = TextSize.medium.rawValue
+    @AppStorage("rbwm.showHidden") var storedShowHidden = false
+    @AppStorage("rbwm.cardSize") var storedCardSize = CardSizePreset.medium.rawValue
+    @AppStorage("rbwm.cornerStyle") var storedCornerStyle = CornerStyle.medium.rawValue
+    @AppStorage("rbwm.quickActionsJSON") var storedQuickActionsJSON = "[]"
+
+    @State var sidebarWidth = Metrics.sidebarIdealWidth
+    @State var panelWidth = Metrics.inspectorDefaultWidth
+    @State var directoryWatcher = DirectoryWatcher()
+    @State var directoryRefreshTask: Task<Void, Never>?
+    @State var isNewFolderPresented = false
+    @State var newFolderName = "Untitled Folder"
+    @State var isNewFilePresented = false
+    @State var newFileName = "Untitled"
+    @State var pendingCreateFolderURL: URL?
+    @State var renameTarget: FileItem?
+    @State var renameName = ""
+    @State var isRenamePresented = false
+    @State var pendingTrash: FileItem?
+    @State var isTrashConfirmationPresented = false
+    @State var alertMessage: String?
+    @State var isErrorPresented = false
+    @State var storeNotice: String?
+    @State var commentedItemNames: Set<String> = []
+    @State var commentCounts: [String: Int] = [:]
+    @State var commentsIndex = CommentsStore()
+    @State var recentActivity: [ActivityEntry] = []
+
+    let activityLog: ActivityLog
+    let fileSystem = FileSystemService()
+    let searchService = SearchService()
+    let recentsStore: RecentsStore
+    let collectionsStore: CollectionsStore
+
+    init(window: WindowModel) {
+        self.window = window
+        let persistence = PersistenceStore()
+        recentsStore = RecentsStore(store: persistence)
+        collectionsStore = CollectionsStore(store: persistence)
+        activityLog = ActivityLog(store: persistence)
+    }
+
+    var selectedTab: TabModel {
+        window.tabs.first { $0.id == window.selectedTabID } ?? window.tabs[0]
+    }
+
+    var body: some View {
+        finalBrowserView
+    }
+}
+
+#if DEBUG
+#Preview {
+    MainView(window: WindowModel(initialTab: TabModel(location: PreviewFixtures.location, viewMode: .grid)))
+        .frame(width: 1200, height: 760)
+}
+#endif

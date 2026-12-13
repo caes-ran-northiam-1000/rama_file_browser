@@ -1,0 +1,21 @@
+/* RBWM strings. English only. Every user-visible string goes through String(localized:). */
+
+"app.title" = "Rama File Browser";
+"error.fs.permission" = "macOS denied access. Choose the folder in RBWM or enable Full Disk Access for Rama File Browser in System Settings > Privacy & Security.";
+"error.fs.notFound" = "This item no longer exists. It may have been moved or deleted.";
+"error.fs.unreadable" = "This folder couldn't be read.";
+"error.comments.unreadable" = "Comments for this folder couldn't be read.";
+"notice.persistence.reset" = "Some saved data couldn't be read, so it was reset. A backup was kept.";
+"state.unavailable.title" = "Can't show this folder";
+"state.openSettings" = "Open System Settings";
+"state.fullDiskAccess" = "Open Full Disk Access Settings";
+"location.recents" = "Recents";
+"location.starred" = "Starred";
+"location.pinned" = "Pinned";
+"grid.folders" = "Folders";
+"grid.files" = "Files";
+"comments.reveal" = "Reveal in Finder";
+
+"error.comments.write" = "The comment could not be saved.";
+"error.comments.notAuthor" = "You can edit or delete only comments you authored.";
+"state.retry" = "Try Again";

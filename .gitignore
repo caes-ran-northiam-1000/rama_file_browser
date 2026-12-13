@@ -1,0 +1,28 @@
+# Xcode build output and per-user state
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.xcresult/
+
+# XcodeGen output. `project.yml` is authoritative; regenerate before opening/building.
+RBWM.xcodeproj/project.pbxproj
+RBWM.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+RBWM.xcodeproj/xcuserdata/
+RBWM.xcodeproj/project.xcworkspace/xcuserdata/
+RBWM.xcodeproj/xcshareddata/xcschemes/
+# Keep RBWM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved committed.
+
+# SwiftPM
+.build/
+.swiftpm/
+
+# macOS metadata
+.DS_Store
+
+# Local artifacts and patch backups
+perf-fixtures/
+.patch-backups/
+dist/

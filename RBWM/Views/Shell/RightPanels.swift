@@ -1,0 +1,27 @@
+import SwiftUI
+
+/// Right-hand inspector slot. Exactly one panel is visible at a time.
+struct RightPanels: View {
+    let panel: RightPanel
+    let selectedItem: FileItem?
+    let folderURL: URL?
+    var onToggleTag: (URL, TagColor, Bool) -> Void = { _, _, _ in }
+
+    var body: some View {
+        switch panel {
+        case .git:
+            EmptyView()
+        case .comments:
+            CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
+        case .info:
+            InfoInspector(item: selectedItem, folderURL: folderURL, onToggleTag: onToggleTag)
+        }
+    }
+}
+
+#if DEBUG
+#Preview {
+    RightPanels(panel: .comments, selectedItem: PreviewFixtures.fileItems[0], folderURL: PreviewFixtures.folderURL)
+        .frame(width: 320, height: 400)
+}
+#endif

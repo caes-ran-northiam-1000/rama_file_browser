@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// Icon grid with separate folder and file sections.
+struct GridContentView: View {
+    let folders: [FileItem]
+    let files: [FileItem]
+    @Binding var selection: Set<FileItem.ID>
+    var cardSize: CardSizePreset = .medium
+    var cornerStyle: CornerStyle = .medium
+    var folderURL: URL?
+    var onOpen: (FileItem) -> Void = { _ in }
+    var onAction: (FileItem, FileItemAction) -> Void = { _, _ in }
+    var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
+    var onDrop: ([URL], URL) -> Void = { _, _ in }
+
+    private var folderColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: Metrics.folderIconCell.width * cardSize.scale), spacing: Metrics.gridGap)]
+    }
+
+    private var fileColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: Metrics.fileIconCell.width * cardSize.scale), spacing: Metrics.gridGap)]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if !folders.isEmpty {
+                    gridSection(title: String(localized: "grid.folders", defaultValue: "Folders"),
+                            items: folders, columns: folderColumns) { item in
+                        FolderCard(
+                            item: item,
+                            isSelected: selection.contains(item.id),
+                            cardSize: cardSize,
+                            cornerStyle: cornerStyle
+                        )
+                    }
+                }
+                if !files.isEmpty {
+                    gridSection(title: String(localized: "grid.files", defaultValue: "Files"),
+                            items: files, columns: fileColumns) { item in
+                        FileCard(
+                            item: item,
+                            isSelected: selection.contains(item.id),
+                            cardSize: cardSize,
+                            cornerStyle: cornerStyle
+                        )
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Color.clear.contentShape(Rectangle()))
+        .contextMenu {
+            if let folderURL {
+                FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
+            }
+        }
+    }
+
+    private func gridSection<Card: View>(
+        title: String,
+        items: [FileItem],
+        columns: [GridItem],
+        @ViewBuilder card: @escaping (FileItem) -> Card
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).foregroundStyle(Color.textSecondary)
+            LazyVGrid(columns: columns, spacing: Metrics.gridGap) {
+                ForEach(items) { item in
+                    card(item)
+                        .contentShape(Rectangle())
+                        .id(item.id)
+                        .onTapGesture(count: 2) { onOpen(item) }
+                        .onTapGesture { selection = [item.id] }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Click to select. Double-click to open.")
+                        .accessibilityAction(.default) { onOpen(item) }
+                        .contextMenu { FileItemContextMenu(item: item, onAction: onAction) }
+                        .draggable(item.url)
+                        .dropDestination(for: URL.self) { droppedURLs, _ in
+                            guard item.isDirectory, !droppedURLs.isEmpty else { return false }
+                            onDrop(droppedURLs, item.url)
+                            return true
+                        }
+                }
+            }
+        }
+    }
+
+}
+
+#if DEBUG
+#Preview {
+    GridContentView(folders: PreviewFixtures.folderItems, files: PreviewFixtures.fileItems,
+                    selection: .constant([]))
+        .frame(width: 940, height: 600)
+}
+#endif

@@ -1,0 +1,116 @@
+name: RBWM
+
+options:
+  bundleIdPrefix: com.rama
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    CONFIGURATION_BUILD_DIR: "$(SRCROOT)/build/$(CONFIGURATION)"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: targeted
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  RBWM:
+    type: application
+    platform: macOS
+    sources:
+      - path: RBWM
+        excludes:
+          - Resources/**
+          - Views/Panels/GitPanel.swift
+          - Views/Panels/TerminalDrawer.swift
+      # XcodeGen treats resources as source entries with an explicit build phase.
+      # Keeping this inside `sources` avoids the dropped-resource issue when the
+      # target also has nested source directories.
+      - path: RBWM/Resources
+        buildPhase: resources
+        excludes:
+          - Info.plist
+          - RBWM.entitlements
+    info:
+      path: RBWM/Resources/Info.plist
+      properties:
+        CFBundleName: "Rama File Browser"
+        CFBundleDisplayName: "Rama File Browser"
+        LSApplicationCategoryType: public.app-category.utilities
+        LSMinimumSystemVersion: "26.0"
+    entitlements:
+      path: RBWM/Resources/RBWM.entitlements
+    settings:
+      base:
+        # Apply strict warning policy to RBWM itself, not SwiftPM dependencies.
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.rama.rbwm
+        PRODUCT_NAME: "Rama File Browser"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: RBWM/Resources/RBWM.entitlements
+        CODE_SIGNING_REQUIRED: YES
+        CODE_SIGNING_ALLOWED: YES
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        PRODUCT_MODULE_NAME: RBWM
+    preBuildScripts:
+      - name: SwiftLint
+        basedOnDependencyAnalysis: false
+        script: |
+          if command -v swiftlint >/dev/null 2>&1; then
+            swiftlint lint --strict
+          else
+            echo "SwiftLint not installed; scripts/ci.sh installs/checks it before building."
+          fi
+
+  RBWMTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: RBWMTests
+        excludes:
+          - Fixtures/**
+    dependencies:
+      - target: RBWM
+    settings:
+      base:
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.rama.rbwm.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Rama File Browser.app/Contents/MacOS/Rama File Browser"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  RBWMUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: RBWMUITests
+    dependencies:
+      - target: RBWM
+    settings:
+      base:
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.rama.rbwm.uitests
+
+schemes:
+  RBWM:
+    build:
+      targets:
+        RBWM: [run, test, profile, analyze, archive]
+        RBWMTests: [test]
+        RBWMUITests: [test]
+    test:
+      targets:
+        - RBWMTests
+        - RBWMUITests

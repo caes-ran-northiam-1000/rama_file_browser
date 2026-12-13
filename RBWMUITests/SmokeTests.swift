@@ -1,0 +1,163 @@
+import XCTest
+
+/// Launch and basic navigation (brief §16). Runs against the built app.
+final class SmokeTests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testAppLaunchesWithTitle() {
+        let app = XCUIApplication()
+        app.launch()
+        let mainWindow = app.windows.firstMatch
+        XCTAssertTrue(mainWindow.waitForExistence(timeout: 10))
+        XCTAssertEqual(mainWindow.title, "Rama File Browser")
+    }
+
+    func testSidebarToggleHidesAndShowsSidebar() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let toggle = app.buttons["Toggle sidebar"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        let sidebar = app.descendants(matching: .any)["sidebar"]
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 5), "Sidebar should be visible at launch")
+
+        toggle.click()
+        XCTAssertTrue(sidebar.waitForNonExistence(timeout: 3), "Sidebar should hide after toggling")
+
+        toggle.click()
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 3), "Sidebar should show again after toggling")
+    }
+
+    func testSidebarDividerResizesSidebar() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let sidebar = app.descendants(matching: .any)["sidebar"]
+        let resizeHandle = app.buttons["Resize pane"].firstMatch
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 10))
+        XCTAssertTrue(resizeHandle.waitForExistence(timeout: 5))
+        let initialWidth = sidebar.frame.width
+
+        let start = resizeHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let destination = start.withOffset(CGVector(dx: 50, dy: 0))
+        start.press(forDuration: 0.1, thenDragTo: destination)
+
+        XCTAssertGreaterThan(sidebar.frame.width, initialWidth)
+    }
+
+    func testHiddenFilesToolbarToggleShowsAndHidesHiddenItems() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("rbwm-hidden-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        let hiddenName = ".hidden-item.txt"
+        try Data("hidden".utf8).write(to: root.appendingPathComponent(hiddenName))
+        defer { try? fileManager.removeItem(at: root) }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-rbwmStartFolder", root.path]
+        app.launch()
+
+        let hiddenItem = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", hiddenName))
+            .firstMatch
+        let hideHiddenFiles = app.buttons["Hide hidden files"]
+        if hideHiddenFiles.exists {
+            hideHiddenFiles.click()
+        }
+        XCTAssertFalse(hiddenItem.exists)
+
+        app.buttons["Show hidden files"].click()
+        XCTAssertTrue(app.buttons["Hide hidden files"].waitForExistence(timeout: 5))
+        XCTAssertTrue(hiddenItem.waitForExistence(timeout: 10))
+        app.buttons["Hide hidden files"].click()
+        XCTAssertTrue(hiddenItem.waitForNonExistence(timeout: 10))
+    }
+
+    func testNewTabAddsATab() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let newTab = app.buttons["New tab"]
+        XCTAssertTrue(newTab.waitForExistence(timeout: 10))
+        newTab.click()
+        XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "Close tab").count, 2)
+    }
+
+    func testSearchFieldOpensFromToolbarButton() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let searchField = app.textFields["Search files"]
+        XCTAssertFalse(searchField.exists)
+        let searchButton = app.buttons["Search files"]
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 10))
+        searchButton.click()
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+
+        searchField.typeText("report")
+        XCTAssertEqual(searchField.value as? String, "report")
+
+        app.buttons["Hide search"].click()
+        XCTAssertFalse(searchField.exists)
+    }
+
+    func testNavigateIntoFolderAndBack() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("rbwm-ui-\(UUID().uuidString)", isDirectory: true)
+        let child = root.appendingPathComponent("child", isDirectory: true)
+        try fileManager.createDirectory(at: child, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }  // best-effort cleanup of a temp folder
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-rbwmStartFolder", root.path,
+            "-rbwm.defaultViewMode", "grid"
+        ]
+        app.launch()
+
+        let folderCard = app.descendants(matching: .any)["child, Folder"]
+        XCTAssertTrue(folderCard.waitForExistence(timeout: 10))
+        folderCard.doubleClick()
+
+        let back = app.buttons["Back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.click()
+        XCTAssertTrue(app.descendants(matching: .any)["child, Folder"].waitForExistence(timeout: 5))
+    }
+
+    func testZoomCommandsResizeGridItems() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("rbwm-zoom-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root.appendingPathComponent("child", isDirectory: true),
+                                       withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-rbwmStartFolder", root.path,
+            "-rbwm.defaultViewMode", "grid"
+        ]
+        app.launch()
+
+        let folder = app.descendants(matching: .any)["child, Folder"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        app.typeKey("-", modifierFlags: .command)
+        let originalFrame = folder.frame
+
+        app.typeKey("+", modifierFlags: .command)
+        let grows = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in folder.frame.width > originalFrame.width },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [grows], timeout: 5), .completed)
+
+        app.typeKey("-", modifierFlags: .command)
+        let shrinks = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in abs(folder.frame.width - originalFrame.width) < 1 },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [shrinks], timeout: 5), .completed)
+    }
+}

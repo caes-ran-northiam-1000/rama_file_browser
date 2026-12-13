@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "items": {
+    "README.md": [
+      {
+        "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "authorId": "john_doe",
+        "authorName": "John Doe",
+        "createdAt": "2026-12-11T15:20:00Z",
+        "editedAt": null,
+        "text": "This file needs the new API endpoints.",
+        "replies": []
+      }
+    ]
+  }
+}

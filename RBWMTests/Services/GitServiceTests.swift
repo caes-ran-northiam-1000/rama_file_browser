@@ -1,0 +1,155 @@
+import XCTest
+@testable import RBWM
+
+/// Git discovery and porcelain-v2 parsing are exercised without modifying a repository.
+final class GitServiceTests: XCTestCase {
+    private static var fixturesURL: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures", isDirectory: true)
+    }
+
+    func testMissingOverrideFallsThroughToSearchOrder() {
+        let found = GitService.locateGit(overridePath: "/definitely/not/here/git")
+        XCTAssertNotEqual(found?.path, "/definitely/not/here/git")
+    }
+
+    func testOverrideCanBeUsedWhenItIsTheSelectedBinary() throws {
+        let git = try XCTUnwrap(GitService.locateGit())
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: git.path))
+        XCTAssertEqual(GitService.locateGit(overridePath: git.path)?.path, git.path)
+    }
+
+    func testPorcelainFixturesExist() {
+        let names = ["porcelain_v2_modified.txt", "porcelain_v2_renamed.txt", "porcelain_v2_conflicted.txt",
+                     "porcelain_v2_detached.txt", "porcelain_v2_no_upstream.txt"]
+        for name in names {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: Self.fixturesURL.appendingPathComponent(name).path), name)
+        }
+    }
+
+    func testPorcelainV2ParserReadsBranchCountsAndFileStatuses() {
+        let output = """
+        # branch.oid abc12345
+        # branch.head main
+        # branch.upstream origin/main
+        # branch.ab +2 -1
+        1 .M N... 100644 100644 100644 aaa bbb src/App.swift
+        1 M. N... 100644 100644 100644 aaa bbb README.md
+        ? new file.txt
+        u UU N... 100644 100644 100644 100644 aaa bbb ccc conflict.txt
+        """
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus(output, root: root)
+        XCTAssertEqual(status.branch, "main")
+        XCTAssertEqual(status.shortHead, "abc12345")
+        XCTAssertEqual(status.upstream, "origin/main")
+        XCTAssertEqual(status.ahead, 2)
+        XCTAssertEqual(status.behind, 1)
+        XCTAssertEqual(status.entries.count, 4)
+        XCTAssertTrue(status.entries.contains { $0.path == "new file.txt" && $0.isUntracked })
+        XCTAssertTrue(status.entries.contains { $0.path == "conflict.txt" && $0.isConflicted })
+    }
+
+    func testPorcelainV2RenameUsesDestinationPath() {
+        let output = "2 R. N... 100644 100644 100644 aaa bbb R100 renamed file.swift\told file.swift\n"
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus(output, root: root)
+        XCTAssertEqual(status.entries.first?.path, "renamed file.swift")
+        XCTAssertEqual(status.entries.first?.index, .renamed)
+    }
+
+    func testPorcelainParserMarksUnpushedPathsWhenProvided() {
+        let output = """
+        # branch.head main
+        1 .M N... 100644 100644 100644 aaa bbb src/App.swift
+        1 M. N... 100644 100644 100644 aaa bbb README.md
+        """
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus(output, root: root, unpushedPaths: ["README.md"])
+        XCTAssertTrue(status.entries.first { $0.path == "README.md" }?.isUnpushed == true)
+        XCTAssertFalse(status.entries.first { $0.path == "src/App.swift" }?.isUnpushed ?? true)
+    }
+
+    func testEntryLookupUsesRepositoryRelativePath() {
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let entries = (0..<2_000).map { index in
+            GitEntry(
+                path: "Sources/File\(index).swift",
+                index: nil,
+                worktree: .modified,
+                isUntracked: false,
+                isConflicted: false,
+                isUnpushed: false,
+                modifiedDate: nil
+            )
+        }
+        let status = GitStatus(
+            root: root,
+            repoName: "repo",
+            branch: "main",
+            shortHead: nil,
+            upstream: nil,
+            ahead: 0,
+            behind: 0,
+            entries: entries
+        )
+
+        XCTAssertEqual(status.entry(for: root.appendingPathComponent("Sources/File1999.swift"))?.path,
+                       "Sources/File1999.swift")
+        XCTAssertNil(status.entry(for: root.appendingPathComponent("README.md")))
+    }
+
+    func testGitPillShowsOutgoingCommitsAsChanges() {
+        let status = GitStatus(
+            root: URL(fileURLWithPath: "/tmp/repo"),
+            repoName: "repo",
+            branch: "main",
+            shortHead: "abc12345",
+            upstream: "origin/main",
+            ahead: 1,
+            behind: 0,
+            entries: []
+        )
+        XCTAssertEqual(status.pillState, .changes)
+    }
+
+    func testUnpushedPathIsMappedToItsRepositoryRelativeURL() {
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus("# branch.head main\n", root: root, unpushedPaths: ["Sources/App.swift"])
+        XCTAssertTrue(status.isUnpushed(root.appendingPathComponent("Sources/App.swift")))
+        XCTAssertFalse(status.isUnpushed(root.appendingPathComponent("Sources/Other.swift")))
+    }
+
+    func testDetachedHeadUsesShortHashInsteadOfBranch() {
+        let output = "# branch.oid 0123456789abcdef\n# branch.head (detached)\n"
+        let status = GitService.parseStatus(output, root: URL(fileURLWithPath: "/tmp/repo"))
+        XCTAssertNil(status.branch)
+        XCTAssertEqual(status.shortHead, "01234567")
+    }
+
+    func testFolderSummaryIncludesCleanFilesInOutgoingCommits() {
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus(
+            "# branch.head main\n",
+            root: root,
+            unpushedPaths: ["Sources/App.swift", "Sources/Model.swift", "README.md"]
+        )
+        let summary = status.folderSummary(for: root.appendingPathComponent("Sources", isDirectory: true))
+        XCTAssertEqual(summary?.unpushed, 2)
+        XCTAssertEqual(summary?.headline, "✓✓ 2 unpushed")
+    }
+
+    func testGitFolderSummaryUsesRepositoryRootPrefixSafely() {
+        let root = URL(fileURLWithPath: "/", isDirectory: true)
+        let status = GitService.parseStatus(
+            "# branch.head main\n",
+            root: root,
+            unpushedPaths: ["Users/test/App.swift"]
+        )
+        let summary = status.folderSummary(for: URL(fileURLWithPath: "/Users/test", isDirectory: true))
+        XCTAssertEqual(summary?.unpushed, 1)
+    }
+
+}

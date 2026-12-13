@@ -1,0 +1,22 @@
+disabled_rules:
+  - trailing_whitespace
+
+opt_in_rules:
+  - force_unwrapping
+  - empty_count
+  - explicit_init
+
+included:
+  - RBWM
+  - RBWMTests
+  - RBWMUITests
+
+line_length: 180
+
+file_length:
+  warning: 500
+
+type_body_length:
+  warning: 350
+
+force_unwrapping: error

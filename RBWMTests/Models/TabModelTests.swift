@@ -1,0 +1,97 @@
+import XCTest
+@testable import RBWM
+
+/// Tab history and goUp rules (brief §11 M1, §1.2).
+@MainActor
+final class TabModelTests: XCTestCase {
+
+    private let home = URL(fileURLWithPath: "/Users/test")
+    private let docs = URL(fileURLWithPath: "/Users/test/Documents")
+
+    private func makeTab() -> TabModel {
+        TabModel(location: .folder(home), viewMode: .grid)
+    }
+
+    func testNavigatePushesBackStack() {
+        let tab = makeTab()
+        tab.navigate(to: .folder(docs))
+        XCTAssertEqual(tab.location, .folder(docs))
+        XCTAssertEqual(tab.backStack, [.folder(home)])
+    }
+
+    func testGoBackRestoresPreviousLocation() {
+        let tab = makeTab()
+        tab.navigate(to: .folder(docs))
+        tab.goBack()
+        XCTAssertEqual(tab.location, .folder(home))
+        XCTAssertEqual(tab.forwardStack, [.folder(docs)])
+    }
+
+    func testGoForwardRestoresLocation() {
+        let tab = makeTab()
+        tab.navigate(to: .folder(docs))
+        tab.goBack()
+        tab.goForward()
+        XCTAssertEqual(tab.location, .folder(docs))
+    }
+
+    func testNavigatingClearsForwardStack() {
+        let tab = makeTab()
+        tab.navigate(to: .folder(docs))
+        tab.goBack()
+        tab.navigate(to: .recents)
+        XCTAssertTrue(tab.forwardStack.isEmpty)
+    }
+
+    func testNavigatingToSameLocationAddsNoHistory() {
+        let tab = makeTab()
+        tab.navigate(to: .folder(home))
+        XCTAssertTrue(tab.backStack.isEmpty)
+    }
+
+    func testGoUpMovesToParentFolder() {
+        let tab = TabModel(location: .folder(docs), viewMode: .grid)
+        tab.goUp()
+        guard case .folder(let location) = tab.location else {
+            XCTFail("Going up from a folder should stay in a folder location.")
+            return
+        }
+        XCTAssertEqual(location.standardizedFileURL.path, home.standardizedFileURL.path)
+    }
+
+    func testGoUpIsNoOpOnVirtualLocation() {
+        let tab = TabModel(location: .recents, viewMode: .grid)
+        tab.goUp()
+        XCTAssertEqual(tab.location, .recents)
+        XCTAssertTrue(tab.backStack.isEmpty)
+    }
+
+    func testGoUpIsNoOpAtRoot() {
+        let tab = TabModel(location: .folder(URL(fileURLWithPath: "/")), viewMode: .grid)
+        tab.goUp()
+        XCTAssertEqual(tab.location, .folder(URL(fileURLWithPath: "/")))
+        XCTAssertTrue(tab.backStack.isEmpty)
+    }
+
+    func testBackAtStartDoesNothing() {
+        let tab = makeTab()
+        tab.goBack()
+        XCTAssertEqual(tab.location, .folder(home))
+    }
+
+    func testNavigatingToSearchLocationRecordsHistory() {
+        let tab = makeTab()
+        let query = SearchQuery(text: "readme", scope: .recursive, root: home, naturalLanguage: false)
+        tab.navigate(to: .search(query))
+        XCTAssertEqual(tab.location, .search(query))
+        XCTAssertEqual(tab.backStack, [.folder(home)])
+    }
+
+    func testGoUpIsNoOpOnSearchLocation() {
+        let query = SearchQuery(text: "x", scope: .currentFolder, root: home, naturalLanguage: false)
+        let tab = TabModel(location: .search(query), viewMode: .grid)
+        tab.goUp()
+        XCTAssertEqual(tab.location, .search(query))
+    }
+
+}

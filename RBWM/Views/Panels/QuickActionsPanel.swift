@@ -1,0 +1,79 @@
+import AppKit
+import SwiftUI
+
+/// Built-in and user-defined actions for the current selection, plus local activity history.
+struct QuickActionsPanel: View {
+    let selectedURLs: [URL]
+    let customActions: [QuickAction]
+    let recentActivity: [ActivityEntry]
+    let onClose: () -> Void
+    let onOpenTerminal: () -> Void
+    let onRunCustomAction: (QuickAction) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Quick Actions").font(.headline)
+                Spacer()
+                Button(action: onClose) { Image(systemName: "xmark") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close Quick Actions")
+            }
+            Text(selectedURLs.isEmpty ? "No items selected" : "\(selectedURLs.count) selected")
+                .font(.caption)
+                .foregroundStyle(Color.textSecondary)
+            Divider()
+            action("Copy Paths", symbol: "doc.on.doc", disabled: selectedURLs.isEmpty) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(selectedURLs.map(\.path).joined(separator: "\n"), forType: .string)
+            }
+            action("Reveal in Finder", symbol: "folder", disabled: selectedURLs.isEmpty) {
+                NSWorkspace.shared.activateFileViewerSelecting(selectedURLs)
+            }
+            action("Open Selected", symbol: "arrow.up.right.square", disabled: selectedURLs.isEmpty) {
+                selectedURLs.forEach { NSWorkspace.shared.open($0) }
+            }
+            if FeatureFlags.terminalEnabled {
+                action("Open Terminal Here", symbol: "terminal", disabled: false, perform: onOpenTerminal)
+            }
+            if !customActions.isEmpty {
+                Divider()
+                Text("Custom Actions").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(customActions) { customAction in
+                    action(customAction.name, symbol: "play.fill", disabled: false) {
+                        onRunCustomAction(customAction)
+                    }
+                }
+            }
+            if !recentActivity.isEmpty {
+                Divider()
+                Text("Recent Activity").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(recentActivity.prefix(4)) { entry in
+                    HStack(spacing: 6) {
+                        Text(entry.kind.title).font(.caption.weight(.medium))
+                        Text(entry.text).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                }
+            }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+        }
+        .frame(width: 320, height: 380)
+    }
+
+    private func action(_ title: String, symbol: String, disabled: Bool, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.borderless)
+        .disabled(disabled)
+    }
+}
+
+#if DEBUG
+#Preview {
+    QuickActionsPanel(selectedURLs: [], customActions: [], recentActivity: [], onClose: {}, onOpenTerminal: {}, onRunCustomAction: { _ in })
+}
+#endif

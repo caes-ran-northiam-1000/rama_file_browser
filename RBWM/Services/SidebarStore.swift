@@ -1,0 +1,87 @@
+import Foundation
+
+/// Persists user-added favorite folders in sidebar.json. Built-in locations are not stored here.
+actor SidebarStore {
+    private static let fileName = "sidebar.json"
+
+    private struct SidebarData: Codable, Sendable {
+        var version = 1
+        var favorites: [FileRef] = []
+    }
+
+    private let store: PersistenceStore
+    private var favorites: [FileRef] = []
+    private var hasLoaded = false
+
+    init(store: PersistenceStore = PersistenceStore()) {
+        self.store = store
+    }
+
+    func load() async throws {
+        guard !hasLoaded else { return }
+        let result = try await store.loadOrDefault(SidebarData.self, from: Self.fileName, default: SidebarData())
+        guard result.value.version == 1 else {
+            favorites = []
+            hasLoaded = true
+            return
+        }
+        favorites = result.value.favorites.filter { Self.resolve($0) != nil }
+        hasLoaded = true
+        try await save()
+    }
+
+    func urls() -> [URL] {
+        favorites.compactMap { Self.resolve($0)?.url }
+    }
+
+    func add(_ folder: URL) async throws {
+        try await load()
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw SidebarStoreError.foldersOnly
+        }
+        let path = folder.standardizedFileURL.path
+        guard !favorites.contains(where: { $0.lastKnownPath == path }) else { return }
+        favorites.append(try RecentsStore.makeRef(for: folder))
+        try await save()
+    }
+
+    func remove(_ folder: URL) async throws {
+        try await load()
+        let path = folder.standardizedFileURL.path
+        favorites.removeAll { $0.lastKnownPath == path }
+        try await save()
+    }
+
+    func move(_ source: URL, before destination: URL) async throws {
+        try await load()
+        let sourcePath = source.standardizedFileURL.path
+        let destinationPath = destination.standardizedFileURL.path
+        guard sourcePath != destinationPath,
+              let sourceIndex = favorites.firstIndex(where: { $0.lastKnownPath == sourcePath }),
+              let destinationIndex = favorites.firstIndex(where: { $0.lastKnownPath == destinationPath }) else { return }
+        let item = favorites.remove(at: sourceIndex)
+        let adjustedIndex = sourceIndex < destinationIndex ? destinationIndex - 1 : destinationIndex
+        favorites.insert(item, at: adjustedIndex)
+        try await save()
+    }
+
+    private func save() async throws {
+        try await store.save(SidebarData(favorites: favorites), to: Self.fileName)
+    }
+
+    private static func resolve(_ ref: FileRef) -> (url: URL, refreshed: FileRef?)? {
+        guard let resolved = RecentsStore.resolve(ref) else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: resolved.url.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
+        return resolved
+    }
+}
+
+enum SidebarStoreError: Error, LocalizedError, Sendable {
+    case foldersOnly
+
+    var errorDescription: String? {
+        "Only folders can be added to Favorites."
+    }
+}

@@ -49,8 +49,7 @@ extension MainView {
         let key = DirectoryWatchKey(tabID: tab.id, path: folderURL(of: tab)?.standardizedFileURL.path)
         return view
             .task(id: key) {
-                if let folder = folderURL(of: tab) { startDirectoryWatching(folder, tabID: tab.id) }
-                else { stopDirectoryWatching() }
+                if let folder = folderURL(of: tab) { startDirectoryWatching(folder, tabID: tab.id) } else { stopDirectoryWatching() }
             }
             .onDisappear { stopDirectoryWatching() }
     }
@@ -107,7 +106,6 @@ extension MainView {
         guard let urls = notification.object as? [URL], let firstURL = urls.first else { return }
         let isSingleDirectory = urls.count == 1 &&
             (try? firstURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-        if isSingleDirectory { selectedTab.navigate(to: .folder(firstURL)) }
-        else { for url in urls { NSWorkspace.shared.open(url) } }
+        if isSingleDirectory { selectedTab.navigate(to: .folder(firstURL)) } else { for url in urls { NSWorkspace.shared.open(url) } }
     }
 }

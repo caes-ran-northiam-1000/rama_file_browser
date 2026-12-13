@@ -96,7 +96,7 @@ extension MainView {
         }
         Task {
             do { try await TerminalFolderLauncher().openFolder(at: folder) }
-            catch { showError(error) }
+        } catch { showError(error) }
         }
     }
 

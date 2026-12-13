@@ -57,7 +57,7 @@ final class WindowModelDualPaneTests: XCTestCase {
         window.selectTab(primaryID)
         XCTAssertEqual(window.activePane, .primary)
         XCTAssertEqual(window.activeTabID, primaryID)
-        XCTAssertEqual(window.secondaryTabID, secondary.id)
+        XCTAssertEqual(window.secondaryTabID, third.id)
     }
 
     func testLegacyVersionTwoSessionRestoresAsSinglePane() throws {

@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 /// Accessibility-facing controls must expose stable labels and identifiers to assistive technology.

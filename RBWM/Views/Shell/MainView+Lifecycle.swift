@@ -89,7 +89,9 @@ extension MainView {
         directoryRefreshTask?.cancel()
         directoryRefreshTask = Task { @MainActor in
             do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
-            guard !Task.isCancelled, let tab = window.tabs.first(where: { $0.id == tabID }) else { return }
+            guard !Task.isCancelled,
+                  let tab = window.tabs.first(where: { $0.id == tabID }),
+                  folderURL(of: tab)?.standardizedFileURL == folder.standardizedFileURL else { return }
             await load(tab, recordRecent: false)
             guard !Task.isCancelled else { return }
             await refreshComments(for: folder)

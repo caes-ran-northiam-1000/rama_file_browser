@@ -26,7 +26,13 @@ final class DirectoryWatcher: @unchecked Sendable {
 
             let queue = DispatchQueue(label: "com.rama.rbwm.directory-watcher", qos: .utility)
             let debounce = DispatchSource.makeTimerSource(queue: queue)
-            debounce.setEventHandler(handler: onChange)
+            debounce.setEventHandler { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                let shouldDeliver = self.generation == currentGeneration
+                self.lock.unlock()
+                if shouldDeliver { onChange() }
+            }
             debounce.schedule(deadline: .distantFuture)
             debounce.resume()
 

@@ -23,3 +23,4 @@ final class TerminalFolderLauncherTests: XCTestCase {
             // Expected: validation occurs before /usr/bin/open is invoked.
         }
     }
+}

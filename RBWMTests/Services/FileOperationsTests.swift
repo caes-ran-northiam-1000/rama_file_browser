@@ -134,6 +134,26 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertNotEqual(error, .failed("report.pdf"))
     }
 
+    func testCreateFileNeverOverwritesAnExistingFile() throws {
+        let file = try makeFile("protected.txt")
+        XCTAssertThrowsError(try operations.createFile(named: "protected.txt", in: root)) { error in
+            XCTAssertEqual(error as? FileOperationError, .nameInUse("protected.txt"))
+        }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "data")
+    }
+
+    func testFolderCannotBeMovedIntoItsOwnSubfolderThroughSymlink() throws {
+        let parent = root.appendingPathComponent("parent", isDirectory: true)
+        let child = parent.appendingPathComponent("child", isDirectory: true)
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        let alias = root.appendingPathComponent("parent-alias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: parent)
+
+        XCTAssertThrowsError(try operations.transfer(parent, into: alias.appendingPathComponent("child"), copy: false)) { error in
+            XCTAssertEqual(error as? FileOperationError, .invalidTransfer)
+        }
+    }
+
     func testFolderCannotBeMovedIntoItsOwnSubfolder() throws {
         let parent = root.appendingPathComponent("parent", isDirectory: true)
         let child = parent.appendingPathComponent("child", isDirectory: true)

@@ -95,3 +95,46 @@ final class TabModelTests: XCTestCase {
     }
 
 }
+
+@MainActor
+final class WindowModelSessionTests: XCTestCase {
+    func testWindowSessionsRemainIndependentAndPreserveTabIDs() {
+        let firstID = "test-\(UUID().uuidString)"
+        let secondID = "test-\(UUID().uuidString)"
+        let defaults = UserDefaults.standard
+        defer {
+            defaults.removeObject(forKey: "rbwm.windowSession.\(firstID)")
+            defaults.removeObject(forKey: "rbwm.windowSession.\(secondID)")
+        }
+
+        let first = WindowModel(
+            initialTab: TabModel(location: .folder(URL(fileURLWithPath: "/tmp/first")), viewMode: .grid),
+            sessionID: firstID
+        )
+        first.tabs.append(TabModel(location: .recents, viewMode: .list))
+        first.selectedTabID = first.tabs[1].id
+        let selectedID = first.selectedTabID
+        first.persistSession()
+
+        let second = WindowModel(
+            initialTab: TabModel(location: .folder(URL(fileURLWithPath: "/tmp/second")), viewMode: .columns),
+            sessionID: secondID
+        )
+        second.persistSession()
+
+        let restoredFirst = WindowModel(
+            initialTab: TabModel(location: .starred, viewMode: .grid),
+            sessionID: firstID
+        )
+        let restoredSecond = WindowModel(
+            initialTab: TabModel(location: .pinned, viewMode: .grid),
+            sessionID: secondID
+        )
+
+        XCTAssertEqual(restoredFirst.tabs.count, 2)
+        XCTAssertEqual(restoredFirst.selectedTabID, selectedID)
+        XCTAssertEqual(restoredSecond.tabs.count, 1)
+        XCTAssertEqual(restoredFirst.tabs[0].location, .folder(URL(fileURLWithPath: "/tmp/first")))
+        XCTAssertEqual(restoredSecond.tabs[0].location, .folder(URL(fileURLWithPath: "/tmp/second")))
+    }
+}

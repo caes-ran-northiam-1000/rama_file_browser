@@ -143,6 +143,36 @@ final class CommentsStoreTests: XCTestCase {
         }
     }
 
+    func testMissingReplyTargetIsReported() async throws {
+        do {
+            try await store.addReply(
+                makeComment("Reply"),
+                toThread: UUID(),
+                itemNamed: "missing.txt",
+                in: folder
+            )
+            XCTFail("Adding a reply to a missing thread must fail.")
+        } catch {
+            XCTAssertEqual(error as? CommentsError, .targetNotFound)
+        }
+    }
+
+    func testMissingEditAndDeleteTargetsAreReported() async throws {
+        do {
+            try await store.editComment(UUID(), itemNamed: "missing.txt", text: "Changed", in: folder)
+            XCTFail("Editing a missing comment must fail.")
+        } catch {
+            XCTAssertEqual(error as? CommentsError, .targetNotFound)
+        }
+
+        do {
+            try await store.deleteComment(UUID(), itemNamed: "missing.txt", in: folder)
+            XCTFail("Deleting a missing comment must fail.")
+        } catch {
+            XCTAssertEqual(error as? CommentsError, .targetNotFound)
+        }
+    }
+
     func testValidFixtureLoads() async throws {
         let fixture = Self.fixturesURL.appendingPathComponent("rbwm-comments_v1.json")
         try FileManager.default.copyItem(at: fixture, to: CommentsStore.fileURL(in: folder))

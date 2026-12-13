@@ -61,7 +61,7 @@ struct FileOperations: Sendable {
     /// Creates an empty file without replacing an existing item.
     func createFile(named name: String, in parent: URL) throws -> URL {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/"), !trimmed.contains("\\0") else {
+        guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/"), !trimmed.unicodeScalars.contains(where: { $0.value == 0 }) else {
             throw FileOperationError.failed("Enter a valid file name.")
         }
         let destination = parent.appendingPathComponent(trimmed)

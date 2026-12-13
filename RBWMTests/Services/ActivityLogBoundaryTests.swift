@@ -19,4 +19,29 @@ final class ActivityLogBoundaryTests: XCTestCase {
         XCTAssertEqual(entry.text.count, ActivityLog.maximumTextLength)
         XCTAssertEqual(entry.details?.count, ActivityLog.maximumDetailsLength)
     }
+    func testLoadBoundsLegacyHistoryAndFieldSizes() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-activity-legacy-bounds-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PersistenceStore(directory: directory)
+        let oversized = ActivityEntry(
+            kind: .open,
+            text: String(repeating: "T", count: ActivityLog.maximumTextLength + 100),
+            location: String(repeating: "/", count: ActivityLog.maximumLocationLength + 100),
+            details: String(repeating: "D", count: ActivityLog.maximumDetailsLength + 100)
+        )
+        let legacyEntries = [oversized] + (0..<ActivityLog.limit).map {
+            ActivityEntry(kind: .open, text: "legacy \($0)")
+        }
+        try await store.save(legacyEntries, to: "activity-log.json")
+
+        let log = ActivityLog(store: store)
+        try await log.load()
+        let loaded = await log.entries
+        XCTAssertEqual(loaded.count, ActivityLog.limit)
+        XCTAssertEqual(loaded[0].text.count, ActivityLog.maximumTextLength)
+        XCTAssertEqual(loaded[0].location?.count, ActivityLog.maximumLocationLength)
+        XCTAssertEqual(loaded[0].details?.count, ActivityLog.maximumDetailsLength)
+    }
+
 }

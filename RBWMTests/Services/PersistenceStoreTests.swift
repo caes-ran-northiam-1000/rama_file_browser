@@ -1,9 +1,8 @@
 import XCTest
 @testable import RBWM
 
-/// Strict and startup-safe loads, including corrupt-file recovery (brief §14, patch 1).
+/// Strict and startup-safe loads, including migrations and corrupt-file recovery.
 final class PersistenceStoreTests: XCTestCase {
-
     private var directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("rbwm-persist-initial", isDirectory: true)
     private var store: PersistenceStore { PersistenceStore(directory: directory) }
@@ -15,7 +14,7 @@ final class PersistenceStoreTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)  // best-effort cleanup of a temp folder
+        try? FileManager.default.removeItem(at: directory)
     }
 
     func testMissingFileLoadsAsNil() async throws {
@@ -23,10 +22,35 @@ final class PersistenceStoreTests: XCTestCase {
         XCTAssertNil(value)
     }
 
-    func testSaveThenLoadRoundTrip() async throws {
+    func testSaveThenLoadRoundTripUsesVersionedEnvelope() async throws {
         try await store.save(["alpha", "beta"], to: "list.json")
         let loaded = try await store.load([String].self, from: "list.json")
         XCTAssertEqual(loaded, ["alpha", "beta"])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(contentsOf: directory.appendingPathComponent("list.json"))
+        ) as? [String: Any])
+        XCTAssertEqual(json["schemaVersion"] as? Int, PersistenceStore.currentSchemaVersion)
+        XCTAssertNotNil(json["payload"])
+    }
+
+    func testLegacyUnwrappedFileRemainsReadableAndMigratesOnNextSave() async throws {
+        try Data(#"["legacy","items"]"#.utf8).write(to: directory.appendingPathComponent("legacy.json"))
+        let value = try await store.load([String].self, from: "legacy.json")
+        XCTAssertEqual(value, ["legacy", "items"])
+        try await store.save(value ?? [], to: "legacy.json")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(contentsOf: directory.appendingPathComponent("legacy.json"))
+        ) as? [String: Any])
+        XCTAssertEqual(json["schemaVersion"] as? Int, PersistenceStore.currentSchemaVersion)
+    }
+
+    func testFutureSchemaIsBackedUpAndFallsBackToDefault() async throws {
+        let target = directory.appendingPathComponent("future.json")
+        try Data(#"{"schemaVersion":99,"payload":["future"]}"#.utf8).write(to: target)
+        let result = try await store.loadOrDefault([String].self, from: "future.json", default: ["safe"])
+        XCTAssertEqual(result.value, ["safe"])
+        XCTAssertNotNil(result.notice)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.appendingPathExtension("bak").path))
     }
 
     func testMissingFileUsesDefaultWithoutNotice() async throws {
@@ -38,7 +62,6 @@ final class PersistenceStoreTests: XCTestCase {
     func testCorruptFileFallsBackToDefaultWithNotice() async throws {
         let target = directory.appendingPathComponent("broken.json")
         try Data("{ not json".utf8).write(to: target)
-
         let result = try await store.loadOrDefault([String].self, from: "broken.json", default: [])
         XCTAssertEqual(result.value, [])
         XCTAssertNotNil(result.notice)
@@ -47,16 +70,13 @@ final class PersistenceStoreTests: XCTestCase {
     func testCorruptFileIsBackedUp() async throws {
         let target = directory.appendingPathComponent("broken.json")
         try Data("{ not json".utf8).write(to: target)
-
         _ = try await store.loadOrDefault([String].self, from: "broken.json", default: [])
-        let backup = directory.appendingPathComponent("broken.json.bak")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("broken.json.bak").path))
     }
 
     func testStrictLoadThrowsOnCorruptFile() async throws {
         let target = directory.appendingPathComponent("broken.json")
         try Data("{ not json".utf8).write(to: target)
-
         do {
             _ = try await store.load([String].self, from: "broken.json")
             XCTFail("Expected decodeFailed")

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 
@@ -22,23 +23,141 @@ enum CommentsError: Error, Equatable, Sendable {
     }
 }
 
-/// Reads and writes .rbwm-comments files (brief §8.5). Each write re-reads the file first,
-/// so a change pulled through git is never overwritten. A corrupt file is never overwritten.
+/// Reads and writes .rbwm-comments files. The process-wide actor serializes app callers;
+/// an advisory folder lock also coordinates separate RBWM processes and cooperating tools.
 actor CommentsStore {
     static let fileName = ".rbwm-comments"
-    /// Process-wide actor: all windows and panels serialize comment file mutations.
     static let shared = CommentsStore()
     private static let currentVersion = 1
     private let logger = Logger(subsystem: "com.rama.rbwm", category: "Comments")
-    /// The last load error for the current folder. The panel reads this to show the Reveal state (brief §15).
     private(set) var lastError: CommentsError?
 
     static func fileURL(in directory: URL) -> URL {
         directory.appendingPathComponent(fileName)
     }
 
-    /// A missing file is an empty file. Nothing is created until a comment is added (D8).
     func load(in directory: URL) throws -> CommentsFile {
+        try withFileLock(in: directory, exclusive: false) {
+            try readUnlocked(in: directory)
+        }
+    }
+
+    func commentedItemNames(in directory: URL) throws -> Set<String> {
+        Set(try load(in: directory).items.keys)
+    }
+
+    func commentCounts(in directory: URL) throws -> [String: Int] {
+        try load(in: directory).items.mapValues { comments in
+            comments.reduce(0) { $0 + 1 + $1.replies.count }
+        }
+    }
+
+    func addComment(_ comment: Comment, toItemNamed name: String, in directory: URL) throws {
+        try withFileLock(in: directory, exclusive: true) {
+            var file = try readUnlocked(in: directory)
+            file.items[name, default: []].append(comment)
+            try writeUnlocked(file, in: directory)
+        }
+    }
+
+    func addReply(_ reply: Comment, toThread rootID: UUID, itemNamed name: String, in directory: URL) throws {
+        try withFileLock(in: directory, exclusive: true) {
+            var file = try readUnlocked(in: directory)
+            guard let index = file.items[name]?.firstIndex(where: { $0.id == rootID }) else {
+                throw CommentsError.targetNotFound
+            }
+            file.items[name]?[index].replies.append(reply)
+            try writeUnlocked(file, in: directory)
+        }
+    }
+
+    func editComment(_ id: UUID, itemNamed name: String, text: String, in directory: URL) throws {
+        try withFileLock(in: directory, exclusive: true) {
+            var file = try readUnlocked(in: directory)
+            guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
+            if let index = comments.firstIndex(where: { $0.id == id }) {
+                guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
+                comments[index].text = text
+                comments[index].editedAt = Date()
+                file.items[name] = comments
+                try writeUnlocked(file, in: directory)
+                return
+            }
+            for commentIndex in comments.indices {
+                guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
+                guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
+                    throw CommentsError.notAuthor
+                }
+                comments[commentIndex].replies[replyIndex].text = text
+                comments[commentIndex].replies[replyIndex].editedAt = Date()
+                file.items[name] = comments
+                try writeUnlocked(file, in: directory)
+                return
+            }
+            throw CommentsError.targetNotFound
+        }
+    }
+
+    func deleteComment(_ id: UUID, itemNamed name: String, in directory: URL) throws {
+        try withFileLock(in: directory, exclusive: true) {
+            var file = try readUnlocked(in: directory)
+            guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
+            if let index = comments.firstIndex(where: { $0.id == id }) {
+                guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
+                comments.remove(at: index)
+            } else {
+                var didDelete = false
+                for commentIndex in comments.indices {
+                    guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
+                    guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
+                        throw CommentsError.notAuthor
+                    }
+                    comments[commentIndex].replies.remove(at: replyIndex)
+                    didDelete = true
+                    break
+                }
+                guard didDelete else { throw CommentsError.targetNotFound }
+            }
+            if comments.isEmpty {
+                file.items.removeValue(forKey: name)
+            } else {
+                file.items[name] = comments
+            }
+            try writeUnlocked(file, in: directory)
+        }
+    }
+
+    /// Re-keys multiple items as one locked write. Removing all source keys first supports swaps.
+    func renameItems(_ mapping: [String: String], in directory: URL) throws {
+        let effective = mapping.filter { $0.key != $0.value }
+        guard !effective.isEmpty else { return }
+        let url = Self.fileURL(in: directory)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try withFileLock(in: directory, exclusive: true) {
+            var file = try readUnlocked(in: directory)
+            var moved: [(String, [Comment])] = []
+            for oldName in effective.keys.sorted() {
+                if let comments = file.items.removeValue(forKey: oldName), !comments.isEmpty,
+                   let newName = effective[oldName] {
+                    moved.append((newName, comments))
+                }
+            }
+            guard !moved.isEmpty else { return }
+            for (newName, comments) in moved {
+                file.items[newName, default: []].append(contentsOf: comments)
+            }
+            for name in Set(moved.map(\.0)) {
+                file.items[name]?.sort { $0.createdAt < $1.createdAt }
+            }
+            try writeUnlocked(file, in: directory)
+        }
+    }
+
+    func renameItem(from oldName: String, to newName: String, in directory: URL) throws {
+        try renameItems([oldName: newName], in: directory)
+    }
+
+    private func readUnlocked(in directory: URL) throws -> CommentsFile {
         let url = Self.fileURL(in: directory)
         lastError = nil
         guard FileManager.default.fileExists(atPath: url.path) else { return CommentsFile() }
@@ -53,104 +172,7 @@ actor CommentsStore {
         }
     }
 
-    /// The item names that currently have at least one top-level comment.
-    func commentedItemNames(in directory: URL) throws -> Set<String> {
-        Set(try load(in: directory).items.keys)
-    }
-
-    /// Counts top-level comments and their replies for each item card.
-    func commentCounts(in directory: URL) throws -> [String: Int] {
-        try load(in: directory).items.mapValues { comments in
-            comments.reduce(0) { $0 + 1 + $1.replies.count }
-        }
-    }
-
-    /// Adds a top-level comment to an item, keyed by the item's file name.
-    func addComment(_ comment: Comment, toItemNamed name: String, in directory: URL) throws {
-        var file = try load(in: directory)
-        file.items[name, default: []].append(comment)
-        try save(file, in: directory)
-    }
-
-    /// Adds a reply. Threading is one level only: the reply attaches to the thread root (D15).
-    func addReply(_ reply: Comment, toThread rootID: UUID, itemNamed name: String, in directory: URL) throws {
-        var file = try load(in: directory)
-        guard let index = file.items[name]?.firstIndex(where: { $0.id == rootID }) else {
-            throw CommentsError.targetNotFound
-        }
-        file.items[name]?[index].replies.append(reply)
-        try save(file, in: directory)
-    }
-
-    /// Edits only a top-level comment or reply authored by the current local user (D15).
-    func editComment(_ id: UUID, itemNamed name: String, text: String, in directory: URL) throws {
-        var file = try load(in: directory)
-        guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
-        if let index = comments.firstIndex(where: { $0.id == id }) {
-            guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
-            comments[index].text = text
-            comments[index].editedAt = Date()
-            file.items[name] = comments
-            try save(file, in: directory)
-            return
-        }
-        for commentIndex in comments.indices {
-            guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
-            guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
-                throw CommentsError.notAuthor
-            }
-            comments[commentIndex].replies[replyIndex].text = text
-            comments[commentIndex].replies[replyIndex].editedAt = Date()
-            file.items[name] = comments
-            try save(file, in: directory)
-            return
-        }
-        throw CommentsError.targetNotFound
-    }
-
-    /// Deletes only a top-level comment or reply authored by the current local user (D15).
-    func deleteComment(_ id: UUID, itemNamed name: String, in directory: URL) throws {
-        var file = try load(in: directory)
-        guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
-        if let index = comments.firstIndex(where: { $0.id == id }) {
-            guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
-            comments.remove(at: index)
-        } else {
-            var didDelete = false
-            for commentIndex in comments.indices {
-                guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
-                guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
-                    throw CommentsError.notAuthor
-                }
-                comments[commentIndex].replies.remove(at: replyIndex)
-                didDelete = true
-                break
-            }
-            guard didDelete else { throw CommentsError.targetNotFound }
-        }
-        if comments.isEmpty {
-            file.items.removeValue(forKey: name)
-        } else {
-            file.items[name] = comments
-        }
-        try save(file, in: directory)
-    }
-
-    /// Re-keys comments when an item is renamed. Existing orphaned comments under
-    /// the destination name are merged in chronological order rather than lost.
-    /// Folders without a comments file remain untouched.
-    func renameItem(from oldName: String, to newName: String, in directory: URL) throws {
-        guard oldName != newName else { return }
-        let url = Self.fileURL(in: directory)
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        var file = try load(in: directory)
-        guard let movingComments = file.items.removeValue(forKey: oldName), !movingComments.isEmpty else { return }
-        let existingComments = file.items[newName] ?? []
-        file.items[newName] = (existingComments + movingComments).sorted { $0.createdAt < $1.createdAt }
-        try save(file, in: directory)
-    }
-
-    private func save(_ file: CommentsFile, in directory: URL) throws {
+    private func writeUnlocked(_ file: CommentsFile, in directory: URL) throws {
         let url = Self.fileURL(in: directory)
         do {
             let data = try Self.makeEncoder().encode(file)
@@ -158,6 +180,20 @@ actor CommentsStore {
         } catch {
             throw CommentsError.writeFailed(url)
         }
+    }
+
+    /// flock is advisory and process-safe. Lock files are intentionally retained to avoid inode races.
+    private func withFileLock<T>(in directory: URL, exclusive: Bool, _ body: () throws -> T) throws -> T {
+        let canonicalDirectory = directory.resolvingSymlinksInPath().standardizedFileURL
+        let lockURL = canonicalDirectory.appendingPathComponent("\(Self.fileName).lock")
+        let descriptor = lockURL.path.withCString { path in
+            Darwin.open(path, O_CREAT | O_RDWR, mode_t(0o600))
+        }
+        guard descriptor >= 0 else { throw CommentsError.writeFailed(lockURL) }
+        defer { _ = Darwin.flock(descriptor, LOCK_UN); _ = Darwin.close(descriptor) }
+        let lockMode = exclusive ? LOCK_EX : LOCK_SH
+        guard Darwin.flock(descriptor, lockMode) == 0 else { throw CommentsError.writeFailed(lockURL) }
+        return try body()
     }
 
     private static func makeEncoder() -> JSONEncoder {

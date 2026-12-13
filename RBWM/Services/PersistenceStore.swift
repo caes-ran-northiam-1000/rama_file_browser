@@ -1,8 +1,16 @@
 import Foundation
 
+/// On-disk envelope used by every Application Support JSON store.
+/// Legacy unwrapped values are decoded as schema 0 and rewritten in the current envelope on save.
+private struct PersistenceEnvelope<Value: Codable & Sendable>: Codable, Sendable {
+    let schemaVersion: Int
+    let payload: Value
+}
+
 /// Errors from reading or writing the Application Support JSON files (brief §14).
 enum PersistenceError: Error, Equatable, Sendable {
     case decodeFailed(String)
+    case unsupportedVersion(String, Int)
     case writeFailed(String)
 }
 
@@ -12,10 +20,11 @@ struct LoadResult<T: Sendable>: Sendable {
     let notice: String?
 }
 
-/// Reads and writes versioned JSON in ~/Library/Application Support/RBWM/ (brief §14).
-/// Writes are atomic. A file that fails to decode is kept as .bak, and callers can
-/// start from defaults with a notice (see loadOrDefault).
+/// Reads and writes versioned JSON in ~/Library/Application Support/RBWM/.
+/// Legacy unwrapped files remain readable; every subsequent save migrates them atomically.
 actor PersistenceStore {
+    static let currentSchemaVersion = 1
+
     static var defaultDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("RBWM", isDirectory: true)
@@ -32,21 +41,31 @@ actor PersistenceStore {
         self.directory = directory
     }
 
-    /// Strict load. Throws PersistenceError.decodeFailed when the file exists but is unreadable.
-    func load<T: Decodable & Sendable>(_ type: T.Type, from name: String) throws -> T? {
+    /// Strict load. Legacy plain JSON is treated as schema 0 and transparently migrated on save.
+    func load<T: Codable & Sendable>(_ type: T.Type, from name: String) throws -> T? {
         let url = directory.appendingPathComponent(name)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         do {
             let data = try Data(contentsOf: url)
-            return try Self.makeDecoder().decode(T.self, from: data)
+            let decoder = Self.makeDecoder()
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               object["schemaVersion"] != nil, object["payload"] != nil {
+                let envelope = try decoder.decode(PersistenceEnvelope<T>.self, from: data)
+                guard envelope.schemaVersion == Self.currentSchemaVersion else {
+                    throw PersistenceError.unsupportedVersion(name, envelope.schemaVersion)
+                }
+                return envelope.payload
+            }
+            return try decoder.decode(T.self, from: data)
         } catch {
             backUp(url)
+            if let persistenceError = error as? PersistenceError { throw persistenceError }
             throw PersistenceError.decodeFailed(name)
         }
     }
 
-    /// Startup-safe load. A corrupt file yields the default value and a notice, so the app still launches.
-    func loadOrDefault<T: Decodable & Sendable>(
+    /// Startup-safe load. A corrupt or future-version file yields defaults and a visible notice.
+    func loadOrDefault<T: Codable & Sendable>(
         _ type: T.Type,
         from name: String,
         default value: T
@@ -54,27 +73,26 @@ actor PersistenceStore {
         do {
             let loaded = try load(type, from: name)
             return LoadResult(value: loaded ?? value, notice: nil)
-        } catch PersistenceError.decodeFailed {
+        } catch {
             return LoadResult(value: value, notice: Self.resetNotice)
         }
     }
 
-    func save<T: Encodable & Sendable>(_ value: T, to name: String) throws {
+    func save<T: Codable & Sendable>(_ value: T, to name: String) throws {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let data = try Self.makeEncoder().encode(value)
+            let envelope = PersistenceEnvelope(schemaVersion: Self.currentSchemaVersion, payload: value)
+            let data = try Self.makeEncoder().encode(envelope)
             try data.write(to: directory.appendingPathComponent(name), options: .atomic)
         } catch {
             throw PersistenceError.writeFailed(name)
         }
     }
 
-    /// Keeps the unreadable file as .bak for inspection. Failure here must not hide the decode error.
+    /// Keeps unreadable or unsupported data as .bak. Backup failure never hides the original error.
     private func backUp(_ url: URL) {
         let backup = url.appendingPathExtension("bak")
-        // best-effort: a stale backup is safe to replace
         try? FileManager.default.removeItem(at: backup)
-        // best-effort: the caller still receives the decode error
         try? FileManager.default.copyItem(at: url, to: backup)
     }
 

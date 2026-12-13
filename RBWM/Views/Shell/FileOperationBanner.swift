@@ -1,0 +1,45 @@
+import SwiftUI
+
+struct FileOperationBanner: View {
+    let progress: FileOperationProgress
+    let onCancel: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(progress.title).font(.caption.weight(.semibold))
+                    Spacer()
+                    Text("\(progress.completed) / \(progress.total)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Color.textSecondary)
+                }
+                ProgressView(value: progress.fractionCompleted)
+                if case .completedWithErrors(let message) = progress.state {
+                    Text(message).font(.caption2).foregroundStyle(.red).lineLimit(2)
+                } else if progress.state == .cancelled {
+                    Text("Stopped after the current item. Completed items were kept.")
+                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                } else if progress.state == .cancelling {
+                    Text("Stopping after the current item…")
+                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                }
+            }
+            if progress.state == .running {
+                Button("Cancel", action: onCancel).buttonStyle(.borderless)
+            } else if progress.state == .cancelling {
+                ProgressView().controlSize(.small)
+            } else {
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss operation status")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.cardBackground)
+    }
+}

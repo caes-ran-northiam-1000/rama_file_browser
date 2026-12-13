@@ -3,7 +3,9 @@ import SwiftUI
 /// Sidebar (design part 2, brief §9.3). Every row opens a real location in the current tab.
 struct SidebarView: View {
     let current: Location
+    let savedSearches: [SavedSearch]
     let onSelect: (Location) -> Void
+    let onDeleteSavedSearch: (SavedSearch) -> Void
     let onDropIntoFavorite: ([URL], URL) -> Void
 
     @Environment(\.rbwmTextScale) private var textScale
@@ -112,6 +114,16 @@ struct SidebarView: View {
                     row("Starred", symbol: "star", location: .starred)
                     row("Pinned", symbol: "pin", location: .pinned)
 
+                    sectionTitle("Smart Folders")
+                    ForEach(savedSearches) { savedSearch in
+                        row(savedSearch.name, symbol: "folder.badge.magnifyingglass", location: .smartFolder(savedSearch))
+                            .contextMenu {
+                                Button("Delete Smart Folder", role: .destructive) {
+                                    onDeleteSavedSearch(savedSearch)
+                                }
+                            }
+                    }
+
                     sectionTitle("Tags")
                     ForEach(Self.tags) { tag in
                         row(tag.alias, symbol: "tag", location: .tag(TagService.finderName(for: tag.color)))
@@ -219,7 +231,8 @@ struct SidebarView: View {
 
 #if DEBUG
 #Preview {
-    SidebarView(current: PreviewFixtures.location, onSelect: { _ in }, onDropIntoFavorite: { _, _ in })
+    SidebarView(current: PreviewFixtures.location, savedSearches: [], onSelect: { _ in },
+                onDeleteSavedSearch: { _ in }, onDropIntoFavorite: { _, _ in })
         .frame(width: 250, height: 600)
 }
 #endif

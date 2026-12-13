@@ -1,0 +1,83 @@
+import SwiftUI
+
+struct BatchRenameSheet: View {
+    let urls: [URL]
+    let onCancel: () -> Void
+    let onApply: (BatchRenameOptions) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var options = BatchRenameOptions()
+
+    private var preview: [BatchRenameEntry] { BatchRenameEngine.preview(urls, options: options) }
+    private var validCount: Int { preview.filter(\.isValid).count }
+    private var invalidCount: Int { preview.count - validCount }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Batch Rename").font(.title2.weight(.semibold))
+                Text("Preview all names before applying. Extensions are preserved.")
+                    .font(.caption).foregroundStyle(Color.textSecondary)
+            }
+            Form {
+                TextField("Prefix", text: $options.prefix)
+                TextField("Find in name", text: $options.findText)
+                TextField("Replace with", text: $options.replacementText)
+                TextField("Suffix", text: $options.suffix)
+                Toggle("Append sequential numbers", isOn: $options.addSequence)
+                if options.addSequence {
+                    HStack {
+                        TextField("Start", value: $options.sequenceStart, format: .number).frame(width: 100)
+                        TextField("Digits", value: $options.sequenceDigits, format: .number).frame(width: 100)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Text("Preview").font(.headline)
+                Spacer()
+                Text("\(validCount) valid · \(invalidCount) issues")
+                    .font(.caption).foregroundStyle(invalidCount == 0 ? Color.textSecondary : Color.red)
+            }
+            List(preview) { entry in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: entry.isValid ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(entry.isValid ? Color.green : Color.red)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.sourceURL.lastPathComponent)
+                            .font(.caption).foregroundStyle(Color.textSecondary)
+                        Text(entry.targetName)
+                        if let issue = entry.issue {
+                            Text(issue).font(.caption2).foregroundStyle(Color.red)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 2)
+            }
+            .listStyle(.inset)
+            HStack {
+                Spacer()
+                Button("Cancel") {
+                    onCancel()
+                    dismiss()
+                }
+                Button("Rename \(urls.count) Items") {
+                    onApply(options)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(urls.isEmpty || invalidCount > 0 || validCount != urls.count)
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 620, minHeight: 560)
+    }
+}
+
+#if DEBUG
+#Preview {
+    BatchRenameSheet(urls: PreviewFixtures.fileItems.prefix(2).map(\.url), onCancel: {}, onApply: { _ in })
+}
+#endif

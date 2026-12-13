@@ -9,58 +9,59 @@ struct QuickActionsPanel: View {
     let onClose: () -> Void
     let onOpenTerminal: () -> Void
     let onRunCustomAction: (QuickAction) -> Void
+    let onBatchRename: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Quick Actions").font(.headline)
-                Spacer()
-                Button(action: onClose) { Image(systemName: "xmark") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close Quick Actions")
-            }
-            Text(selectedURLs.isEmpty ? "No items selected" : "\(selectedURLs.count) selected")
-                .font(.caption)
-                .foregroundStyle(Color.textSecondary)
-            Divider()
-            action("Copy Paths", symbol: "doc.on.doc", disabled: selectedURLs.isEmpty) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(selectedURLs.map(\.path).joined(separator: "\n"), forType: .string)
-            }
-            action("Reveal in Finder", symbol: "folder", disabled: selectedURLs.isEmpty) {
-                NSWorkspace.shared.activateFileViewerSelecting(selectedURLs)
-            }
-            action("Open Selected", symbol: "arrow.up.right.square", disabled: selectedURLs.isEmpty) {
-                selectedURLs.forEach { NSWorkspace.shared.open($0) }
-            }
-            if FeatureFlags.terminalEnabled {
-                action("Open Terminal Here", symbol: "terminal", disabled: false, perform: onOpenTerminal)
-            }
-            if !customActions.isEmpty {
+                HStack {
+                    Text("Quick Actions").font(.headline)
+                    Spacer()
+                    Button(action: onClose) { Image(systemName: "xmark") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close Quick Actions")
+                }
+                Text(selectedURLs.isEmpty ? "No items selected" : "\(selectedURLs.count) selected")
+                    .font(.caption).foregroundStyle(Color.textSecondary)
                 Divider()
-                Text("Custom Actions").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(customActions) { customAction in
-                    action(customAction.name, symbol: "play.fill", disabled: false) {
-                        onRunCustomAction(customAction)
+                action("Copy Paths", symbol: "doc.on.doc", disabled: selectedURLs.isEmpty) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(selectedURLs.map(\.path).joined(separator: "\n"), forType: .string)
+                }
+                action("Reveal in Finder", symbol: "folder", disabled: selectedURLs.isEmpty) {
+                    NSWorkspace.shared.activateFileViewerSelecting(selectedURLs)
+                }
+                action("Open Selected", symbol: "arrow.up.right.square", disabled: selectedURLs.isEmpty) {
+                    selectedURLs.forEach { NSWorkspace.shared.open($0) }
+                }
+                action("Batch Rename", symbol: "pencil.line", disabled: selectedURLs.count < 2, perform: onBatchRename)
+                if FeatureFlags.terminalEnabled {
+                    action("Open Terminal Here", symbol: "terminal", disabled: false, perform: onOpenTerminal)
+                }
+                if !customActions.isEmpty {
+                    Divider()
+                    Text("Custom Actions").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(customActions) { customAction in
+                        action(customAction.name, symbol: "play.fill", disabled: false) {
+                            onRunCustomAction(customAction)
+                        }
                     }
                 }
-            }
-            if !recentActivity.isEmpty {
-                Divider()
-                Text("Recent Activity").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(recentActivity.prefix(4)) { entry in
-                    HStack(spacing: 6) {
-                        Text(entry.kind.title).font(.caption.weight(.medium))
-                        Text(entry.text).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                if !recentActivity.isEmpty {
+                    Divider()
+                    Text("Recent Activity").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(recentActivity.prefix(4)) { entry in
+                        HStack(spacing: 6) {
+                            Text(entry.kind.title).font(.caption.weight(.medium))
+                            Text(entry.text).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                        }
                     }
                 }
-            }
                 Spacer(minLength: 0)
             }
             .padding(16)
         }
-        .frame(width: 320, height: 380)
+        .frame(width: 320, height: 410)
     }
 
     private func action(_ title: String, symbol: String, disabled: Bool, perform: @escaping () -> Void) -> some View {
@@ -74,6 +75,7 @@ struct QuickActionsPanel: View {
 
 #if DEBUG
 #Preview {
-    QuickActionsPanel(selectedURLs: [], customActions: [], recentActivity: [], onClose: {}, onOpenTerminal: {}, onRunCustomAction: { _ in })
+    QuickActionsPanel(selectedURLs: [], customActions: [], recentActivity: [],
+                      onClose: {}, onOpenTerminal: {}, onRunCustomAction: { _ in }, onBatchRename: {})
 }
 #endif

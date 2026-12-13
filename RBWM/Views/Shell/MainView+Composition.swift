@@ -59,6 +59,13 @@ extension MainView {
         let current = selectedTab
         return VStack(spacing: 0) {
             StoreNoticeBanner(message: storeNotice)
+            if let operationProgress = fileOperationCenter.progress {
+                FileOperationBanner(
+                    progress: operationProgress,
+                    onCancel: { fileOperationCenter.cancelCurrent() },
+                    onDismiss: { fileOperationCenter.dismiss() }
+                )
+            }
             TabBar(
                 tabs: window.tabs,
                 selectedID: window.selectedTabID,
@@ -73,7 +80,14 @@ extension MainView {
                     ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {
                         SidebarView(
                             current: current.location,
-                            onSelect: { current.navigate(to: $0) },
+                            savedSearches: savedSearches,
+                            onSelect: { location in
+                                current.navigate(to: location)
+                                if case .smartFolder(let savedSearch) = location {
+                                    current.filters = savedSearch.filters
+                                }
+                            },
+                            onDeleteSavedSearch: deleteSavedSearch,
                             onDropIntoFavorite: { urls, folder in transfer(urls, into: folder, in: current) }
                         )
                     }
@@ -87,6 +101,7 @@ extension MainView {
                     onOpen: { open($0, in: current) },
                     onRefresh: { Task { await load(current, recordRecent: false) } },
                     onSearch: { performSearch($0, scope: $1, naturalLanguage: $2, in: current) },
+                    onSaveSearch: { saveCurrentSearch(named: $0, in: current) },
                     onNewFolder: { beginCreateFolder(in: folderURL(of: current)) },
                     onAction: { handle($0, action: $1, in: current) },
                     onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: current) },
@@ -107,6 +122,7 @@ extension MainView {
             }
         }
         .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
+        .task { await loadSavedSearches() }
         .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
         .onChange(of: current.selection) { _, selection in
             if !selection.isEmpty { window.inspectedFolderURL = nil }
@@ -124,7 +140,8 @@ extension MainView {
                         window.terminalOpen = true
                         window.quickActionsOpen = false
                     },
-                    onRunCustomAction: { runQuickAction($0, in: current) }
+                    onRunCustomAction: { runQuickAction($0, in: current) },
+                    onBatchRename: { beginBatchRename(in: current) }
                 )
                 .padding(16)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -247,6 +264,22 @@ extension MainView {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(alertMessage ?? "An unexpected error occurred.")
+            }
+            .sheet(isPresented: $isBatchRenamePresented) {
+                BatchRenameSheet(
+                    urls: batchRenameURLs,
+                    onCancel: { batchRenameURLs = [] },
+                    onApply: { options in
+                        guard let tabID = batchRenameTabID,
+                              let targetTab = window.tabs.first(where: { $0.id == tabID }) else {
+                            showErrorMessage("The original tab is no longer available.")
+                            return
+                        }
+                        performBatchRename(batchRenameURLs, options: options, in: targetTab)
+                        batchRenameURLs = []
+                        batchRenameTabID = nil
+                    }
+                )
             }
     }
 

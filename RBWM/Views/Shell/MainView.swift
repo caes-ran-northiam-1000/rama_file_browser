@@ -36,12 +36,18 @@ struct MainView: View {
     @State var commentCounts: [String: Int] = [:]
     @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
+    @State var savedSearches: [SavedSearch] = []
+    @State var fileOperationCenter = FileOperationCenter()
+    @State var isBatchRenamePresented = false
+    @State var batchRenameURLs: [URL] = []
+    @State var batchRenameTabID: UUID?
 
     let activityLog: ActivityLog
     let fileSystem = FileSystemService()
     let searchService = SearchService()
     let recentsStore: RecentsStore
     let collectionsStore: CollectionsStore
+    let savedSearchStore: SavedSearchStore
 
     init(window: WindowModel) {
         self.window = window
@@ -49,6 +55,7 @@ struct MainView: View {
         recentsStore = RecentsStore(store: persistence)
         collectionsStore = CollectionsStore(store: persistence)
         activityLog = ActivityLog(store: persistence)
+        savedSearchStore = SavedSearchStore(store: persistence)
     }
 
     var selectedTab: TabModel {

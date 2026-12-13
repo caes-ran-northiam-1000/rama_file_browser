@@ -38,7 +38,12 @@ actor CollectionsStore {
         for ref in source {
             guard let resolved = Self.liveResolution(ref) else { continue }
             urls.append(resolved.url)
-            retained.append(resolved.refreshed ?? ref)
+            let bookmark = resolved.refreshed?.bookmark ?? ref.bookmark
+            retained.append(FileRef(
+                id: ref.id,
+                bookmark: bookmark,
+                lastKnownPath: Self.pathKey(resolved.url)
+            ))
         }
         if starred {
             collections.starred = retained
@@ -51,20 +56,22 @@ actor CollectionsStore {
 
     func star(_ url: URL) async throws {
         try await load()
-        let ref = try RecentsStore.makeRef(for: url)
-        guard !collections.starred.contains(where: { $0.lastKnownPath == ref.lastKnownPath }) else { return }
-        collections.starred.append(ref)
+        let path = Self.pathKey(url)
+        guard !collections.starred.contains(where: { Self.matches($0, path: path) }) else { return }
+        collections.starred.append(try RecentsStore.makeRef(for: url))
         try await save()
     }
 
     func unstar(_ url: URL) async throws {
         try await load()
-        collections.starred.removeAll { $0.lastKnownPath == url.path }
+        let path = Self.pathKey(url)
+        collections.starred.removeAll { Self.matches($0, path: path) }
         try await save()
     }
 
     func isStarred(_ url: URL) -> Bool {
-        collections.starred.contains { $0.lastKnownPath == url.path }
+        let path = Self.pathKey(url)
+        return collections.starred.contains { Self.matches($0, path: path) }
     }
 
     func pin(_ folder: URL) async throws {
@@ -73,25 +80,38 @@ actor CollectionsStore {
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw CollectionsStoreError.foldersOnly
         }
-        let ref = try RecentsStore.makeRef(for: folder)
-        guard !collections.pinned.contains(where: { $0.lastKnownPath == ref.lastKnownPath }) else { return }
-        collections.pinned.append(ref)
+        let path = Self.pathKey(folder)
+        guard !collections.pinned.contains(where: { Self.matches($0, path: path) }) else { return }
+        collections.pinned.append(try RecentsStore.makeRef(for: folder))
         try await save()
     }
 
     func unpin(_ folder: URL) async throws {
         try await load()
-        collections.pinned.removeAll { $0.lastKnownPath == folder.path }
+        let path = Self.pathKey(folder)
+        collections.pinned.removeAll { Self.matches($0, path: path) }
         try await save()
     }
 
     func isPinned(_ folder: URL) -> Bool {
-        collections.pinned.contains { $0.lastKnownPath == folder.path }
+        let path = Self.pathKey(folder)
+        return collections.pinned.contains { Self.matches($0, path: path) }
     }
 
     private static func live(_ ref: FileRef) -> FileRef? {
         guard let resolved = RecentsStore.resolve(ref) else { return nil }
-        return resolved.refreshed ?? ref
+        let bookmark = resolved.refreshed?.bookmark ?? ref.bookmark
+        return FileRef(id: ref.id, bookmark: bookmark, lastKnownPath: pathKey(resolved.url))
+    }
+
+    private static func pathKey(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    private static func matches(_ ref: FileRef, path: String) -> Bool {
+        if pathKey(URL(fileURLWithPath: ref.lastKnownPath)) == path { return true }
+        guard let resolved = RecentsStore.resolve(ref) else { return false }
+        return pathKey(resolved.url) == path
     }
 
     private static func liveResolution(_ ref: FileRef) -> (url: URL, refreshed: FileRef?)? {

@@ -37,26 +37,30 @@ final class CommentsStoreTests: XCTestCase {
 
     func testCommentRoundTrip() async throws {
         try await store.addComment(makeComment("Hello"), toItemNamed: "README.md", in: folder)
-        XCTAssertEqual(try await store.load(in: folder).items["README.md"]?.first?.text, "Hello")
+        let saved = try await store.load(in: folder)
+        XCTAssertEqual(saved.items["README.md"]?.first?.text, "Hello")
     }
 
     func testReplyAttachesToThreadRoot() async throws {
         let root = makeComment("Root")
         try await store.addComment(root, toItemNamed: "README.md", in: folder)
         try await store.addReply(makeComment("Reply"), toThread: root.id, itemNamed: "README.md", in: folder)
-        let thread = try XCTUnwrap(try await store.load(in: folder).items["README.md"]?.first)
+        let saved = try await store.load(in: folder)
+        let thread = try XCTUnwrap(saved.items["README.md"]?.first)
         XCTAssertEqual(thread.replies.map(\.text), ["Reply"])
     }
 
     func testConcurrentInstancesDoNotLoseCommentUpdates() async throws {
         let count = 32
+        let targetFolder = folder
+        let comments = (0..<count).map { makeComment("comment \($0)") }
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for index in 0..<count {
+            for comment in comments {
                 group.addTask {
                     try await CommentsStore().addComment(
-                        self.makeComment("comment \(index)"),
+                        comment,
                         toItemNamed: "README.md",
-                        in: self.folder
+                        in: targetFolder
                     )
                 }
             }
@@ -90,7 +94,8 @@ final class CommentsStoreTests: XCTestCase {
         let edited = try await store.load(in: folder)
         XCTAssertEqual(edited.items["thread.txt"]?.first?.replies.first?.text, "Edited reply")
         try await store.deleteComment(reply.id, itemNamed: "thread.txt", in: folder)
-        XCTAssertTrue(try await store.load(in: folder).items["thread.txt"]?.first?.replies.isEmpty ?? false)
+        let deleted = try await store.load(in: folder)
+        XCTAssertTrue(deleted.items["thread.txt"]?.first?.replies.isEmpty ?? false)
     }
 
     func testReplyCannotBeEditedOrDeletedByAnotherAuthor() async throws {

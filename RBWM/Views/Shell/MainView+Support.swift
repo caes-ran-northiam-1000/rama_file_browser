@@ -68,8 +68,45 @@ extension MainView {
         switch tab.location {
         case .starred, .pinned:
             await load(tab, recordRecent: false)
-        case .folder, .recents, .tag, .search:
+        case .folder, .recents, .tag, .search, .smartFolder:
             break
+        }
+    }
+
+    func loadSavedSearches() async {
+        do {
+            try await savedSearchStore.load()
+            savedSearches = await savedSearchStore.searches
+            if let notice = await savedSearchStore.notice { storeNotice = notice }
+        } catch {
+            storeNotice = error.localizedDescription
+        }
+    }
+
+    func saveCurrentSearch(named name: String, in tab: TabModel) {
+        guard case .search(let query) = tab.location else { return }
+        Task {
+            do {
+                _ = try await savedSearchStore.save(name: name, query: query, filters: tab.filters)
+                savedSearches = await savedSearchStore.searches
+            } catch {
+                showError(error)
+            }
+        }
+    }
+
+    func deleteSavedSearch(_ savedSearch: SavedSearch) {
+        Task {
+            do {
+                try await savedSearchStore.delete(id: savedSearch.id)
+                savedSearches = await savedSearchStore.searches
+                if case .smartFolder(let active) = selectedTab.location, active.id == savedSearch.id {
+                    selectedTab.filters = FilterSet()
+                    selectedTab.navigate(to: .folder(savedSearch.query.root ?? FileManager.default.homeDirectoryForCurrentUser))
+                }
+            } catch {
+                showError(error)
+            }
         }
     }
 
@@ -100,6 +137,7 @@ extension MainView {
         switch tab.location {
         case .folder(let url): url
         case .search(let query): query.root
+        case .smartFolder(let savedSearch): savedSearch.query.root
         case .recents, .starred, .pinned, .tag:
             selectedItems(in: tab).first?.url.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
         }

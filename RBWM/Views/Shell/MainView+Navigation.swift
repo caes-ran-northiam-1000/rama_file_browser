@@ -70,8 +70,14 @@ extension MainView {
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            if case .search(let query) = tab.location {
+            switch tab.location {
+            case .search(let query):
                 tab.navigate(to: query.root.map(Location.folder) ?? .folder(FileManager.default.homeDirectoryForCurrentUser))
+            case .smartFolder(let savedSearch):
+                tab.filters = FilterSet()
+                tab.navigate(to: .folder(savedSearch.query.root ?? FileManager.default.homeDirectoryForCurrentUser))
+            default:
+                break
             }
             return
         }

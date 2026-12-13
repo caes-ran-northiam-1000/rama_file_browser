@@ -48,6 +48,26 @@ final class StoreIntegrationTests: XCTestCase {
         XCTAssertEqual(Set(urls.map(\.lastPathComponent)), Set(["first.txt", "second.txt"]))
     }
 
+    func testStarUsesCanonicalPathForSymlinkAliases() async throws {
+        let file = directory.appendingPathComponent("original.txt")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        let alias = directory.appendingPathComponent("alias.txt")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: file)
+
+        let collections = CollectionsStore(store: store)
+        try await collections.star(file)
+        try await collections.star(alias)
+
+        let urls = try await collections.resolvedURLs(starred: true)
+        XCTAssertEqual(urls.count, 1)
+        XCTAssertEqual(urls.first?.resolvingSymlinksInPath().standardizedFileURL.path,
+                       file.resolvingSymlinksInPath().standardizedFileURL.path)
+
+        try await collections.unstar(alias)
+        let remaining = await collections.collections.starred
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
     func testStarredDropsItemsThatNoLongerExist() async throws {
         let file = directory.appendingPathComponent("star-me.txt")
         try "x".write(to: file, atomically: true, encoding: .utf8)

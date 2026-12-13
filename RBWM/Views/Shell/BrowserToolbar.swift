@@ -8,12 +8,15 @@ struct BrowserToolbar: View {
     let onHome: () -> Void
     let onRefresh: () -> Void
     let onSearch: (String, SearchScope, Bool) -> Void
+    let onSaveSearch: (String) -> Void
     let onNewFolder: () -> Void
 
     @State private var searchText = ""
     @State private var searchScope: SearchScope = .recursive
     @State private var naturalLanguageSearch = false
     @State private var isSearchExpanded = false
+    @State private var savedSearchName = ""
+    @State private var showingSaveSearchPrompt = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -64,6 +67,12 @@ struct BrowserToolbar: View {
             sortMenu
             if FeatureFlags.searchEnabled {
                 searchControl
+                if canSaveCurrentSearch {
+                    toolButton("bookmark", label: "Save as Smart Folder") {
+                        savedSearchName = searchText
+                        showingSaveSearchPrompt = true
+                    }
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -82,6 +91,13 @@ struct BrowserToolbar: View {
         }
         .onAppear {
             updateSearchFields(for: tab.location)
+        }
+        .alert("Save Smart Folder", isPresented: $showingSaveSearchPrompt) {
+            TextField("Name", text: $savedSearchName)
+            Button("Save") { onSaveSearch(savedSearchName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Save this search and its active filters in the sidebar.")
         }
     }
 
@@ -146,7 +162,16 @@ struct BrowserToolbar: View {
     }
 
     private var isShowingSearchResults: Bool {
-        if case .search = tab.location { return true }
+        switch tab.location {
+        case .search, .smartFolder: true
+        default: false
+        }
+    }
+
+    private var canSaveCurrentSearch: Bool {
+        if case .search = tab.location {
+            return !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         return false
     }
 
@@ -161,7 +186,13 @@ struct BrowserToolbar: View {
     }
 
     private func updateSearchFields(for location: Location) {
-        guard case .search(let query) = location else {
+        let query: SearchQuery
+        switch location {
+        case .search(let value):
+            query = value
+        case .smartFolder(let savedSearch):
+            query = savedSearch.query
+        default:
             searchText = ""
             return
         }
@@ -236,6 +267,7 @@ struct BrowserToolbar: View {
         onHome: {},
         onRefresh: {},
         onSearch: { _, _, _ in },
+        onSaveSearch: { _ in },
         onNewFolder: {}
     )
         .frame(width: 1200)

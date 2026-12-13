@@ -40,6 +40,14 @@ final class SavedSearchStoreTests: XCTestCase {
         XCTAssertEqual(updated.query.text, "beta")
     }
 
+    func testSmartFolderLocationCodableRoundTrip() throws {
+        let query = SearchQuery(text: "architecture", scope: .recursive, root: directory, naturalLanguage: false)
+        let saved = SavedSearch(name: "Architecture", query: query, filters: FilterSet())
+        let data = try JSONEncoder().encode(Location.smartFolder(saved))
+        let restored = try JSONDecoder().decode(Location.self, from: data)
+        XCTAssertEqual(restored, .smartFolder(saved))
+    }
+
     func testBlankNameIsRejected() async throws {
         let store = SavedSearchStore(store: persistence)
         let query = SearchQuery(text: "x", scope: .recursive, root: directory, naturalLanguage: false)

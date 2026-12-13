@@ -47,10 +47,10 @@ final class FileOperationCenter {
             if cancellationRequested { break }
             do {
                 try await operation(item)
-                completed += 1
             } catch {
                 failures.append("\(item.lastPathComponent): \(error.localizedDescription)")
             }
+            completed += 1
             progress = FileOperationProgress(
                 id: id, title: title, completed: completed, total: items.count, state: .running
             )

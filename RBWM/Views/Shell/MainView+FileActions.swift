@@ -219,25 +219,22 @@ extension MainView {
             return
         }
         Task {
-            var completed = 0
-            var failures: [String] = []
-            for url in urls {
-                do {
-                    let (_, undoOperation) = try await Task.detached {
-                        try FileOperations().transferUndoable(url, into: folder, copy: true)
-                    }.value
-                    FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
-                    completed += 1
-                } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
+            var successful: [URL] = []
+            await fileOperationCenter.runBatch(title: "Copying items", items: urls) { url in
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().transferUndoable(url, into: folder, copy: true)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                successful.append(url)
             }
-            if completed > 0 {
+            if !successful.isEmpty {
                 postFolderContentsChanged(folder)
-                await load(tab, recordRecent: false)
+                await refreshTab(id: tab.id)
                 await refreshComments(for: folder)
             }
-            if !failures.isEmpty { showErrorMessage(failures.joined(separator: "\n")) }
+            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+                showErrorMessage(message)
+            }
         }
     }
 
@@ -334,6 +331,75 @@ extension MainView {
         }
     }
 
+    func beginBatchRename(in tab: TabModel) {
+        let urls = selectedItems(in: tab).map(\.url)
+        guard urls.count > 1 else { return }
+        batchRenameURLs = urls
+        batchRenameTabID = tab.id
+        isBatchRenamePresented = true
+    }
+
+    func performBatchRename(_ urls: [URL], options: BatchRenameOptions, in tab: TabModel) {
+        guard !urls.isEmpty else { return }
+        let preview = BatchRenameEngine.preview(urls, options: options)
+        if let invalid = preview.first(where: { !$0.isValid }) {
+            showErrorMessage(invalid.issue ?? "Review the batch rename preview.")
+            return
+        }
+        let originals = urls
+        let parent = urls[0].deletingLastPathComponent()
+        Task {
+            do {
+                let renamedURLs = try await Task.detached {
+                    try FileOperations().batchRename(originals, options: options)
+                }.value
+                let mapping = Dictionary(uniqueKeysWithValues: zip(originals, renamedURLs).map {
+                    ($0.lastPathComponent, $1.lastPathComponent)
+                })
+                do {
+                    try await commentsIndex.renameItems(mapping, in: parent)
+                } catch {
+                    let rollback = zip(renamedURLs, originals).map {
+                        FileRenameMove(source: $0.0, destination: $0.1)
+                    }
+                    do {
+                        try await Task.detached { try FileOperations().renameItems(rollback) }.value
+                    } catch {
+                        showErrorMessage("Files were renamed, but comments could not be migrated and the file rollback was incomplete: \(error.localizedDescription)")
+                        return
+                    }
+                    throw error
+                }
+
+                let reverseMapping = Dictionary(uniqueKeysWithValues: mapping.map { ($0.value, $0.key) })
+                let forwardMoves = zip(originals, renamedURLs).map {
+                    FileRenameMove(source: $0.0, destination: $0.1)
+                }
+                let reverseMoves = zip(renamedURLs, originals).map {
+                    FileRenameMove(source: $0.0, destination: $0.1)
+                }
+                let commentsStore = commentsIndex
+                let undo = UndoableOperation(label: "Batch Rename") {
+                    try FileOperations().renameItems(reverseMoves)
+                    do {
+                        try await commentsStore.renameItems(reverseMapping, in: parent)
+                        NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+                    } catch {
+                        _ = try? FileOperations().renameItems(forwardMoves)
+                        throw error
+                    }
+                }
+                FileUndoCoordinator.shared.register(undo, with: undoManager)
+                recordActivity(.rename, "Batch renamed \(urls.count) items")
+                postFolderContentsChanged(parent)
+                await refreshComments(for: parent)
+                await refreshTab(id: tab.id)
+            } catch {
+                showError(error)
+            }
+        }
+    }
+
     func renameItem() {
         guard let item = renameTarget else { return }
         let newName = renameName
@@ -397,31 +463,25 @@ extension MainView {
     }
 
     func transfer(_ urls: [URL], into folder: URL, in tab: TabModel) {
+        guard !urls.isEmpty else { return }
         Task {
-            var completed: [String] = []
-            var failures: [String] = []
-            for url in urls {
-                do {
-                    let (_, undoOperation) = try await Task.detached {
-                        try FileOperations().transferUndoable(url, into: folder, copy: false)
-                    }.value
-                    FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
-                    completed.append(url.lastPathComponent)
-                } catch {
-                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
+            var moved: [URL] = []
+            await fileOperationCenter.runBatch(title: "Moving items", items: urls) { url in
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().transferUndoable(url, into: folder, copy: false)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                moved.append(url)
             }
-            if !completed.isEmpty {
-                recordActivity(.move, completed.joined(separator: ", "))
+            if !moved.isEmpty {
+                recordActivity(.move, moved.map(\.lastPathComponent).joined(separator: ", "))
                 postFolderContentsChanged(folder)
-                for url in urls {
-                    postFolderContentsChanged(url.deletingLastPathComponent())
-                }
-                await load(tab, recordRecent: false)
+                for url in moved { postFolderContentsChanged(url.deletingLastPathComponent()) }
+                await refreshTab(id: tab.id)
                 await refreshComments(for: folderURL(of: tab))
             }
-            if !failures.isEmpty {
-                showErrorMessage(failures.joined(separator: "\n"))
+            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+                showErrorMessage(message)
             }
         }
     }

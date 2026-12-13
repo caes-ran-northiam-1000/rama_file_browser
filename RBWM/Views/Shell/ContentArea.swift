@@ -10,6 +10,7 @@ struct ContentArea: View {
     let onOpen: (FileItem) -> Void
     let onRefresh: () -> Void
     let onSearch: (String, SearchScope, Bool) -> Void
+    let onSaveSearch: (String) -> Void
     let onNewFolder: () -> Void
     let onAction: (FileItem, FileItemAction) -> Void
     let onBackgroundAction: (FolderBackgroundAction, URL) -> Void
@@ -42,6 +43,7 @@ struct ContentArea: View {
                 onHome: { tab.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
                 onRefresh: onRefresh,
                 onSearch: onSearch,
+                onSaveSearch: onSaveSearch,
                 onNewFolder: onNewFolder
             )
             Divider()
@@ -149,8 +151,10 @@ struct ContentArea: View {
     }
 
     private var isSearch: Bool {
-        if case .search = tab.location { return true }
-        return false
+        switch tab.location {
+        case .search, .smartFolder: true
+        default: false
+        }
     }
 
     @ViewBuilder

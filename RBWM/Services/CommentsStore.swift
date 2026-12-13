@@ -131,8 +131,6 @@ actor CommentsStore {
     func renameItems(_ mapping: [String: String], in directory: URL) throws {
         let effective = mapping.filter { $0.key != $0.value }
         guard !effective.isEmpty else { return }
-        let url = Self.fileURL(in: directory)
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
         try withFileLock(in: directory, exclusive: true) {
             var file = try readUnlocked(in: directory)
             var moved: [(String, [Comment])] = []

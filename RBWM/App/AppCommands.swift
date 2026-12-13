@@ -1,97 +1,109 @@
 import SwiftUI
 
-/// App-wide commands are delivered to the active window through NotificationCenter.
+/// App-wide commands. Commands that act on the focused window use FocusedValues instead of NotificationCenter.
 struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.searchRootURL) private var searchRootURL
+    @FocusedValue(\.windowActions) private var windowActions
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut(ShortcutRegistry.newWindow.keyEquivalent, modifiers: ShortcutRegistry.newWindow.eventModifiers)
-            Button("Open…") { NotificationCenter.default.post(name: .rbwmOpenFolder, object: nil) }
+            Button("Open…") { windowActions?.openFolder() }
                 .keyboardShortcut(ShortcutRegistry.open.keyEquivalent, modifiers: ShortcutRegistry.open.eventModifiers)
+                .disabled(windowActions == nil)
             Divider()
-            Button("New Tab") { NotificationCenter.default.post(name: .rbwmNewTab, object: nil) }
+            Button("New Tab") { windowActions?.newTab() }
                 .keyboardShortcut(ShortcutRegistry.newTab.keyEquivalent, modifiers: ShortcutRegistry.newTab.eventModifiers)
-            Button("New Folder…") { NotificationCenter.default.post(name: .rbwmNewFolder, object: nil) }
+                .disabled(windowActions == nil)
+            Button("New Folder…") { windowActions?.newFolder() }
                 .keyboardShortcut(ShortcutRegistry.newFolder.keyEquivalent, modifiers: ShortcutRegistry.newFolder.eventModifiers)
+                .disabled(windowActions == nil)
             Divider()
-            Button("Close Tab") { NotificationCenter.default.post(name: .rbwmCloseTab, object: nil) }
+            Button("Close Tab") { windowActions?.closeTab() }
                 .keyboardShortcut(ShortcutRegistry.closeTab.keyEquivalent, modifiers: ShortcutRegistry.closeTab.eventModifiers)
-            Button("Reopen Closed Tab") { NotificationCenter.default.post(name: .rbwmReopenTab, object: nil) }
+                .disabled(windowActions == nil)
+            Button("Reopen Closed Tab") { windowActions?.reopenTab() }
                 .keyboardShortcut(ShortcutRegistry.reopenTab.keyEquivalent, modifiers: ShortcutRegistry.reopenTab.eventModifiers)
+                .disabled(windowActions == nil)
         }
 
         CommandGroup(after: .undoRedo) {
-            Button("Refresh") { NotificationCenter.default.post(name: .rbwmRefresh, object: nil) }
+            Button("Refresh") { windowActions?.refresh() }
                 .keyboardShortcut(ShortcutRegistry.refresh.keyEquivalent, modifiers: ShortcutRegistry.refresh.eventModifiers)
+                .disabled(windowActions == nil)
         }
 
         CommandMenu("Go") {
-            Button("Home") { NotificationCenter.default.post(name: .rbwmGoHome, object: nil) }
+            Button("Home") { windowActions?.goHome() }
                 .keyboardShortcut(ShortcutRegistry.home.keyEquivalent, modifiers: ShortcutRegistry.home.eventModifiers)
-            Button("Enclosing Folder") { NotificationCenter.default.post(name: .rbwmGoUp, object: nil) }
+                .disabled(windowActions == nil)
+            Button("Enclosing Folder") { windowActions?.goUp() }
                 .keyboardShortcut(ShortcutRegistry.enclosingFolder.keyEquivalent, modifiers: ShortcutRegistry.enclosingFolder.eventModifiers)
-            Button("Recents") { NotificationCenter.default.post(name: .rbwmGoRecents, object: nil) }
+                .disabled(windowActions == nil)
+            Button("Recents") { windowActions?.goRecents() }
+                .disabled(windowActions == nil)
         }
 
         CommandMenu("View") {
-            Button("Zoom In") { NotificationCenter.default.post(name: .rbwmZoomIn, object: nil) }
+            Button("Zoom In") { windowActions?.zoomIn() }
                 .keyboardShortcut(ShortcutRegistry.zoomIn.keyEquivalent, modifiers: ShortcutRegistry.zoomIn.eventModifiers)
-            Button("Zoom Out") { NotificationCenter.default.post(name: .rbwmZoomOut, object: nil) }
+                .disabled(windowActions == nil)
+            Button("Zoom Out") { windowActions?.zoomOut() }
                 .keyboardShortcut(ShortcutRegistry.zoomOut.keyEquivalent, modifiers: ShortcutRegistry.zoomOut.eventModifiers)
+                .disabled(windowActions == nil)
             Divider()
-            Button("Toggle Sidebar") { NotificationCenter.default.post(name: .rbwmToggleSidebar, object: nil) }
+            Button("Toggle Sidebar") { windowActions?.toggleSidebar() }
                 .keyboardShortcut(ShortcutRegistry.toggleSidebar.keyEquivalent, modifiers: ShortcutRegistry.toggleSidebar.eventModifiers)
-            Button("Toggle Path Bar") { NotificationCenter.default.post(name: .rbwmTogglePathBar, object: nil) }
+                .disabled(windowActions == nil)
+            Button("Toggle Path Bar") { windowActions?.togglePathBar() }
+                .disabled(windowActions == nil)
             Divider()
-            Button("Grid") { NotificationCenter.default.post(name: .rbwmSetViewMode, object: ViewMode.grid) }
+            Button("Grid") { windowActions?.setViewMode(.grid) }
                 .keyboardShortcut(ShortcutRegistry.grid.keyEquivalent, modifiers: ShortcutRegistry.grid.eventModifiers)
-            Button("List") { NotificationCenter.default.post(name: .rbwmSetViewMode, object: ViewMode.list) }
+                .disabled(windowActions == nil)
+            Button("List") { windowActions?.setViewMode(.list) }
                 .keyboardShortcut(ShortcutRegistry.list.keyEquivalent, modifiers: ShortcutRegistry.list.eventModifiers)
-            Button("Columns") { NotificationCenter.default.post(name: .rbwmSetViewMode, object: ViewMode.columns) }
+                .disabled(windowActions == nil)
+            Button("Columns") { windowActions?.setViewMode(.columns) }
                 .keyboardShortcut(ShortcutRegistry.columns.keyEquivalent, modifiers: ShortcutRegistry.columns.eventModifiers)
+                .disabled(windowActions == nil)
         }
 
         CommandMenu("Tools") {
             if FeatureFlags.terminalEnabled {
-                Button("Toggle Terminal") { NotificationCenter.default.post(name: .rbwmToggleTerminal, object: nil) }
+                Button("Toggle Terminal") { windowActions?.toggleTerminal() }
                     .keyboardShortcut(ShortcutRegistry.terminal.keyEquivalent, modifiers: ShortcutRegistry.terminal.eventModifiers)
+                    .disabled(windowActions == nil)
             }
-            Button("Quick Actions") { NotificationCenter.default.post(name: .rbwmToggleQuickActions, object: nil) }
+            Button("Quick Actions") { windowActions?.toggleQuickActions() }
                 .keyboardShortcut(ShortcutRegistry.quickActions.keyEquivalent, modifiers: ShortcutRegistry.quickActions.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Search in New Window") {
+                openWindow(value: SearchWindow(root: searchRootURL ?? FileManager.default.homeDirectoryForCurrentUser))
+            }
+                .keyboardShortcut(ShortcutRegistry.searchWindow.keyEquivalent, modifiers: ShortcutRegistry.searchWindow.eventModifiers)
             Button("Search") { NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil) }
                 .keyboardShortcut(ShortcutRegistry.search.keyEquivalent, modifiers: ShortcutRegistry.search.eventModifiers)
             Button("Natural-Language Search") { NotificationCenter.default.post(name: .rbwmFocusNaturalSearch, object: nil) }
                 .keyboardShortcut(ShortcutRegistry.naturalSearch.keyEquivalent, modifiers: ShortcutRegistry.naturalSearch.eventModifiers)
-            Button("Get Info") { NotificationCenter.default.post(name: .rbwmToggleInfo, object: nil) }
+            Button("Get Info") { windowActions?.toggleInfo() }
                 .keyboardShortcut(ShortcutRegistry.getInfo.keyEquivalent, modifiers: ShortcutRegistry.getInfo.eventModifiers)
+                .disabled(windowActions == nil)
         }
     }
 }
 
 extension Notification.Name {
-    static let rbwmNewTab = Notification.Name("rbwm.command.newTab")
-    static let rbwmCloseTab = Notification.Name("rbwm.command.closeTab")
-    static let rbwmReopenTab = Notification.Name("rbwm.command.reopenTab")
-    static let rbwmNewFolder = Notification.Name("rbwm.command.newFolder")
-    static let rbwmRefresh = Notification.Name("rbwm.command.refresh")
-    static let rbwmGoHome = Notification.Name("rbwm.command.goHome")
-    static let rbwmGoUp = Notification.Name("rbwm.command.goUp")
-    static let rbwmGoRecents = Notification.Name("rbwm.command.goRecents")
-    static let rbwmToggleSidebar = Notification.Name("rbwm.command.toggleSidebar")
-    static let rbwmTogglePathBar = Notification.Name("rbwm.command.togglePathBar")
-    static let rbwmSetViewMode = Notification.Name("rbwm.command.setViewMode")
-    static let rbwmToggleTerminal = Notification.Name("rbwm.command.toggleTerminal")
-    static let rbwmToggleQuickActions = Notification.Name("rbwm.command.toggleQuickActions")
-    static let rbwmFocusSearch = Notification.Name("rbwm.command.focusSearch")
-    static let rbwmFocusNaturalSearch = Notification.Name("rbwm.command.focusNaturalSearch")
-    static let rbwmToggleInfo = Notification.Name("rbwm.command.toggleInfo")
-    static let rbwmOpenURLs = Notification.Name("rbwm.command.openURLs")
-    static let rbwmOpenFolder = Notification.Name("rbwm.command.openFolder")
+    // Cross-window notifications (must stay)
     static let rbwmCommentsChanged = Notification.Name("rbwm.comments.changed")
     static let rbwmFolderContentsChanged = Notification.Name("rbwm.folderContents.changed")
-    static let rbwmZoomIn = Notification.Name("rbwm.command.zoomIn")
-    static let rbwmZoomOut = Notification.Name("rbwm.command.zoomOut")
     static let rbwmUndoFailed = Notification.Name("rbwm.undo.failed")
+    static let rbwmOpenURLs = Notification.Name("rbwm.command.openURLs")
+    
+    // View-specific notifications (used by BrowserToolbar and other views)
+    static let rbwmFocusSearch = Notification.Name("rbwm.command.focusSearch")
+    static let rbwmFocusNaturalSearch = Notification.Name("rbwm.command.focusNaturalSearch")
+    static let rbwmFindDuplicates = Notification.Name("rbwm.command.findDuplicates")
 }

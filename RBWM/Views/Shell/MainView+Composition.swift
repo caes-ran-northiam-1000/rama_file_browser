@@ -72,9 +72,10 @@ extension MainView {
                 gitStatus: nil,
                 onSelect: { window.selectTab($0) },
                 onNew: addTab,
-                onClose: closeTab
+                onClose: closeTab,
+                showSidebar: window.showSidebar,
+                onToggleSidebar: { window.showSidebar.toggle() }
             )
-            Divider()
             HStack(spacing: 0) {
                 if window.showSidebar {
                     ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {
@@ -99,9 +100,7 @@ extension MainView {
                             panel: panel,
                             selectedItem: selectedItems(in: current).first,
                             folderURL: window.inspectedFolderURL ?? folderURL(of: current),
-                            onToggleTag: { url, color, isApplied in
-                                updateTag(color, on: url, isApplied: isApplied, in: current)
-                            }
+                            onClose: { window.rightPanel = nil }
                         )
                     }
                 }
@@ -137,7 +136,60 @@ extension MainView {
                 .padding(.trailing, 12)
                 .zIndex(10)
             }
+            if window.showingOptionsPanel {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        window.showingOptionsPanel = false
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        OptionsPanel(
+                            isShowing: $window.showingOptionsPanel,
+                            window: window,
+                            tab: current,
+                            onUp: { current.goUp() },
+                            onHome: { current.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
+                            onRefresh: { Task { await load(current, recordRecent: false) } },
+                            onNewFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
+                            onFindDuplicates: { 
+                                NotificationCenter.default.post(name: .rbwmFindDuplicates, object: nil)
+                            },
+                            onOpenFolderInTerminal: { openFolderInTerminal(in: current) },
+                            openSearch: { openSearchWindow() },
+                            canScanForDuplicates: true,
+                            duplicateScanRunning: false,
+                            canSaveCurrentSearch: false,
+                            onSaveSearch: { saveCurrentSearch(named: $0, in: current) }
+                        )
+                        .padding(.trailing, 20)
+                        .padding(.top, 60)
+                        .zIndex(100)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .zIndex(99)
+            }
         }
+        .focusedValue(\.searchRootURL, folderURL(of: current))
+        .focusedValue(\.windowActions, WindowActions(
+            newTab: addTab,
+            closeTab: { closeTab(window.activeTabID) },
+            reopenTab: { _ = window.restoreRecentlyClosed() },
+            newFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
+            refresh: { Task { await load(current, recordRecent: false) } },
+            goHome: { current.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
+            goUp: { current.goUp() },
+            goRecents: { current.navigate(to: .recents) },
+            toggleSidebar: { window.showSidebar.toggle() },
+            togglePathBar: { window.showPathBar.toggle() },
+            setViewMode: { current.viewMode = $0 },
+            zoomIn: { window.cardSize = window.cardSize.larger },
+            zoomOut: { window.cardSize = window.cardSize.smaller },
+            toggleTerminal: { window.terminalOpen.toggle() },
+            toggleQuickActions: { window.quickActionsOpen.toggle() },
+            toggleInfo: { window.rightPanel = window.rightPanel == .info ? nil : .info },
+            findDuplicates: { NotificationCenter.default.post(name: .rbwmFindDuplicates, object: nil) },
+            openFolder: { presentOpenPanel() }
+        ))
     }
 
     private func browserContentArea(for tab: TabModel) -> some View {
@@ -161,54 +213,10 @@ extension MainView {
 
     private func attachNavigationEvents<V: View>(to view: V) -> some View {
         view
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmNewTab)) { _ in addTab() }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmCloseTab)) { _ in closeTab(window.activeTabID) }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmReopenTab)) { _ in
-                _ = window.restoreRecentlyClosed()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmNewFolder)) { _ in
-                isNewFolderPresented = true
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmRefresh)) { _ in
-                Task { await load(selectedTab, recordRecent: false) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmGoHome)) { _ in
-                selectedTab.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser))
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmGoUp)) { _ in selectedTab.goUp() }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmGoRecents)) { _ in
-                selectedTab.navigate(to: .recents)
-            }
     }
 
     private func attachDisplayEvents<V: View>(to view: V) -> some View {
         view
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmToggleSidebar)) { _ in window.showSidebar.toggle() }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmTogglePathBar)) { _ in window.showPathBar.toggle() }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmSetViewMode)) { notification in
-                if let viewMode = notification.object as? ViewMode {
-                    selectedTab.viewMode = viewMode
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmZoomIn)) { _ in
-                let newSize = window.cardSize.larger
-                window.cardSize = newSize
-                storedCardSize = newSize.rawValue
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmZoomOut)) { _ in
-                let newSize = window.cardSize.smaller
-                window.cardSize = newSize
-                storedCardSize = newSize.rawValue
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmToggleTerminal)) { _ in
-                if FeatureFlags.terminalEnabled { window.terminalOpen.toggle() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmToggleQuickActions)) { _ in
-                window.quickActionsOpen.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmToggleInfo)) { _ in
-                window.rightPanel = window.rightPanel == .info ? nil : .info
-            }
     }
 
     private func attachStoreEvents<V: View>(to view: V) -> some View {
@@ -217,9 +225,6 @@ extension MainView {
             .onChange(of: window.selectedTabID) { _, _ in window.persistSession() }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
                 Task { await refreshComments(for: folderURL(of: selectedTab)) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreCollectionsChanged)) { _ in
-                Task { await reloadCollectionIfVisible(in: selectedTab) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreRecentsChanged)) { _ in
                 Task {
@@ -243,7 +248,6 @@ extension MainView {
 
     private func attachOpenEvents<V: View>(to view: V) -> some View {
         view
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmOpenFolder)) { _ in presentOpenPanel() }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmOpenURLs)) { notification in
                 handleOpenURLs(notification)
             }
@@ -325,6 +329,11 @@ extension MainView {
         performBatchRename(batchRenameURLs, options: options, in: targetTab)
         batchRenameURLs = []
         batchRenameTabID = nil
+    }
+
+    private func openSearchWindow() {
+        let root = folderURL(of: selectedTab) ?? FileManager.default.homeDirectoryForCurrentUser
+        openWindow(value: SearchWindow(root: root, query: ""))
     }
 
 }

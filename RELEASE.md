@@ -20,7 +20,7 @@ A pushed semantic version tag (`vMAJOR.MINOR.PATCH`) triggers .github/workflows/
 3. Creates Rama-File-Browser-vX.Y.Z-macOS.zip and a SHA-256 checksum.
 4. Creates a **draft** GitHub release with the archive, checksum and build metadata for manual review.
 
-The CI workflow runs on pushes to `main`, pull requests targeting `main`, and manual dispatch. Its performance job creates the 10k/50k fixtures and records directory-listing and sorting measurements. Checkout and artifact-upload actions are pinned to immutable commit SHAs.
+The CI workflow runs on pushes to `main`, pull requests targeting `main`, and manual dispatch. Its performance job creates the 10k/50k fixtures and records directory-listing, ordinary/Git-status sorting and combined filtering measurements. Checkout and artifact-upload actions are pinned to immutable commit SHAs.
 
 ## Local commands
 

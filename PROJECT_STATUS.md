@@ -55,4 +55,4 @@ The supplied notes refer to rbwm_file_browser_design.txt v1.1 and Coding Agent B
 
 ## Latest hardening pass (caes)
 
-The current hardening work adds bounded activity payloads and spreadsheet-safe CSV export; private Application Support permissions and safe persistence filename validation; atomic backup replacement; archive staging; duplicate-scan consistency checks; metadata fallback behavior; regression tests for these paths; and CI shell/property-list validation. These are source changes, not claims of a successful macOS build or test run.
+The current hardening work adds bounded activity payloads and spreadsheet-safe CSV export; private Application Support permissions and safe persistence filename validation; atomic backup replacement; archive staging; duplicate-scan consistency checks; metadata fallback behavior; strict-lint fixes; safe rollback for cyclic batch renames; stale directory-watcher callback guards; a Spotlight empty-result fast path; and lower repeated work in filter and Git-status sort pipelines. Regression and opt-in performance tests cover these paths. These are source changes, not claims of a successful macOS build or test run.

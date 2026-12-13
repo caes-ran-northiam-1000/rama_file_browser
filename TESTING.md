@@ -22,7 +22,7 @@ The GitHub Actions workflow runs on macOS 26 Apple Silicon and Intel. Performanc
 ./scripts/benchmark.sh
 ~~~
 
-The benchmark script generates the 10k/50k file fixtures and stores test metrics and duration attachments in an Xcode result bundle.
+The benchmark script generates the 10k/50k file fixtures and stores test metrics and duration attachments in an Xcode result bundle. The suite measures directory listing, name sorting, Git-status sorting and combined filtering at 50,000 items.
 
 ## Test pass log
 
@@ -68,6 +68,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Create, rename, duplicate, copy, move and Bin actions work.
 - [ ] Name collisions never overwrite existing data.
 - [ ] Same-volume and cross-volume transfer behavior is verified with real volumes.
+- [ ] A failed batch-rename finalization restores swaps/cycles without leaving temporary files.
 - [ ] Undo restores operations or explains when a restore path is blocked by a collision.
 - [ ] No permanent-delete path exists in the browser.
 - [ ] Multi-item progress shows completed and processed counts; cancellation takes effect between filesystem items.
@@ -176,6 +177,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Generate fixtures with scripts/make_perf_fixtures.sh.
 - [ ] Run scripts/benchmark.sh and retain the .xcresult bundle.
 - [ ] Measure 10,000 and 50,000 item enumeration and sort responsiveness.
+- [ ] Measure 50,000-item Git-status sorting and combined date/size filtering.
 - [ ] Confirm directory watcher does not create a reload storm on large copy operations.
 - [ ] Observe memory usage with thumbnails and a 50k snapshot.
 - [ ] Record Mac model, macOS build, Xcode version, runner architecture, commit and benchmark result bundle.

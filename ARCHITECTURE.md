@@ -37,7 +37,7 @@ Store actors post narrowly named notifications after mutations. Each window obse
 
 - New-file creation uses exclusive create rather than a check-then-create sequence.
 - Transfer validation resolves source and destination symlinks before rejecting a directory transfer into its descendant.
-- Batch rename checks the entire preview, verifies collisions, stages sources under unique temporary names, then finalizes destinations. If any stage fails, it attempts to restore original names.
+- Batch rename checks the entire preview, verifies collisions, stages sources under unique temporary names, then finalizes destinations. If staging or finalization fails, rollback first stages every surviving item away from the rename namespace and then restores original names, allowing swaps and longer cycles to recover without transient name collisions.
 - Undo restoration refuses to overwrite a new item occupying the original path.
 - Duplicate detection never modifies content and hashes in bounded chunks rather than loading whole files into memory. It checks file type, size and modification date before and after hashing and rejects files that visibly change during the scan.
 - Compression writes to a unique hidden staging archive and only moves it to the selected final name after successful completion; a destination that appears during compression is not replaced.
@@ -58,6 +58,12 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 - scripts/benchmark.sh creates local performance fixtures and records Xcode metrics/results.
 - scripts/release.sh verifies the tag against MARKETING_VERSION, runs CI, archives an ad-hoc signed app and creates a ZIP/checksum.
 - The release workflow creates a draft release only. No Developer ID signing, notarization, sandbox or App Store packaging is configured.
+
+## Search and large-folder work
+
+Global search distinguishes a successful empty Spotlight result from an unavailable Spotlight process. Only the unavailable/error case triggers the local home-directory fallback; an empty successful result returns immediately instead of starting an unnecessary full tree walk. Filtering computes calendar cutoffs and Finder tag labels once per listing. Git-status sort ranks are computed once per item before the comparator runs.
+
+The performance suite measures 10k/50k directory listing, 10k/50k ordinary sorting, 50k Git-status sorting and 50k filtering. These are measurement tests, not hard-coded time budgets: hardware, storage, Spotlight indexing and runner load vary. Directory listings and presentation snapshots still materialize complete arrays.
 
 ## Known architectural boundaries
 

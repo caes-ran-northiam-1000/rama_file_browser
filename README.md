@@ -21,7 +21,7 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 
 RBWM Core does not include SwiftTerm in the generated Xcode project and does not run Git status scans, repository discovery or Git polling. The embedded terminal drawer and Git UI are disabled. The separate toolbar `T` action remains available: it opens the selected tab's folder in macOS Terminal through `/usr/bin/open`, passing the folder path as its own process argument. Implementation sources for the embedded terminal and Git panel remain available for a later Developer Edition but are excluded from the active target. Previously saved Git sort/filter preferences are ignored while Git is disabled, so they cannot hide browser results.
 
-RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory listing, search, duplicate scanning, metadata retrieval and browser filtering/sorting run as background or cancellable work. Thumbnails use a bounded cache and cancellation. Directory listing currently returns a complete folder snapshot rather than streaming rows; the large-directory benchmarks measure current behavior but do not imply incremental loading.
+RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory listing, search, duplicate scanning, metadata retrieval and browser filtering/sorting run as background or cancellable work. Thumbnails use a bounded cache and cancellation. Directory listing currently returns a complete folder snapshot rather than streaming rows; the large-directory benchmarks measure current behavior but do not imply incremental loading. Filtering precomputes calendar boundaries and Finder tag labels per listing, and Git-status sorting precomputes each row's rank before sorting.
 
 ## Requirements
 
@@ -80,7 +80,7 @@ The external Terminal launcher opens Terminal.app at the active folder; the embe
 - Compression is staged under a unique temporary name and finalized only after the archive tool succeeds; it does not overwrite a destination created during compression.
 - Some metadata fields (notably access date, volume, inode and ownership) are filesystem-dependent and may be unavailable on network, removable, APFS snapshots or permission-restricted volumes.
 - Comments are keyed by item name within a folder. Renames re-key comments and participate in undo. Moving an item outside its original folder intentionally leaves the original folder's comments as an orphan, matching the recorded D8 policy. Git sharing is opt-in by the user's own commit of .rbwm-comments; RBWM does not share automatically.
-- Global search uses macOS Spotlight (mdfind) and falls back to a local walk of the home directory when Spotlight returns no matches. Spotlight's -interpret behavior still needs manual validation on the target macOS installation.
+- Global search uses macOS Spotlight (mdfind). A successful zero-result query remains empty; the app falls back to a local home-directory walk only when Spotlight cannot run or returns an error. Spotlight's `-interpret` behavior still needs manual validation on the target macOS installation.
 - The design reference rbwm_file_browser_design.txt v1.1 and Coding Agent Brief v3 were referenced by original notes but were not included in the supplied project. Exact pixel-level design comparison therefore remains a manual task once those references are available.
 
 ## Release engineering

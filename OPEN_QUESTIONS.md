@@ -14,6 +14,6 @@ Q11: Large-folder performance and accessibility. Status: automated 10k/50k measu
 Q12: Distribution outside personal use. Default: no. Status: out of scope until signing, sandbox, hardened runtime, notarization and entitlement strategy are redesigned.
 Q13: Do any supported filesystems omit important metadata? Status: unknown/optional metadata is displayed as Unknown; verify network/removable volumes, APFS snapshots and permission-restricted paths manually.
 Q14: Are duplicate groups sufficiently clear to support a future safe cleanup flow? Status: duplicate scan is read-only by D32. Any destructive duplicate cleanup requires a separate review, selection, confirmation and undo design.
-Q15: Does the latest macOS 26 CI run pass on both runner architectures? Status: pending CI results for the current `caes` head; review result-bundle artifacts before considering automation verified.
+Q15: Does the latest macOS 26 CI run pass on both runner architectures? Status: active CI is running against the latest `caes` head after strict-lint fixes; review both architecture jobs and result-bundle artifacts before considering automation verified.
 
 Q16: Does formula-neutralized CSV behave as text in the spreadsheet applications used on macOS? Status: regression tests cover formula-like leading values; manually verify Numbers and Excel import behavior.

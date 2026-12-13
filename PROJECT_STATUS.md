@@ -2,7 +2,7 @@
 
 ## Platform baseline
 
-- Minimum deployment target: **macOS 26.0** in both `project.yml` and `Info.plist`.
+- Minimum deployment target: **macOS 26.0** in both project.yml and Info.plist.
 - The source compatibility baseline is macOS 26.0. The SDK version is selected by the installed Xcode and may be newer than 26; no macOS 27-only API is intentionally required.
 - Apple deployment targets define a minimum, not a maximum. The build is not artificially blocked on later macOS releases.
 
@@ -10,35 +10,44 @@
 
 | Milestone | Implementation status | Main implementation |
 |---|---|---|
-| M0 — Project setup | Implemented | XcodeGen project without external Swift packages, assets, app entry, CI script and app metadata. |
+| M0 — Project setup | Implemented in source; CI execution pending | XcodeGen project without active external Swift packages, assets, app entry, app metadata, strict lint/build/test scripts and GitHub Actions CI. |
 | M1 — Window and browsing | Implemented in source; manual verification required | Window shell, sidebar, mounted volumes, favorites, path bar, navigation history, loading/error states, file listing and debounced directory watcher. |
 | M2 — Visual quality | Implemented in source; design comparison pending | Squircle cards, folder/file sections, semantic light/dark colors, generated app icon, card size/corner presets and adjustable text scaling. Exact visual sign-off needs the missing design reference. |
-| M3 — Tabs | Implemented in source; manual verification required | Multi-tab navigation, independent state snapshots, closed-tab restoration and persisted selection/order. |
-| M4 — File operations | Implemented in source; manual verification required | Create, rename, duplicate, copy/move, Bin, collision handling, cross-volume safety, undo and filesystem watching. |
+| M3 — Tabs and dual pane | Implemented in source; macOS UI verification required | Multi-tab navigation, independent state snapshots, closed-tab restoration, two independent visible panes, active-pane tab assignment and session schema v3. |
+| M4 — File operations | Implemented in source; manual verification required | Create, rename, duplicate, copy/move, Bin, collision handling, cross-volume safety, staged batch rename, comments migration, undo and filesystem watching. |
 | M5 — Terminal | Temporarily disabled in Core | Terminal UI source is retained but excluded from the active target; SwiftTerm is not a project dependency. |
 | M6 — Git | Temporarily disabled in Core | Git panel source is retained but excluded from the active target; startup status scans, automatic refreshes and Git UI entry points are removed. Git service and tests remain available in source. |
-| M7 — Comments | Implemented in source; multi-user workflow not claimed | Folder-local comments, replies, oldest-first display, owner-only edit/delete, rename migration and local persistence. Moving outside the source folder leaves comments there. |
+| M7 — Comments | Implemented in source; multi-process and user workflow verification required | Folder-local comments, replies, oldest-first display, owner-only edit/delete, rename migration, local persistence and advisory per-folder process lock. |
 | M8 — Menus and shortcuts | Implemented in source; manual shortcut verification required | Menu commands, centralized shortcut registry with uniqueness test, context menus, file-opening panel and Finder Services entry. |
 | M9 — Alternate views | Implemented in source; visual verification required | Grid, List, Columns, shared sorting, selection and context actions. |
-| M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; Starred, Pinned and Recents collections. Saved Git filters are ignored while Git is disabled. |
-| M11 — Quick Actions and Settings | Implemented in source; manual safety verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions with newline and JSON path environment variables, recent activity and inspector. Activity history is loaded when Quick Actions is opened, not during initial window presentation. |
-| M12 — System integration and release | Partially implemented | App icon, URL/file open handling, Finder Service registration and personal-use build settings. Notarization, App Store packaging and sandboxed distribution are intentionally out of scope. |
+| M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; persisted Smart Folders; Starred, Pinned and Recents collections. |
+| M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with search/type filter/CSV export/clear and inspector. |
+| M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
+| M13 — Advanced file management | Implemented in source; macOS verification required | Read-only duplicate detector (size + streaming SHA-256), extended metadata inspector and independent dual-pane browsing. |
+| M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 ARM/Intel CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
 
 ## Safety characteristics
 
 - File removal uses the macOS Bin; there is no permanent-delete action in the browser.
-- Git discard is limited to tracked working-tree changes. Untracked items are moved to the Bin after confirmation. `git clean` is never invoked.
+- Batch rename validates the preview, stages sources through temporary names and attempts rollback on failure.
+- Duplicate detection is informational and read-only. It does not delete, move, or rewrite duplicates.
+- Metadata inspection reads filesystem metadata and does not read the underlying document contents.
+- Git discard is limited to tracked working-tree changes. Untracked items are moved to the Bin after confirmation. git clean is never invoked.
 - Git Pull is fast-forward only.
 - Cross-volume moves copy first and only then attempt to send the original to the Bin. Unknown volume IDs are treated conservatively as cross-volume.
 - Custom Quick Actions run with the current user's permissions. Settings explicitly warns that user-authored commands can access local files and accounts.
-- The app does not use a remote service or database for its normal browsing and metadata functions.
+- The app does not use a remote service or database for normal browsing and metadata functions.
 
 ## Verification boundary
 
-On macOS 27.3, a controlled Debug build measured 78.9 MB peak physical footprint at idle and 189.4 MB peak while browsing a 50,000-file fixture; the reported 50+ GB spike was not reproduced. These are local observations, not performance benchmarks. Directory loading still materializes complete URL and `FileItem` arrays and sorted presentation arrays, so memory scales with directory size; incremental large-directory browsing remains unimplemented. The local CI script passed: XcodeGen, SwiftLint, all 119 unit tests and all 4 UI tests succeeded.
+The historical project notes record a local macOS 27.3 Debug build observation of 78.9 MB idle and 189.4 MB while browsing a 50,000-file fixture, and a historical CI pass of 119 unit tests and 4 UI tests. These are earlier observations, not measurements or test results for the current Batches 1–6 head.
 
-Run `xcodegen generate` and `./scripts/ci.sh` on macOS 26.0+ before relying on the final bundle. The generated `project.pbxproj` and per-user Xcode state are regenerated from `project.yml`.
+For the current branch, CI and benchmark workflows have been added but their first run has not yet been recorded in this status document. Do not treat source inspection or workflow configuration as a passing build. After the macOS 26 jobs complete, record the commit SHA, runner architecture, Xcode version, test counts, result-bundle artifact and performance metrics in TESTING.md.
 
-## External references not present in the upload
+Directory loading still materializes complete URL and FileItem arrays and sorted presentation arrays, so memory scales with directory size; incremental large-directory browsing remains unimplemented. The new 10k/50k performance jobs are measurement harnesses, not a performance claim until results are recorded.
 
-The supplied notes refer to `rbwm_file_browser_design.txt` v1.1 and Coding Agent Brief v3, but these source documents were not included in the uploaded ZIP. The structure and decisions in this project follow the supplied notes; exact mockup fidelity and every specification detail cannot be independently reconciled without those references.
+Run xcodegen generate and ./scripts/ci.sh on macOS 26.0+ before relying on the final bundle. The generated project.pbxproj and per-user Xcode state are regenerated from project.yml.
+
+## External references not present in the project
+
+The supplied notes refer to rbwm_file_browser_design.txt v1.1 and Coding Agent Brief v3, but those source documents were not included in the original upload. The structure and decisions in this project follow the available notes; exact mockup fidelity and specification-by-specification reconciliation cannot be independently completed without those references.

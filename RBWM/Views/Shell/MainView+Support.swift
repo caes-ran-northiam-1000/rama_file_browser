@@ -84,7 +84,7 @@ extension MainView {
         switch tab.location {
         case .starred, .pinned, .recents:
             await load(tab, recordRecent: false)
-        case .folder, .recents, .tag, .search, .smartFolder:
+        case .folder, .tag, .search, .smartFolder:
             break
         }
     }

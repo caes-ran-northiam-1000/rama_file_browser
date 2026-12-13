@@ -4,13 +4,21 @@ Do not mark a milestone complete from source inspection alone. Record the actual
 
 ## Local verification commands
 
-```sh
+~~~sh
 xcodegen generate
 swiftlint lint --strict
 ./scripts/ci.sh
-```
+~~~
 
-The CI script regenerates the project, runs strict SwiftLint, then runs the `RBWM` scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen and SwiftLint installed.
+The CI script regenerates the project, runs strict SwiftLint, enables code coverage, then runs the RBWM scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen and SwiftLint installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
+
+The GitHub Actions workflow runs on macOS 26 Apple Silicon and Intel. Performance tests are opt-in and run in a dedicated job:
+
+~~~sh
+./scripts/benchmark.sh
+~~~
+
+The benchmark script generates the 10k/50k file fixtures and stores test metrics and duration attachments in an Xcode result bundle.
 
 ## Test pass log
 
@@ -24,9 +32,9 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 - [ ] SwiftLint strict passes.
 - [ ] Build succeeds with RBWM target warnings treated as errors.
 - [ ] Unit and UI test targets launch and complete.
-- [ ] App launches and displays `Rama File Browser`.
+- [ ] App launches and displays Rama File Browser.
 - [ ] App icon appears in Finder, Dock and app switcher.
-- [ ] `LSMinimumSystemVersion` is 26.0 and the app launches on macOS 26.0.
+- [ ] LSMinimumSystemVersion is 26.0 and the app launches on macOS 26.0.
 
 ## M1 — Window and browsing
 
@@ -44,11 +52,16 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 - [ ] Text Size Small/Medium/Large updates cards, list, columns, tabs and sidebar.
 - [ ] Selection contrast and long-name truncation remain legible.
 
-## M3 — Tabs
+## M3 — Tabs and dual pane
 
 - [ ] Each tab has independent location, history, selection, filters, sort and view mode.
 - [ ] New, close, switch and reopen-closed-tab flows work.
 - [ ] Session state survives relaunch and malformed stored state falls back safely.
+- [ ] Dual pane opens with a second independent tab and both panes navigate separately.
+- [ ] Selecting a tab routes it into the focused pane; selecting an existing pane tab focuses that pane.
+- [ ] Closing the secondary pane returns to one pane without deleting the secondary tab.
+- [ ] Closing a tab assigned to either pane leaves valid, distinct pane IDs.
+- [ ] Dual-pane assignment and focus survive relaunch; version 1/2 sessions still restore as single-pane.
 
 ## M4 — File operations
 
@@ -57,12 +70,14 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 - [ ] Same-volume and cross-volume transfer behavior is verified with real volumes.
 - [ ] Undo restores operations or explains when a restore path is blocked by a collision.
 - [ ] No permanent-delete path exists in the browser.
+- [ ] Multi-item progress shows completed and processed counts; cancellation takes effect between filesystem items.
+- [ ] An operation failure is visible and does not silently replace a running operation.
 
 ## M5 — Terminal
 
 - [x] Terminal integration is intentionally disabled in Core and excluded from the active build.
 - [ ] Re-enable only as part of the Developer Edition.
-- [ ] `vim`, `top`, colors, alternate screen, resize and Ctrl-C work.
+- [ ] vim, top, colors, alternate screen, resize and Ctrl-C work.
 - [ ] Closing the drawer terminates its shell process.
 - [ ] Navigation does not type into an already running foreground application.
 
@@ -74,26 +89,28 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 - [ ] Porcelain parsing covers modified, staged, untracked, renamed and conflicted paths.
 - [ ] Stage, Unstage, Commit, Pull --ff-only and Push are tested in a disposable local remote.
 - [ ] Discard tracked changes is confirmed and preserves staged state.
-- [ ] Untracked discard moves to the Bin; `git clean` is never invoked.
+- [ ] Untracked discard moves to the Bin; git clean is never invoked.
 
 ## M7 — Comments
 
-- [ ] Adding the first comment creates `.rbwm-comments`; viewing an empty panel does not.
+- [ ] Adding the first comment creates .rbwm-comments; viewing an empty panel does not.
 - [ ] Replies display in a single level and oldest-first order.
 - [ ] Only the current author can edit/delete their top-level comments and replies.
-- [ ] Rename migrates comments and Cmd-Z migrates them back.
+- [ ] Rename and batch rename migrate comments; undo migrates them back.
+- [ ] Multiple RBWM processes adding comments to the same folder do not lose updates.
 - [ ] Corrupt comments are not overwritten; Reveal in Finder is available.
+- [ ] Read-only folders can still be browsed with comments panel closed.
 
 ## M8 — Menus and shortcuts
 
 - [ ] Menu commands open folders, create/close/reopen tabs and toggle panels.
-- [ ] `ShortcutRegistryTests` reports no duplicate key combinations.
+- [ ] ShortcutRegistryTests reports no duplicate key combinations.
 - [ ] Context menus expose applicable actions and disable/reject invalid actions.
 - [ ] Finder's Open Files in RBWM Service and URL-opening route work.
 
 ## M9 — Alternate views and sorting
 
-- [ ] Grid, List, and Columns work with mouse and keyboard.
+- [ ] Grid, List and Columns work with mouse and keyboard.
 - [ ] Sorting works for name, date, size, kind and tags. Git status sort is hidden while Git is disabled.
 - [ ] Folders remain before files in ascending and descending order.
 - [ ] Selection and sort state survive tab switches and relaunch.
@@ -101,16 +118,21 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 ## M10 — Search, filters and collections
 
 - [ ] Current-folder and recursive search return the expected local results.
-- [ ] Hidden files follow the Show Hidden preference in browse and search.
+- [ ] Hidden files follow the Show Hidden preference in browse, search and duplicate scan.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
 - [ ] Type/date/size/tag/comment filters combine as AND. Saved Git filters are ignored while Git is disabled.
+- [ ] Smart Folders survive relaunch, preserve query and filters, update by case-insensitive name and can be deleted.
 - [ ] Starred, Pinned and Recents survive relaunch; stale bookmarks are pruned.
+- [ ] Symlink aliases do not create duplicate Starred/Pinned entries.
 
-## M11 — Quick Actions and Settings
+## M11 — Quick Actions, Activity and Settings
 
 - [ ] General, Appearance, Comments and Quick Actions settings persist; terminal/Git settings are hidden.
 - [ ] Changes to hidden files, text size, card size and corners apply to open windows.
 - [ ] Custom actions receive selected paths through the newline-delimited and JSON environment variables.
+- [ ] Activity History opens from Quick Actions and lists newest events first.
+- [ ] Activity filters by text and kind, exports filtered CSV and clears history only after confirmation.
+- [ ] Legacy activity JSON without location/details still decodes; history is capped at 500 entries.
 - [ ] Run only trusted custom commands and verify output/error handling.
 
 ## M12 — System integration and release
@@ -118,12 +140,39 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 - [ ] Open Files in RBWM Finder Service works for files and folders.
 - [ ] App can be opened via file URL and app launch.
 - [ ] Personal-use local signing and disabled sandbox are understood and accepted.
-- [ ] VoiceOver, accessibility, performance and visual sweeps are recorded.
+- [ ] The release script rejects tags that do not match MARKETING_VERSION.
+- [ ] A test tag creates a draft release containing app ZIP, checksum and build metadata.
+- [ ] Gatekeeper behavior for the ad-hoc signed, unnotarized archive is documented and accepted.
 - [ ] Distribution decision is revisited before sharing outside the owner's Mac.
+
+## M13 — Advanced file management
+
+- [ ] Duplicate detector groups byte-identical files across nested directories.
+- [ ] Same-size files with different content are not grouped.
+- [ ] Hidden files follow the Show Hidden preference; package descendants and symbolic links are excluded.
+- [ ] Duplicate results display file count, size, potential savings, SHA-256 and paths; Reveal/Copy Path work.
+- [ ] Duplicate scanning is read-only and never offers automatic deletion.
+- [ ] Metadata inspector reads size/allocated size, dates, UTI, permissions, owner/group, volume, inode/link count and symlink target where supported.
+- [ ] Unsupported metadata appears as Unknown/unavailable and does not break the inspector.
+- [ ] Dual pane remains independent under navigation, sorting, filters, watcher events, tab switching and window restoration.
+- [ ] Activity History search, kind filter, export and clear behavior are verified with real events.
+
+## M14 — Production quality
+
+- [ ] macOS CI passes on both macOS 26 Apple Silicon and Intel.
+- [ ] Xcode result bundles are uploaded for failed CI runs and performance runs.
+- [ ] UI automation verifies accessibility identifiers and meaningful labels for key workflows.
+- [ ] VoiceOver, Increase Contrast, Reduce Motion and keyboard-only interaction are swept manually on macOS 26.
+- [ ] 10k and 50k directory-listing and sorting measurements are recorded from the performance job.
+- [ ] Large copy/move operations do not trigger an excessive watcher reload storm.
+- [ ] Versioned persistence, release tag validation, archive, checksum and draft release are exercised.
+- [ ] README, ARCHITECTURE, DECISIONS, OPEN_QUESTIONS, PROJECT_STATUS and this checklist agree with the source.
 
 ## Performance pass
 
-- [ ] Generate fixtures with `scripts/make_perf_fixtures.sh`.
-- [ ] Measure 10,000 and 50,000 item browsing/search responsiveness.
+- [ ] Generate fixtures with scripts/make_perf_fixtures.sh.
+- [ ] Run scripts/benchmark.sh and retain the .xcresult bundle.
+- [ ] Measure 10,000 and 50,000 item enumeration and sort responsiveness.
 - [ ] Confirm directory watcher does not create a reload storm on large copy operations.
-- [ ] Observe memory usage with thumbnails.
+- [ ] Observe memory usage with thumbnails and a 50k snapshot.
+- [ ] Record Mac model, macOS build, Xcode version, runner architecture, commit and benchmark result bundle.

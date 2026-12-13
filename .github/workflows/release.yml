@@ -1,0 +1,51 @@
+name: Personal macOS Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    name: Verify and archive personal-use app
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v7.0.1
+
+      - name: Show Apple toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Install project tools
+        run: brew install xcodegen swiftlint
+
+      - name: Verify and build archive
+        run: ./scripts/release.sh "$GITHUB_REF_NAME"
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/Rama-File-Browser-"$GITHUB_REF_NAME"-macOS.zip \
+            dist/Rama-File-Browser-"$GITHUB_REF_NAME"-macOS.zip.sha256 \
+            dist/BUILD-METADATA.txt \
+            --draft \
+            --verify-tag \
+            --title "Rama File Browser $GITHUB_REF_NAME" \
+            --notes-file dist/RELEASE-NOTES.md
+
+      - name: Upload verification result bundle
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: RBWM-release-verification
+          path: dist/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,0 +1,80 @@
+name: macOS CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - macos-26
+          - macos-26-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Show Apple toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Install project tools
+        run: brew install xcodegen swiftlint
+
+      - name: Build, lint, and test
+        env:
+          RESULT_BUNDLE: ${{ runner.temp }}/RBWM-${{ matrix.runner }}.xcresult
+        run: ./scripts/ci.sh
+
+      - name: Upload Xcode result bundle
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: RBWM-test-results-${{ matrix.runner }}
+          path: ${{ runner.temp }}/RBWM-${{ matrix.runner }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
+
+  performance:
+    name: Performance benchmarks (macOS 26)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Install project tools
+        run: brew install xcodegen swiftlint
+
+      - name: Run opt-in benchmarks
+        env:
+          RESULT_BUNDLE: ${{ runner.temp }}/RBWM-performance.xcresult
+        run: ./scripts/benchmark.sh
+
+      - name: Upload performance result bundle
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: RBWM-performance-results
+          path: ${{ runner.temp }}/RBWM-performance.xcresult
+          if-no-files-found: ignore
+          retention-days: 30

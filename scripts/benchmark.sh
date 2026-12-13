@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Opt-in 10k/50k directory-listing and sort benchmarks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+for tool in xcodegen xcodebuild swiftlint; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    echo "error: $tool is required" >&2
+    exit 1
+  }
+done
+
+./scripts/make_perf_fixtures.sh
+xcodegen generate
+swiftlint lint --strict
+
+OUT="${BENCHMARK_OUTPUT_DIR:-$PWD/build/benchmarks}"
+mkdir -p "$OUT"
+RESULT_BUNDLE="${RESULT_BUNDLE:-$OUT/RBWM-Performance.xcresult}"
+rm -rf "$RESULT_BUNDLE"
+
+RBWM_RUN_PERFORMANCE_TESTS=1 \
+RBWM_PERF_FIXTURE_ROOT="$PWD/perf-fixtures" \
+xcodebuild \
+  -project RBWM.xcodeproj \
+  -scheme RBWM \
+  -destination "platform=macOS" \
+  -only-testing:RBWMTests/FilePerformanceTests \
+  -resultBundlePath "$RESULT_BUNDLE" \
+  test
+
+echo "Performance result bundle: $RESULT_BUNDLE"

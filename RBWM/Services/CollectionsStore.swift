@@ -2,6 +2,7 @@ import Foundation
 
 /// Starred items (any kind) and Pinned folders (brief §8.10, D11).
 actor CollectionsStore {
+    static let shared = CollectionsStore(store: PersistenceStore.shared)
     private static let fileName = "collections.json"
 
     struct Collections: Codable, Sendable {
@@ -120,6 +121,7 @@ actor CollectionsStore {
 
     private func save() async throws {
         try await store.save(collections, to: Self.fileName)
+        NotificationCenter.default.post(name: .rbwmStoreCollectionsChanged, object: nil)
     }
 }
 

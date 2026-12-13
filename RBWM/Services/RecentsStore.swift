@@ -3,6 +3,7 @@ import Foundation
 /// Recent files and folders, last 30, de-duplicated (brief §8.10). Also holds the
 /// bookmark helpers that Collections uses.
 actor RecentsStore {
+    static let shared = RecentsStore(store: PersistenceStore.shared)
     static let limit = 30
     private static let fileName = "recents.json"
 
@@ -37,6 +38,7 @@ actor RecentsStore {
         if liveRefs != refs {
             refs = liveRefs
             try await store.save(refs, to: Self.fileName)
+            NotificationCenter.default.post(name: .rbwmStoreRecentsChanged, object: nil)
         }
         return urls
     }
@@ -49,6 +51,7 @@ actor RecentsStore {
         refs.insert(ref, at: 0)
         if refs.count > Self.limit { refs.removeLast(refs.count - Self.limit) }
         try await store.save(refs, to: Self.fileName)
+        NotificationCenter.default.post(name: .rbwmStoreRecentsChanged, object: nil)
     }
 
     // MARK: Bookmark helpers (shared with CollectionsStore)

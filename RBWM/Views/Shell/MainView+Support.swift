@@ -66,7 +66,7 @@ extension MainView {
     @MainActor
     func reloadCollectionIfVisible(in tab: TabModel) async {
         switch tab.location {
-        case .starred, .pinned:
+        case .starred, .pinned, .recents:
             await load(tab, recordRecent: false)
         case .folder, .recents, .tag, .search, .smartFolder:
             break

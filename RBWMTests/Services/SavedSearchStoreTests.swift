@@ -25,7 +25,8 @@ final class SavedSearchStoreTests: XCTestCase {
         XCTAssertEqual(entries.first?.query, query)
 
         try await restored.delete(id: saved.id)
-        XCTAssertTrue(await restored.searches.isEmpty)
+        let remaining = await restored.searches
+        XCTAssertTrue(remaining.isEmpty)
     }
 
     func testSavingSameNameUpdatesRatherThanDuplicates() async throws {

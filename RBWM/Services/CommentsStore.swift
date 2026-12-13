@@ -180,10 +180,24 @@ actor CommentsStore {
         }
     }
 
-    /// flock is advisory and process-safe. Lock files are intentionally retained to avoid inode races.
+    /// flock is advisory and process-safe. A persistent lock in Application Support avoids
+    /// creating files in the browsed folder (which may be read-only) and prevents inode races.
     private func withFileLock<T>(in directory: URL, exclusive: Bool, _ body: () throws -> T) throws -> T {
         let canonicalDirectory = directory.resolvingSymlinksInPath().standardizedFileURL
-        let lockURL = canonicalDirectory.appendingPathComponent("\(Self.fileName).lock")
+        let lockDirectory = PersistenceStore.defaultDirectory
+            .appendingPathComponent("Locks", isDirectory: true)
+            .appendingPathComponent("Comments", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(
+                at: lockDirectory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            throw CommentsError.writeFailed(lockDirectory)
+        }
+        let lockName = Self.lockFileName(for: canonicalDirectory.path)
+        let lockURL = lockDirectory.appendingPathComponent(lockName)
         let descriptor = lockURL.path.withCString { path in
             Darwin.open(path, O_CREAT | O_RDWR, mode_t(0o600))
         }
@@ -192,6 +206,14 @@ actor CommentsStore {
         let lockMode = exclusive ? LOCK_EX : LOCK_SH
         guard Darwin.flock(descriptor, lockMode) == 0 else { throw CommentsError.writeFailed(lockURL) }
         return try body()
+    }
+
+    /// Stable FNV-1a path hash: unlike Swift's randomized hashValue, this is shared by processes.
+    private static func lockFileName(for canonicalPath: String) -> String {
+        let hash = canonicalPath.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { partial, byte in
+            (partial ^ UInt64(byte)) &* 1_099_511_628_211
+        }
+        return String(format: "%016llx.lock", hash)
     }
 
     private static func makeEncoder() -> JSONEncoder {

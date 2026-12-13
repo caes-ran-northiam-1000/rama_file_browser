@@ -3,6 +3,9 @@ import XCTest
 
 /// Strict and startup-safe loads, including migrations and corrupt-file recovery.
 final class PersistenceStoreTests: XCTestCase {
+    private struct DatedValue: Codable, Equatable, Sendable {
+        let date: Date
+    }
     private var directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("rbwm-persist-initial", isDirectory: true)
     private var store: PersistenceStore { PersistenceStore(directory: directory) }
@@ -42,6 +45,17 @@ final class PersistenceStoreTests: XCTestCase {
             with: Data(contentsOf: directory.appendingPathComponent("legacy.json"))
         ) as? [String: Any])
         XCTAssertEqual(json["schemaVersion"] as? Int, PersistenceStore.currentSchemaVersion)
+    }
+
+    func testLegacyISO8601DateValuesRemainReadable() async throws {
+        let original = DatedValue(date: Date(timeIntervalSince1970: 1_700_000_000))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(original)
+        try data.write(to: directory.appendingPathComponent("legacy-date.json"))
+
+        let loaded = try await store.load(DatedValue.self, from: "legacy-date.json")
+        XCTAssertEqual(loaded, original)
     }
 
     func testFutureSchemaIsBackedUpAndFallsBackToDefault() async throws {

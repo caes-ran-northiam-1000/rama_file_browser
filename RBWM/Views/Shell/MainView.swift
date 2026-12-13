@@ -51,11 +51,10 @@ struct MainView: View {
 
     init(window: WindowModel) {
         self.window = window
-        let persistence = PersistenceStore()
-        recentsStore = RecentsStore(store: persistence)
-        collectionsStore = CollectionsStore(store: persistence)
-        activityLog = ActivityLog(store: persistence)
-        savedSearchStore = SavedSearchStore(store: persistence)
+        recentsStore = RecentsStore.shared
+        collectionsStore = CollectionsStore.shared
+        activityLog = ActivityLog.shared
+        savedSearchStore = SavedSearchStore.shared
     }
 
     var selectedTab: TabModel {

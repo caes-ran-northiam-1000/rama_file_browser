@@ -73,6 +73,19 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertTrue(duplicate[0].isValid)
     }
 
+    func testBatchRenamePreviewMarksDuplicateTargetsInvalid() throws {
+        let first = try makeFile("draft.txt")
+        let second = try makeFile("draft-copy.txt")
+        var options = BatchRenameOptions()
+        options.findText = "-copy"
+        options.replacementText = ""
+        let preview = BatchRenameEngine.preview([first, second], options: options)
+        XCTAssertFalse(preview[0].isValid)
+        XCTAssertFalse(preview[1].isValid)
+        XCTAssertEqual(preview[0].issue, "More than one item would receive this name.")
+        XCTAssertEqual(preview[1].issue, "More than one item would receive this name.")
+    }
+
     func testCopyLeavesOriginalInPlace() throws {
         let source = try makeFile("source.txt")
         let destinationFolder = root.appendingPathComponent("dest", isDirectory: true)

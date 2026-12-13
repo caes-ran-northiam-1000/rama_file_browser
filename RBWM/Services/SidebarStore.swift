@@ -2,6 +2,7 @@ import Foundation
 
 /// Persists user-added favorite folders in sidebar.json. Built-in locations are not stored here.
 actor SidebarStore {
+    static let shared = SidebarStore(store: PersistenceStore.shared)
     private static let fileName = "sidebar.json"
 
     private struct SidebarData: Codable, Sendable {
@@ -13,7 +14,7 @@ actor SidebarStore {
     private var favorites: [FileRef] = []
     private var hasLoaded = false
 
-    init(store: PersistenceStore = PersistenceStore()) {
+    init(store: PersistenceStore = PersistenceStore.shared) {
         self.store = store
     }
 
@@ -68,6 +69,7 @@ actor SidebarStore {
 
     private func save() async throws {
         try await store.save(SidebarData(favorites: favorites), to: Self.fileName)
+        NotificationCenter.default.post(name: .rbwmStoreSidebarFavoritesChanged, object: nil)
     }
 
     private static func resolve(_ ref: FileRef) -> (url: URL, refreshed: FileRef?)? {

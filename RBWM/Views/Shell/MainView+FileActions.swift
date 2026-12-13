@@ -142,28 +142,44 @@ extension MainView {
 
     private func duplicate(_ item: FileItem, in tab: TabModel) {
         Task {
-            do {
+            let didStart = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
                 let (_, undoOperation) = try await Task.detached {
-                    try FileOperations().duplicateUndoable(item.url)
+                    try FileOperations().duplicateUndoable(url)
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                recordActivity(.duplicate, item.name)
-                await load(tab, recordRecent: false)
-            } catch { showError(error) }
+            }
+            guard didStart else {
+                showErrorMessage("Another file operation is already running in this window.")
+                return
+            }
+            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+                showErrorMessage(message)
+                return
+            }
+            postFolderContentsChanged(item.url.deletingLastPathComponent())
+            recordActivity(.duplicate, item.name)
+            await refreshTab(id: tab.id)
         }
     }
 
     private func compress(_ item: FileItem, in tab: TabModel) {
         Task {
-            do {
+            let didStart = await fileOperationCenter.runBatch(title: "Compressing item", items: [item.url]) { url in
                 let (_, undoOperation) = try await Task.detached {
-                    try FileOperations().compressUndoable(item.url)
+                    try FileOperations().compressUndoable(url)
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                await load(tab, recordRecent: false)
-            } catch { showError(error) }
+            }
+            guard didStart else {
+                showErrorMessage("Another file operation is already running in this window.")
+                return
+            }
+            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+                showErrorMessage(message)
+                return
+            }
+            postFolderContentsChanged(item.url.deletingLastPathComponent())
+            await refreshTab(id: tab.id)
         }
     }
 
@@ -220,12 +236,16 @@ extension MainView {
         }
         Task {
             var successful: [URL] = []
-            await fileOperationCenter.runBatch(title: "Copying items", items: urls) { url in
+            let didStart = await fileOperationCenter.runBatch(title: "Copying items", items: urls) { url in
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().transferUndoable(url, into: folder, copy: true)
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 successful.append(url)
+            }
+            guard didStart else {
+                showErrorMessage("Another file operation is already running in this window.")
+                return
             }
             if !successful.isEmpty {
                 postFolderContentsChanged(folder)
@@ -466,12 +486,16 @@ extension MainView {
         guard !urls.isEmpty else { return }
         Task {
             var moved: [URL] = []
-            await fileOperationCenter.runBatch(title: "Moving items", items: urls) { url in
+            let didStart = await fileOperationCenter.runBatch(title: "Moving items", items: urls) { url in
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().transferUndoable(url, into: folder, copy: false)
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 moved.append(url)
+            }
+            guard didStart else {
+                showErrorMessage("Another file operation is already running in this window.")
+                return
             }
             if !moved.isEmpty {
                 recordActivity(.move, moved.map(\.lastPathComponent).joined(separator: ", "))

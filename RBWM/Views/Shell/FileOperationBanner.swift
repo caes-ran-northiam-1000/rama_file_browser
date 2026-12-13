@@ -11,12 +11,16 @@ struct FileOperationBanner: View {
                 HStack {
                     Text(progress.title).font(.caption.weight(.semibold))
                     Spacer()
-                    Text("\(progress.completed) / \(progress.total)")
+                    Text("\(progress.completed) succeeded · \(progress.processed)/\(progress.total) processed")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Color.textSecondary)
                 }
                 ProgressView(value: progress.fractionCompleted)
                 if case .completedWithErrors(let message) = progress.state {
+                    Text(message).font(.caption2).foregroundStyle(.red).lineLimit(2)
+                } else if case .cancelledWithErrors(let message) = progress.state {
+                    Text("Stopped after the current item. Completed items were kept.")
+                        .font(.caption2).foregroundStyle(Color.textSecondary)
                     Text(message).font(.caption2).foregroundStyle(.red).lineLimit(2)
                 } else if progress.state == .cancelled {
                     Text("Stopped after the current item. Completed items were kept.")

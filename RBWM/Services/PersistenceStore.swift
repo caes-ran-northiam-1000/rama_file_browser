@@ -23,6 +23,7 @@ struct LoadResult<T: Sendable>: Sendable {
 /// Reads and writes versioned JSON in ~/Library/Application Support/RBWM/.
 /// Legacy unwrapped files remain readable; every subsequent save migrates them atomically.
 actor PersistenceStore {
+    static let shared = PersistenceStore()
     static let currentSchemaVersion = 1
 
     static var defaultDirectory: URL {

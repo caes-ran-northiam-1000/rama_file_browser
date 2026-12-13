@@ -28,40 +28,58 @@ enum BatchRenameEngine {
     static func preview(_ urls: [URL], options: BatchRenameOptions) -> [BatchRenameEntry] {
         guard let first = urls.first else { return [] }
         let parent = first.deletingLastPathComponent().standardizedFileURL
-        let sameFolder = urls.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == parent }
+        let sameFolder = urls.allSatisfy {
+            $0.deletingLastPathComponent().standardizedFileURL == parent
+        }
         let sourceNames = Set(urls.map { $0.lastPathComponent.localizedLowercase })
-        var proposedNames = Set<String>()
+        let proposedNames = urls.enumerated().map { index, url in
+            targetName(for: url, index: index, options: options)
+        }
+        let targetCounts = Dictionary(grouping: proposedNames, by: \.localizedLowercase)
+            .mapValues(\.count)
 
-        return urls.enumerated().map { index, url in
-            let ext = url.pathExtension
-            var stem = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
-            if !options.findText.isEmpty {
-                stem = stem.replacingOccurrences(of: options.findText, with: options.replacementText)
-            }
-            let sequence = options.addSequence
-                ? " " + String(format: "%0*d", max(1, min(options.sequenceDigits, 8)), options.sequenceStart + index)
-                : ""
-            let targetName = options.prefix + stem + sequence + options.suffix + (ext.isEmpty ? "" : ".\(ext)")
+        return zip(urls, proposedNames).map { url, targetName in
             var issue: String?
             if !sameFolder {
                 issue = "Batch rename requires items from one folder."
-            } else if targetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        || targetName == "." || targetName == ".."
-                        || targetName.contains("/") || targetName.contains("\\")
-                        || targetName.unicodeScalars.contains(where: { $0.value == 0 }) {
+            } else if !isValidName(targetName) {
                 issue = "The generated name is not a valid file name."
+            } else if targetCounts[targetName.localizedLowercase, default: 0] > 1 {
+                issue = "More than one item would receive this name."
             } else {
-                let key = targetName.localizedLowercase
-                if !proposedNames.insert(key).inserted {
-                    issue = "More than one item would receive this name."
-                } else {
-                    let destination = parent.appendingPathComponent(targetName)
-                    if FileManager.default.fileExists(atPath: destination.path) && !sourceNames.contains(key) {
-                        issue = "An item with this name already exists."
-                    }
+                let targetURL = parent.appendingPathComponent(targetName)
+                if FileManager.default.fileExists(atPath: targetURL.path)
+                    && !sourceNames.contains(targetName.localizedLowercase) {
+                    issue = "An item with this name already exists."
                 }
             }
             return BatchRenameEntry(sourceURL: url, targetName: targetName, issue: issue)
         }
+    }
+
+    private static func targetName(
+        for url: URL,
+        index: Int,
+        options: BatchRenameOptions
+    ) -> String {
+        let ext = url.pathExtension
+        var stem = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        if !options.findText.isEmpty {
+            stem = stem.replacingOccurrences(of: options.findText, with: options.replacementText)
+        }
+        let sequence = options.addSequence
+            ? " " + String(format: "%0*d", max(1, min(options.sequenceDigits, 8)), options.sequenceStart + index)
+            : ""
+        return options.prefix + stem + sequence + options.suffix + (ext.isEmpty ? "" : ".\(ext)")
+    }
+
+    private static func isValidName(_ name: String) -> Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && name != "."
+            && name != ".."
+            && !name.contains("/")
+            && !name.contains("\\")
+            && name.utf8.count <= 255
+            && !name.unicodeScalars.contains(where: { $0.value == 0 })
     }
 }

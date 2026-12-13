@@ -2,6 +2,7 @@ import Foundation
 
 /// Persists Smart Folder definitions. Search execution remains in SearchService.
 actor SavedSearchStore {
+    static let shared = SavedSearchStore(store: PersistenceStore.shared)
     private static let fileName = "smart-folders.json"
     private(set) var searches: [SavedSearch] = []
     private(set) var notice: String?
@@ -50,6 +51,7 @@ actor SavedSearchStore {
 
     private func persist() async throws {
         try await store.save(searches, to: Self.fileName)
+        NotificationCenter.default.post(name: .rbwmStoreSavedSearchesChanged, object: nil)
     }
 }
 

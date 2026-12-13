@@ -13,7 +13,7 @@ struct SidebarView: View {
     @State private var volumes: [URL] = []
     @State private var customFavorites: [URL] = []
     @State private var favoriteMessage: String?
-    @State private var favoriteStore = SidebarStore()
+    @State private var favoriteStore = SidebarStore.shared
     @State private var hoveredLocation: Location?
 
     private struct FolderShortcut: Identifiable {
@@ -142,6 +142,9 @@ struct SidebarView: View {
             } catch {
                 favoriteMessage = error.localizedDescription
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreSidebarFavoritesChanged)) { _ in
+            Task { customFavorites = await favoriteStore.urls() }
         }
         .alert("Favorites", isPresented: Binding(
             get: { favoriteMessage != nil },

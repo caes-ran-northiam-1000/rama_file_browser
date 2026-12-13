@@ -11,6 +11,9 @@ struct BatchRenameSheet: View {
     private var preview: [BatchRenameEntry] { BatchRenameEngine.preview(urls, options: options) }
     private var validCount: Int { preview.filter(\.isValid).count }
     private var invalidCount: Int { preview.count - validCount }
+    private var hasChanges: Bool {
+        preview.contains { $0.targetName != $0.sourceURL.lastPathComponent }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -68,7 +71,7 @@ struct BatchRenameSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(urls.isEmpty || invalidCount > 0 || validCount != urls.count)
+                .disabled(urls.isEmpty || invalidCount > 0 || validCount != urls.count || !hasChanges)
             }
         }
         .padding(16)

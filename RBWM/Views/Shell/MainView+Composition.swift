@@ -212,6 +212,22 @@ extension MainView {
             .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
                 Task { await refreshComments(for: folderURL(of: selectedTab)) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreCollectionsChanged)) { _ in
+                Task { await reloadCollectionIfVisible(in: selectedTab) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreRecentsChanged)) { _ in
+                Task {
+                    if case .recents = selectedTab.location {
+                        await load(selectedTab, recordRecent: false)
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreActivityChanged)) { _ in
+                Task { recentActivity = await activityLog.entries }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreSavedSearchesChanged)) { _ in
+                Task { await loadSavedSearches() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmUndoFailed)) { notification in
                 if let message = notification.object as? String {
                     showErrorMessage("Undo could not be completed: \(message)")

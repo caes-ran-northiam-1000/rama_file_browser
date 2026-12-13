@@ -2,6 +2,7 @@ import Foundation
 
 /// The last 50 actions, kept locally for Quick Actions > Recent Actions (brief §8.10).
 actor ActivityLog {
+    static let shared = ActivityLog(store: PersistenceStore.shared)
     static let limit = 50
     private static let fileName = "activity-log.json"
 
@@ -29,5 +30,6 @@ actor ActivityLog {
         entries.insert(ActivityEntry(kind: kind, text: text), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
         try await store.save(entries, to: Self.fileName)
+        NotificationCenter.default.post(name: .rbwmStoreActivityChanged, object: nil)
     }
 }

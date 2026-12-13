@@ -35,11 +35,11 @@ final class FileOperationsTests: XCTestCase {
     }
 
     func testBatchRenameSupportsSwapsWithoutOverwriting() throws {
-        let a = try makeFile("a.txt", content: "A")
-        let b = try makeFile("b.txt", content: "B")
+        let firstFile = try makeFile("a.txt", content: "A")
+        let secondFile = try makeFile("b.txt", content: "B")
         let results = try operations.renameItems([
-            FileRenameMove(source: a, destination: root.appendingPathComponent("b.txt")),
-            FileRenameMove(source: b, destination: root.appendingPathComponent("a.txt"))
+            FileRenameMove(source: firstFile, destination: root.appendingPathComponent("b.txt")),
+            FileRenameMove(source: secondFile, destination: root.appendingPathComponent("a.txt"))
         ])
         XCTAssertEqual(results.map(\.lastPathComponent), ["b.txt", "a.txt"])
         XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8), "B")
@@ -48,22 +48,22 @@ final class FileOperationsTests: XCTestCase {
     }
 
     func testBatchRenameRejectsOutsideCollisionWithoutChangingSources() throws {
-        let a = try makeFile("a.txt")
+        let sourceFile = try makeFile("a.txt")
         _ = try makeFile("occupied.txt")
         XCTAssertThrowsError(try operations.renameItems([
-            FileRenameMove(source: a, destination: root.appendingPathComponent("occupied.txt"))
+            FileRenameMove(source: sourceFile, destination: root.appendingPathComponent("occupied.txt"))
         ]))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: a.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceFile.path))
     }
 
     func testBatchRenamePreviewPreservesExtensionsAndDetectsDuplicates() throws {
-        let a = try makeFile("draft-a.txt")
-        let b = try makeFile("draft-b.txt")
+        let firstDraft = try makeFile("draft-a.txt")
+        let secondDraft = try makeFile("draft-b.txt")
         var options = BatchRenameOptions()
         options.findText = "draft-"
         options.replacementText = "report"
         options.prefix = "final-"
-        let preview = BatchRenameEngine.preview([a, b], options: options)
+        let preview = BatchRenameEngine.preview([firstDraft, secondDraft], options: options)
         XCTAssertEqual(preview.map(\.targetName), ["final-reporta.txt", "final-reportb.txt"])
         XCTAssertTrue(preview.allSatisfy(\.isValid))
 

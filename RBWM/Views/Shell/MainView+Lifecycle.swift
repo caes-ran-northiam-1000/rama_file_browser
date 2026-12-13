@@ -165,7 +165,6 @@ extension MainView {
         }
     }
 
-
     private func startSecondaryDirectoryWatching(_ folder: URL, tabID: UUID) {
         secondaryDirectoryWatcher.start(watching: folder) { [self] in
             Task { @MainActor [self] in

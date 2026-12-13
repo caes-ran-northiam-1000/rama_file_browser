@@ -206,8 +206,6 @@ struct ContentArea: View {
         }
     }
 
-
-
     private struct CommentLookupKey: Hashable {
         let tabID: UUID
         let folderPath: String?

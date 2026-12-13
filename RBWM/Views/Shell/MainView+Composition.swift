@@ -153,7 +153,6 @@ extension MainView {
         }
     }
 
-
     private func browserContentArea(for tab: TabModel, pane: BrowserPane) -> some View {
         ContentArea(
             tab: tab,
@@ -273,6 +272,12 @@ extension MainView {
     }
 
     private func attachDialogs<V: View>(to view: V) -> some View {
+        attachBatchRenameDialog(to: attachErrorDialog(
+            to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
+        ))
+    }
+
+    private func attachCreateDialogs<V: View>(to view: V) -> some View {
         view
             .alert("New Folder", isPresented: $isNewFolderPresented) {
                 TextField("Folder name", text: $newFolderName)
@@ -288,44 +293,60 @@ extension MainView {
             } message: {
                 Text("Create an empty file in the current location.")
             }
-            .alert("Rename Item", isPresented: $isRenamePresented) {
-                TextField("Name", text: $renameName)
-                Button("Rename") { renameItem() }
-                Button("Cancel", role: .cancel) { renameTarget = nil }
-            } message: {
-                Text("The new name must be unique in this folder.")
-            }
-            .confirmationDialog(
-                "Move \(pendingTrash?.name ?? "item") to the Bin?",
-                isPresented: $isTrashConfirmationPresented,
-                titleVisibility: .visible
-            ) {
-                Button("Move to Bin", role: .destructive) { trashItem() }
-                Button("Cancel", role: .cancel) { pendingTrash = nil }
-            } message: {
-                Text("RBWM will use the macOS Bin. It will not permanently delete this item.")
-            }
-            .alert("RBWM", isPresented: $isErrorPresented) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(alertMessage ?? "An unexpected error occurred.")
-            }
-            .sheet(isPresented: $isBatchRenamePresented) {
-                BatchRenameSheet(
-                    urls: batchRenameURLs,
-                    onCancel: { batchRenameURLs = [] },
-                    onApply: { options in
-                        guard let tabID = batchRenameTabID,
-                              let targetTab = window.tabs.first(where: { $0.id == tabID }) else {
-                            showErrorMessage("The original tab is no longer available.")
-                            return
-                        }
-                        performBatchRename(batchRenameURLs, options: options, in: targetTab)
-                        batchRenameURLs = []
-                        batchRenameTabID = nil
-                    }
-                )
-            }
+    }
+
+    private func attachRenameDialog<V: View>(to view: V) -> some View {
+        view.alert("Rename Item", isPresented: $isRenamePresented) {
+            TextField("Name", text: $renameName)
+            Button("Rename") { renameItem() }
+            Button("Cancel", role: .cancel) { renameTarget = nil }
+        } message: {
+            Text("The new name must be unique in this folder.")
+        }
+    }
+
+    private func attachTrashDialog<V: View>(to view: V) -> some View {
+        view.confirmationDialog(
+            "Move \(pendingTrash?.name ?? "item") to the Bin?",
+            isPresented: $isTrashConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Move to Bin", role: .destructive) { trashItem() }
+            Button("Cancel", role: .cancel) { pendingTrash = nil }
+        } message: {
+            Text("RBWM will use the macOS Bin. It will not permanently delete this item.")
+        }
+    }
+
+    private func attachErrorDialog<V: View>(to view: V) -> some View {
+        view.alert("RBWM", isPresented: $isErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(alertMessage ?? "An unexpected error occurred.")
+        }
+    }
+
+    private func attachBatchRenameDialog<V: View>(to view: V) -> some View {
+        view.sheet(isPresented: $isBatchRenamePresented) {
+            BatchRenameSheet(
+                urls: batchRenameURLs,
+                onCancel: { batchRenameURLs = [] },
+                onApply: { options in
+                    applyBatchRename(options)
+                }
+            )
+        }
+    }
+
+    private func applyBatchRename(_ options: BatchRenameOptions) {
+        guard let tabID = batchRenameTabID,
+              let targetTab = window.tabs.first(where: { $0.id == tabID }) else {
+            showErrorMessage("The original tab is no longer available.")
+            return
+        }
+        performBatchRename(batchRenameURLs, options: options, in: targetTab)
+        batchRenameURLs = []
+        batchRenameTabID = nil
     }
 
 }

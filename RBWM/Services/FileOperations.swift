@@ -43,6 +43,16 @@ struct FileOperations: Sendable {
     @discardableResult
     func renameItems(_ moves: [FileRenameMove]) throws -> [URL] {
         guard !moves.isEmpty else { return [] }
+        let parent = try validateRenameMoves(moves)
+        let temporaryURLs = moves.map { _ in
+            parent.appendingPathComponent(".rbwm-rename-\(UUID().uuidString).tmp")
+        }
+        try stageRenameSources(moves, at: temporaryURLs)
+        try finalizeRenameTargets(moves, from: temporaryURLs)
+        return moves.map(\.destination)
+    }
+
+    private func validateRenameMoves(_ moves: [FileRenameMove]) throws -> URL {
         let parent = moves[0].source.deletingLastPathComponent().standardizedFileURL
         let sourcePaths = moves.map { $0.source.standardizedFileURL.path }
         let destinationPaths = moves.map { $0.destination.standardizedFileURL.path }
@@ -61,34 +71,38 @@ struct FileOperations: Sendable {
             guard FileManager.default.fileExists(atPath: move.source.path) else {
                 throw FileOperationError.failed("\(move.source.lastPathComponent) no longer exists.")
             }
-            if FileManager.default.fileExists(atPath: move.destination.path),
-               !sourceSet.contains(move.destination.standardizedFileURL.path) {
+            let destinationExists = FileManager.default.fileExists(atPath: move.destination.path)
+            let destinationIsSource = sourceSet.contains(move.destination.standardizedFileURL.path)
+            if destinationExists && !destinationIsSource {
                 throw FileOperationError.nameInUse(move.destination.lastPathComponent)
             }
         }
+        return parent
+    }
 
-        let temporaryURLs = moves.map { move in
-            parent.appendingPathComponent(".rbwm-rename-\(UUID().uuidString).tmp")
-        }
-        var stagedCount = 0
+    private func stageRenameSources(
+        _ moves: [FileRenameMove],
+        at temporaryURLs: [URL]
+    ) throws {
+        var stagedIndices: [Int] = []
         do {
             for index in moves.indices {
                 try FileManager.default.moveItem(at: moves[index].source, to: temporaryURLs[index])
-                stagedCount += 1
+                stagedIndices.append(index)
             }
         } catch {
-            var rollbackFailures: [String] = []
-            for index in (0..<stagedCount).reversed() {
-                do {
-                    try FileManager.default.moveItem(at: temporaryURLs[index], to: moves[index].source)
-                } catch {
-                    rollbackFailures.append(error.localizedDescription)
-                }
-            }
-            let suffix = rollbackFailures.isEmpty ? "" : " Rollback was incomplete: " + rollbackFailures.joined(separator: "; ")
-            throw FileOperationError.failed("Batch rename could not stage all items: \(error.localizedDescription).\(suffix)")
+            let failures = restoreStagedSources(moves, at: temporaryURLs, indices: Array(stagedIndices.reversed()))
+            let suffix = failures.isEmpty ? "" : " Rollback was incomplete: " + failures.joined(separator: "; ")
+            throw FileOperationError.failed(
+                "Batch rename could not stage all items: \(error.localizedDescription).\(suffix)"
+            )
         }
+    }
 
+    private func finalizeRenameTargets(
+        _ moves: [FileRenameMove],
+        from temporaryURLs: [URL]
+    ) throws {
         var completedCount = 0
         do {
             for index in moves.indices {
@@ -96,20 +110,44 @@ struct FileOperations: Sendable {
                 completedCount += 1
             }
         } catch {
-            var rollbackFailures: [String] = []
-            for index in moves.indices.reversed() {
-                let currentURL = index < completedCount ? moves[index].destination : temporaryURLs[index]
-                do {
-                    guard FileManager.default.fileExists(atPath: currentURL.path) else { continue }
-                    try FileManager.default.moveItem(at: currentURL, to: moves[index].source)
-                } catch {
-                    rollbackFailures.append(error.localizedDescription)
-                }
-            }
-            let suffix = rollbackFailures.isEmpty ? "" : " Rollback was incomplete: " + rollbackFailures.joined(separator: "; ")
+            let failures = restoreFinalizedSources(moves, from: temporaryURLs, completedCount: completedCount)
+            let suffix = failures.isEmpty ? "" : " Rollback was incomplete: " + failures.joined(separator: "; ")
             throw FileOperationError.failed("Batch rename failed: \(error.localizedDescription).\(suffix)")
         }
-        return moves.map(\.destination)
+    }
+
+    private func restoreStagedSources(
+        _ moves: [FileRenameMove],
+        at temporaryURLs: [URL],
+        indices: [Int]
+    ) -> [String] {
+        var failures: [String] = []
+        for index in indices {
+            do {
+                try FileManager.default.moveItem(at: temporaryURLs[index], to: moves[index].source)
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+        return failures
+    }
+
+    private func restoreFinalizedSources(
+        _ moves: [FileRenameMove],
+        from temporaryURLs: [URL],
+        completedCount: Int
+    ) -> [String] {
+        var failures: [String] = []
+        for index in moves.indices.reversed() {
+            let currentURL = index < completedCount ? moves[index].destination : temporaryURLs[index]
+            do {
+                guard FileManager.default.fileExists(atPath: currentURL.path) else { continue }
+                try FileManager.default.moveItem(at: currentURL, to: moves[index].source)
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+        return failures
     }
 
     func batchRename(_ urls: [URL], options: BatchRenameOptions) throws -> [URL] {
@@ -197,8 +235,11 @@ struct FileOperations: Sendable {
 
     func trash(_ url: URL) throws -> URL? {
         var resulting: NSURL?
-        do { try FileManager.default.trashItem(at: url, resultingItemURL: &resulting) }
-        catch { throw FileOperationError.failed(error.localizedDescription) }
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: &resulting)
+        } catch {
+            throw FileOperationError.failed(error.localizedDescription)
+        }
         return resulting as URL?
     }
 
@@ -210,8 +251,11 @@ struct FileOperations: Sendable {
         guard FileManager.default.fileExists(atPath: binURL.path) else {
             throw FileOperationError.failed("The item is no longer available in the Bin.")
         }
-        do { try FileManager.default.moveItem(at: binURL, to: originalURL) }
-        catch { throw FileOperationError.failed("The item could not be restored from the Bin: \(error.localizedDescription)") }
+        do {
+            try FileManager.default.moveItem(at: binURL, to: originalURL)
+        } catch {
+            throw FileOperationError.failed("The item could not be restored from the Bin: \(error.localizedDescription)")
+        }
     }
 
     func transfer(_ url: URL, into folder: URL, copy: Bool) throws -> URL {
@@ -221,15 +265,21 @@ struct FileOperations: Sendable {
         let destination = folder.appendingPathComponent(name)
         let sameVolume = try Self.isSameVolume(url, folder)
         do {
-            if copy || !sameVolume { try FileManager.default.copyItem(at: url, to: destination) }
-            else {
+            if copy || !sameVolume {
+                try FileManager.default.copyItem(at: url, to: destination)
+            } else {
                 try FileManager.default.moveItem(at: url, to: destination)
                 return destination
             }
-        } catch { throw FileOperationError.failed(url.lastPathComponent) }
+        } catch {
+            throw FileOperationError.failed(url.lastPathComponent)
+        }
         if copy { return destination }
-        do { _ = try trash(url) }
-        catch { throw FileOperationError.copiedButOriginalKept(url.lastPathComponent) }
+        do {
+            _ = try trash(url)
+        } catch {
+            throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
+        }
         return destination
     }
 
@@ -316,8 +366,11 @@ extension FileOperations {
         let sameVolume = try Self.isSameVolume(url, folder)
 
         if copy || !sameVolume {
-            do { try FileManager.default.copyItem(at: url, to: destination) }
-            catch { throw FileOperationError.failed(error.localizedDescription) }
+            do {
+                try FileManager.default.copyItem(at: url, to: destination)
+            } catch {
+                throw FileOperationError.failed(error.localizedDescription)
+            }
             if copy {
                 let operation = UndoableOperation(label: "Copy") {
                     var resultingURL: NSURL?
@@ -326,8 +379,11 @@ extension FileOperations {
                 return (destination, operation)
             }
             let originalBinURL: URL?
-            do { originalBinURL = try trash(url) }
-            catch { throw FileOperationError.copiedButOriginalKept(url.lastPathComponent) }
+            do {
+                originalBinURL = try trash(url)
+            } catch {
+                throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
+            }
             let operation = UndoableOperation(label: "Move") {
                 if let originalBinURL {
                     try FileOperations().restoreFromBin(originalBinURL, to: url)
@@ -338,8 +394,11 @@ extension FileOperations {
             return (destination, operation)
         }
 
-        do { try FileManager.default.moveItem(at: url, to: destination) }
-        catch { throw FileOperationError.failed(error.localizedDescription) }
+        do {
+            try FileManager.default.moveItem(at: url, to: destination)
+        } catch {
+            throw FileOperationError.failed(error.localizedDescription)
+        }
         let operation = UndoableOperation(label: "Move") {
             guard !FileManager.default.fileExists(atPath: url.path) else {
                 throw FileOperationError.undoDestinationOccupied(url.lastPathComponent)

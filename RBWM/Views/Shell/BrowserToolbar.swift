@@ -149,6 +149,8 @@ struct BrowserToolbar: View {
                 searchOptionsMenu
                 Button(action: closeSearch) {
                     Image(systemName: "xmark")
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Hide search")

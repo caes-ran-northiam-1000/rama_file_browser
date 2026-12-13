@@ -27,7 +27,8 @@ final class DuplicateDetectionServiceTests: XCTestCase {
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
         _ = try write("first.txt", contents: "same bytes")
         _ = try write("second.bin", contents: "same bytes", in: nested)
-        _ = try write("different.txt", contents: "other data")
+        // Different byte length: this should be excluded before SHA-256 hashing.
+        _ = try write("different.txt", contents: "different length")
 
         let result = try await service.scan(in: root)
         XCTAssertEqual(result.groups.count, 1)

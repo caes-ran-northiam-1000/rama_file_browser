@@ -58,7 +58,9 @@ extension MainView {
             FileRenameMove(source: $0.0, destination: $0.1)
         }
         do {
-            try await Task.detached { try FileOperations().renameItems(rollback) }.value
+            try await Task.detached {
+                _ = try FileOperations().renameItems(rollback)
+            }.value
         } catch {
             throw FileOperationError.failed(
                 "Comments could not be migrated and the file rollback was incomplete: \(error.localizedDescription)"

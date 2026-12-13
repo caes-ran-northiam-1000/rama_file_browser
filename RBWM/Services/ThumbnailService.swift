@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
-import QuickLookThumbnailing
+// Quick Look's Objective-C API is not Sendable-annotated in the macOS SDK.
+@preconcurrency import QuickLookThumbnailing
 
 /// Generates small, cached Quick Look thumbnails without unbounded memory growth.
 enum ThumbnailService {

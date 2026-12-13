@@ -180,8 +180,8 @@ actor CommentsStore {
         }
     }
 
-    /// flock is advisory and process-safe. A persistent lock in Application Support avoids
-    /// creating files in the browsed folder (which may be read-only) and prevents inode races.
+    /// Open obtains a flock-style advisory lock atomically. The persistent lock file lives in
+    /// Application Support, never in the browsed folder (which may be read-only).
     private func withFileLock<T>(in directory: URL, exclusive: Bool, _ body: () throws -> T) throws -> T {
         let canonicalDirectory = directory.resolvingSymlinksInPath().standardizedFileURL
         let lockDirectory = PersistenceStore.defaultDirectory
@@ -198,13 +198,12 @@ actor CommentsStore {
         }
         let lockName = Self.lockFileName(for: canonicalDirectory.path)
         let lockURL = lockDirectory.appendingPathComponent(lockName)
+        let lockFlag = exclusive ? O_EXLOCK : O_SHLOCK
         let descriptor = lockURL.path.withCString { path in
-            Darwin.open(path, O_CREAT | O_RDWR, mode_t(0o600))
+            Darwin.open(path, O_CREAT | O_RDWR | O_CLOEXEC | lockFlag, mode_t(0o600))
         }
         guard descriptor >= 0 else { throw CommentsError.writeFailed(lockURL) }
-        defer { _ = Darwin.flock(descriptor, LOCK_UN); _ = Darwin.close(descriptor) }
-        let lockMode = exclusive ? LOCK_EX : LOCK_SH
-        guard Darwin.flock(descriptor, lockMode) == 0 else { throw CommentsError.writeFailed(lockURL) }
+        defer { _ = Darwin.close(descriptor) }
         return try body()
     }
 

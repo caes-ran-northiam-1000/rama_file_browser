@@ -29,7 +29,10 @@ jobs:
           xcodebuild -version
 
       - name: Install project tools
-        run: brew install xcodegen swiftlint shellcheck
+        run: brew install xcodegen swiftlint
+
+      - name: Install pinned ShellCheck binary
+        run: ./scripts/install_shellcheck.sh
 
       - name: Verify and build archive
         run: ./scripts/release.sh "$GITHUB_REF_NAME"

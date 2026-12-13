@@ -8,7 +8,11 @@ OUT="perf-fixtures"
 
 for n in 10000 50000; do
   dir="$OUT/files-$n"
-  if [ -d "$dir" ] && [ "$(ls -1 "$dir" | wc -l | tr -d ' ')" -eq "$n" ]; then
+  existing_count=0
+  if [ -d "$dir" ]; then
+    existing_count="$(find "$dir" -type f -print | wc -l | tr -d '[:space:]')"
+  fi
+  if [ "$existing_count" -eq "$n" ]; then
     echo "Skipping $dir (already has $n files)"
     continue
   fi

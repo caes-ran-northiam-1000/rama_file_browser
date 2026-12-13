@@ -40,7 +40,7 @@ jobs:
           swift --version
 
       - name: Install project tools
-        run: brew install xcodegen swiftlint shellcheck
+        run: brew install xcodegen swiftlint shellcheck shellcheck
 
       - name: Build, lint, and test
         env:
@@ -67,7 +67,7 @@ jobs:
           persist-credentials: false
 
       - name: Install project tools
-        run: brew install xcodegen swiftlint
+        run: brew install xcodegen swiftlint shellcheck
 
       - name: Run opt-in benchmarks
         env:

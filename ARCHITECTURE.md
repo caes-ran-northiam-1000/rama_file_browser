@@ -17,21 +17,19 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 | RBWM/Services/CommentsStore | Folder-local comments, actor serialization and advisory cross-process locking. |
 | RBWM/Services/FileOperationCenter | Sequential multi-item operation lifecycle, progress and cancellation between filesystem primitives. |
 | RBWM/Services/SearchService and SavedSearchStore | Local search execution and persisted Smart Folder definitions. |
-| RBWM/Views/Shell | Window composition, pane lifecycle, tab orchestration and action routing. |
+| RBWM/Views/Shell | Window composition, selected-tab lifecycle, sidebar/inspector sizing and action routing. |
 | RBWM/Views/Content | Grid/List/Columns presentations over a tab's current snapshot. |
 | RBWM/Views/Panels | Comments, metadata, duplicate results, batch rename and activity history. |
 
-## Window and pane state
+## Window and tab state
 
-A WindowModel represents a single SwiftUI scene. It owns the tab collection, selected primary tab ID, optional secondary tab ID, active pane, closed-tab history and view preferences. Both panes use ordinary TabModel instances; the second pane is not a second window or a duplicate filesystem engine.
+A WindowModel represents one SwiftUI scene. It owns an ordered collection of ordinary tabs, one selected tab ID, recently closed tabs and window-level presentation preferences. Each TabModel owns its own location, navigation history, selection, view mode, sort order and filters. Multiple folders are handled through independent tabs and windows; split-pane browsing and its associated focus/assignment state are intentionally absent.
 
-Each window presents one browser workspace. Multiple folders are handled through independent tabs and windows; there is no split-pane browsing mode. Session schema v4 persists ordinary tab state and migrates older v1-v3 sessions by retaining their tabs in the tab strip while ignoring obsolete split-pane assignments.
-
-Each pane has independent location, history, selection, view mode, sorting and filters. The main window lifecycle loads both visible tabs and maintains separate debounced directory watchers. The inspector and toolbar commands operate on the focused pane.
+Session schema v4 stores the ordinary tab collection and selected tab. Migration from v1-v3 keeps all stored tabs in the tab strip and discards obsolete split-pane assignments. The selected tab owns the active directory load and the window's directory watcher. Sidebar and inspector widths remain independently resizable; these are not additional browser panes.
 
 ## Persistence and change propagation
 
-Application Support stores share one PersistenceStore actor and window-independent actor stores. JSON files are written atomically inside an envelope with schemaVersion and payload. Existing unwrapped JSON is treated as legacy schema 0; the current ISO-8601 date strategy is preserved. Corrupt or unsupported data is backed up as .bak and safely reset with a notice.
+Application Support stores share one PersistenceStore actor and window-independent actor stores. JSON files are written atomically inside an envelope with schemaVersion and payload. Existing unwrapped JSON is treated as legacy schema 0; the current ISO-8601 date strategy is preserved. The store accepts only single-component filenames, uses a private 0700 directory and 0600 data files, and backs corrupt or unsupported data up atomically as .bak before returning a recovery notice.
 
 Store actors post narrowly named notifications after mutations. Each window observes these notifications and reloads only the visible presentation that depends on the changed store. Comments are separate: their data stays in the containing folder and a deterministic folder key under Application Support obtains a POSIX advisory lock for cooperating processes.
 
@@ -41,7 +39,8 @@ Store actors post narrowly named notifications after mutations. Each window obse
 - Transfer validation resolves source and destination symlinks before rejecting a directory transfer into its descendant.
 - Batch rename checks the entire preview, verifies collisions, stages sources under unique temporary names, then finalizes destinations. If any stage fails, it attempts to restore original names.
 - Undo restoration refuses to overwrite a new item occupying the original path.
-- Duplicate detection never modifies content and hashes in bounded chunks rather than loading whole files into memory.
+- Duplicate detection never modifies content and hashes in bounded chunks rather than loading whole files into memory. It checks file type, size and modification date before and after hashing and rejects files that visibly change during the scan.
+- Compression writes to a unique hidden staging archive and only moves it to the selected final name after successful completion; a destination that appears during compression is not replaced.
 - The duplicate scan omits package descendants and symbolic links; hidden files follow the current preference.
 - Metadata retrieval asks Foundation for resource values and file attributes but does not open document contents.
 
@@ -49,11 +48,12 @@ These safeguards reduce accidental data loss; filesystem races and non-cooperati
 
 ## Activity history and privacy
 
-Activity is a local bounded JSON history of at most 500 events. Each event contains a category, timestamp, short action text, optional path and optional short detail. It deliberately does not store file contents or comment text. Users can filter it, export the visible filtered entries as CSV or clear the local history.
+Activity is a local bounded JSON history of at most 500 events. Action text is capped at 512 characters, paths at 4,096 characters and details at 2,048 characters, including legacy data loaded from disk. It does not store file contents or comment text. Users can filter it, export the visible filtered entries as CSV or clear the local history. CSV fields are quoted and formula-like values are neutralized for spreadsheet applications; exported paths remain sensitive local metadata.
 
 ## Build, quality and release
 
-- scripts/ci.sh regenerates the project, runs strict SwiftLint, builds with code coverage and executes unit/UI tests.
+- scripts/ci.sh regenerates the project, validates property lists, syntax-checks and ShellChecks shell scripts, runs strict SwiftLint, builds with code coverage and executes unit/UI tests.
+- GitHub Actions use immutable commit pins for checkout and artifact upload, disable persisted checkout credentials and scope CI permissions to repository contents read; release permissions are only used for the draft release.
 - .github/workflows/ci.yml runs on macOS 26 Apple Silicon and Intel, with a separate opt-in 10k/50k performance job.
 - scripts/benchmark.sh creates local performance fixtures and records Xcode metrics/results.
 - scripts/release.sh verifies the tag against MARKETING_VERSION, runs CI, archives an ad-hoc signed app and creates a ZIP/checksum.

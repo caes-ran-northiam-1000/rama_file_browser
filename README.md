@@ -14,11 +14,12 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 - Local search in the current folder, recursively, and through Spotlight; type/date/size/tag/comment filters; persistent Smart Folders preserve query and filter settings.
 - Local folder comments with replies, owner-only edit/delete, cross-process file locking and rename migration.
 - Activity history with up to 500 local events, search/type filters, CSV export and explicit clear action.
+- Open the active folder in macOS Terminal from the top toolbar using the system `open` application.
 - Custom Quick Actions, operation progress/cancellation, Finder Services and URL/file opening.
 
 ## Temporarily disabled integrations
 
-RBWM Core does not include SwiftTerm in the generated Xcode project and does not run Git status scans, repository discovery or Git polling. Terminal and Git UI entry points are hidden. Implementation sources remain available for a later Developer Edition; the terminal view and Git panel are excluded from the active target. Previously saved Git sort/filter preferences are ignored while Git is disabled, so they cannot hide browser results.
+RBWM Core does not include SwiftTerm in the generated Xcode project and does not run Git status scans, repository discovery or Git polling. The embedded terminal drawer and Git UI are disabled. The separate toolbar `T` action remains available: it opens the selected tab's folder in macOS Terminal through `/usr/bin/open`, passing the folder path as its own process argument. Implementation sources for the embedded terminal and Git panel remain available for a later Developer Edition but are excluded from the active target. Previously saved Git sort/filter preferences are ignored while Git is disabled, so they cannot hide browser results.
 
 RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory listing, search, duplicate scanning, metadata retrieval and browser filtering/sorting run as background or cancellable work. Thumbnails use a bounded cache and cancellation. Directory listing currently returns a complete folder snapshot rather than streaming rows; the large-directory benchmarks measure current behavior but do not imply incremental loading.
 
@@ -26,12 +27,12 @@ RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory li
 
 - macOS 26.0 or later.
 - An Xcode release with a macOS SDK that supports deployment to macOS 26.0, plus command-line build tools.
-- XcodeGen and SwiftLint.
+- XcodeGen, SwiftLint and ShellCheck.
 
 Install the tools with Homebrew:
 
 ~~~sh
-brew install xcodegen swiftlint
+brew install xcodegen swiftlint shellcheck
 ~~~
 
 ## Build and test
@@ -44,7 +45,7 @@ swiftlint lint --strict
 ./scripts/ci.sh
 ~~~
 
-The CI script regenerates RBWM.xcodeproj from project.yml, runs strict SwiftLint, enables code coverage, and builds/tests the shared RBWM scheme, including unit and UI tests. Set RESULT_BUNDLE=/path/to/results.xcresult to preserve an Xcode result bundle.
+The CI script regenerates RBWM.xcodeproj from project.yml, validates the plist and shell scripts, runs ShellCheck and strict SwiftLint, enables code coverage, and builds/tests the shared RBWM scheme, including unit and UI tests. Set RESULT_BUNDLE=/path/to/results.xcresult to preserve an Xcode result bundle.
 
 The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon and Intel runners. A separate opt-in performance job creates 10,000- and 50,000-file fixtures and records listing/sort measurements:
 
@@ -61,21 +62,22 @@ Xcode products are placed under build/<Configuration>/; the Debug app is build/D
 RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no App Store distribution, no notarization, App Sandbox disabled and Hardened Runtime disabled. It is not configured as a generally distributable signed product.
 
 - Preferences and per-window sessions are stored in UserDefaults. Session schema v4 persists ordinary tab state and migrates earlier single- and dual-pane sessions into the standard tab strip.
-- Recents, collections, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
+- Recents, collections, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
 - Comments remain in each containing folder's .rbwm-comments file. An advisory lock under Application Support serializes cooperating RBWM processes without creating lock files in browsed folders.
 - Duplicate detection reads regular file bytes to calculate SHA-256 and does not modify, move or delete source files.
 - Metadata inspection reads filesystem metadata only; it does not read document content.
 - File content remains in its original location unless the user explicitly moves, copies, renames or sends it to the Bin.
-- Activity history stores action labels, paths and optional short details, not file contents or comment text. It is local and can be exported or cleared by the user.
+- Activity history stores bounded action labels, paths and optional short details, not file contents or comment text. Legacy values are bounded on load as well. CSV export quotes fields and prefixes formula-like text to reduce spreadsheet formula injection; exported paths still reveal local filesystem information. It is local and can be cleared by the user.
 - The app does not run background telemetry. Spotlight queries are local. Git Pull/Push can contact a selected repository's configured remote only when explicitly invoked.
 
-The terminal and custom Quick Actions execute with the current macOS user's permissions when the Developer Edition integration is enabled. Custom shell commands must be user-authored and trusted. Selected paths are passed through RBWM_SELECTED_PATHS (newline-delimited convenience form) and RBWM_SELECTED_PATHS_JSON (JSON array), never interpolated into the command string.
+The external Terminal launcher opens Terminal.app at the active folder; the embedded SwiftTerm shell remains disabled in Core. Custom Quick Actions execute with the current macOS user's permissions and must be user-authored and trusted. Selected paths are passed through RBWM_SELECTED_PATHS (newline-delimited convenience form) and RBWM_SELECTED_PATHS_JSON (JSON array), never interpolated into the command string.
 
 ## Important behavior and current boundaries
 
-- Embedded terminal and Git operations are intentionally unavailable in RBWM Core. Their source is retained but inactive.
+- The embedded terminal drawer and Git operations are intentionally unavailable in RBWM Core. The top-toolbar `T` action opens Terminal.app externally at the selected folder.
 - Batch rename validates every target before mutation, stages items through unique temporary names to support swaps, and attempts rollback on failure. Associated comments are migrated as one locked transaction and participate in undo.
-- Duplicate groups are based on equal size and SHA-256. A cryptographic hash is used as a practical identity test; results are informational and no automatic cleanup decision is made.
+- Duplicate groups are based on equal size and SHA-256. The scan rechecks type, size and modification date around each hash and rejects files that change during scanning. Results are informational and no automatic cleanup decision is made.
+- Compression is staged under a unique temporary name and finalized only after the archive tool succeeds; it does not overwrite a destination created during compression.
 - Some metadata fields (notably access date, volume, inode and ownership) are filesystem-dependent and may be unavailable on network, removable, APFS snapshots or permission-restricted volumes.
 - Comments are keyed by item name within a folder. Renames re-key comments and participate in undo. Moving an item outside its original folder intentionally leaves the original folder's comments as an orphan, matching the recorded D8 policy. Git sharing is opt-in by the user's own commit of .rbwm-comments; RBWM does not share automatically.
 - Global search uses macOS Spotlight (mdfind) and falls back to a local walk of the home directory when Spotlight returns no matches. Spotlight's -interpret behavior still needs manual validation on the target macOS installation.

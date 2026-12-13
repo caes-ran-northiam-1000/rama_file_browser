@@ -15,7 +15,7 @@ D10 NAVIGATION is a collapsible sidebar header row.
 D11 Star and Pin to Sidebar are available from context menus. Starred accepts any item; Pinned accepts folders only.
 D12 Text scaling is an in-app Text Size preference, applied through the rbwmTextScale environment value.
 D13 Natural-language search (Cmd-Shift-F) runs in RBWM through Spotlight mdfind -interpret; local filename search remains available.
-D14 Terminal is a real SwiftTerm PTY shell. A new shell starts in the active folder. RBWM does not type automatic cd commands into a possibly running foreground program. One shell session per drawer; split terminal panes and session persistence are future work.
+D14  The embedded SwiftTerm PTY drawer is excluded from Core. A separate top-toolbar action opens Terminal.app at the active folder through `/usr/bin/open` with the folder path passed as a distinct argument; no shell command or automatic `cd` is constructed. Embedded PTY sessions, if reintroduced in a Developer Edition, need their own lifecycle decision.
 D15 Comments are oldest first. Edit and Delete are available only for comments authored by the current local user. Replies are one level deep.
 D16 Historical Developer Edition dependency: SwiftTerm 1.19.0. SwiftTerm is not an active Core target dependency; terminal source is retained but excluded. SwiftLint is a development tool, not a runtime dependency.
 D17 Git binary lookup: Xcode developer directory, /opt/homebrew/bin/git, /usr/local/bin/git, /usr/bin/git, then the Settings override.
@@ -36,7 +36,7 @@ D31 Finder file Services and URL opening forward file URLs to the active RBWM wi
 D32 Duplicate detection is informational and read-only. It first groups regular files by size, then compares streaming SHA-256 digests; package descendants and symbolic links are excluded and hidden files follow the user's visibility setting.
 D33 The Get Info metadata service reads Foundation resource values and file attributes without reading document content. Unsupported metadata is unavailable rather than inferred.
 D34 Split-pane browsing is intentionally excluded. Independent tabs and windows are the only multi-location workspace model; avoid duplicate pane focus, assignment and session state.
-D35 Activity history retains at most 500 local events. It stores action category, timestamp, short action text and optional path/detail, never file contents or comment text. Export is explicit CSV; clearing requires confirmation.
+D35 Activity history retains at most 500 local events, with action text capped at 512 characters, paths at 4,096 and details at 2,048, including legacy data loaded from disk. It stores category, timestamp, short action text and optional path/detail, never file contents or comment text. CSV export quotes and neutralizes formula-like values; exported local paths are sensitive metadata. Clearing requires confirmation.
 D36 CI targets macOS 26 Apple Silicon and Intel hosted runners. It runs strict SwiftLint and Xcode unit/UI tests and preserves result bundles.
 D37 Performance tests are opt-in and use generated 10k/50k directory fixtures plus sorting metrics. They record results but do not enforce timing thresholds until stable baselines exist.
 D38 Release automation creates a draft personal-use release only. Artifacts are ad-hoc signed, unnotarized ZIPs with SHA-256 checksums; the workflow does not enable public or enterprise distribution.

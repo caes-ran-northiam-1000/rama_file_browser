@@ -19,6 +19,7 @@ final class ActivityLogBoundaryTests: XCTestCase {
         XCTAssertEqual(entry.text.count, ActivityLog.maximumTextLength)
         XCTAssertEqual(entry.details?.count, ActivityLog.maximumDetailsLength)
     }
+
     func testLoadBoundsLegacyHistoryAndFieldSizes() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("rbwm-activity-legacy-bounds-\(UUID().uuidString)", isDirectory: true)

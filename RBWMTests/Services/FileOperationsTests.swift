@@ -150,9 +150,12 @@ final class FileOperationsTests: XCTestCase {
 
     func testCreateAndRenameRejectNamesLongerThanFilesystemComponentLimit() throws {
         let tooLong = String(repeating: "a", count: 256)
+        let multibyteTooLong = String(repeating: "é", count: 128)
         XCTAssertThrowsError(try operations.createFile(named: tooLong, in: root))
+        XCTAssertThrowsError(try operations.createFile(named: multibyteTooLong, in: root))
         let source = try makeFile("short.txt")
         XCTAssertThrowsError(try operations.rename(source, to: tooLong))
+        XCTAssertThrowsError(try operations.rename(source, to: multibyteTooLong))
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 

@@ -4,9 +4,21 @@ import Foundation
 enum FileSort {
 
     static func sorted(_ items: [FileItem], by key: SortKey, ascending: Bool, gitStatus: GitStatus? = nil) -> [FileItem] {
-        items.sorted { firstItem, secondItem in
+        // Resolving each item's path against Git status inside the sort comparator repeats
+        // URL normalization and dictionary lookups O(n log n) times. Compute each rank once.
+        let gitRanks: [URL: Int]?
+        if key == .gitStatus, let gitStatus {
+            gitRanks = Dictionary(
+                items.map { ($0.url, statusRank($0, in: gitStatus)) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        } else {
+            gitRanks = nil
+        }
+
+        return items.sorted { firstItem, secondItem in
             if firstItem.isDirectory != secondItem.isDirectory { return firstItem.isDirectory }
-            let result = compare(firstItem, secondItem, key, gitStatus: gitStatus)
+            let result = compare(firstItem, secondItem, key, gitStatus: gitStatus, gitRanks: gitRanks)
             if result != .orderedSame {
                 return ascending ? result == .orderedAscending : result == .orderedDescending
             }
@@ -18,7 +30,8 @@ enum FileSort {
         _ firstItem: FileItem,
         _ secondItem: FileItem,
         _ key: SortKey,
-        gitStatus: GitStatus?
+        gitStatus: GitStatus?,
+        gitRanks: [URL: Int]?
     ) -> ComparisonResult {
         switch key {
         case .name:
@@ -33,8 +46,11 @@ enum FileSort {
             // Items without tags sort first in ascending order. M9 may refine this.
             return (firstItem.tagNames.first ?? "").localizedStandardCompare(secondItem.tagNames.first ?? "")
         case .gitStatus:
-            guard let gitStatus else { return firstItem.name.localizedStandardCompare(secondItem.name) }
-            return order(statusRank(firstItem, in: gitStatus), statusRank(secondItem, in: gitStatus))
+            guard let gitStatus, let gitRanks else {
+                return firstItem.name.localizedStandardCompare(secondItem.name)
+            }
+            return order(gitRanks[firstItem.url] ?? statusRank(firstItem, in: gitStatus),
+                         gitRanks[secondItem.url] ?? statusRank(secondItem, in: gitStatus))
         }
     }
 

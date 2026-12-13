@@ -50,6 +50,36 @@ final class SearchServiceTests: XCTestCase {
         let results = try await service.search(query)
         XCTAssertTrue(results.isEmpty)
     }
+
+    func testSuccessfulEmptySpotlightQueryDoesNotTriggerRecursiveFallback() throws {
+        var fallbackWasCalled = false
+
+        let results = try SearchService.resolveGlobalResults(
+            from: .completed([]),
+            showHidden: false
+        ) {
+            fallbackWasCalled = true
+            return []
+        }
+
+        XCTAssertTrue(results.isEmpty)
+        XCTAssertFalse(fallbackWasCalled)
+    }
+
+    func testUnavailableSpotlightUsesRecursiveFallback() throws {
+        var fallbackWasCalled = false
+
+        _ = try SearchService.resolveGlobalResults(
+            from: .unavailable,
+            showHidden: false
+        ) {
+            fallbackWasCalled = true
+            return []
+        }
+
+        XCTAssertTrue(fallbackWasCalled)
+    }
+
     func testSpotlightOutputParsesAbsolutePathsAndSkipsBlankLines() {
         let output = Data("\n/Users/example/Report one.pdf\n\n/Users/example/Projects\n".utf8)
         let urls = SearchService.parseSpotlightOutput(output)

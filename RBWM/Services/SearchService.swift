@@ -23,21 +23,19 @@ struct SearchService: Sendable {
         case .global:
             let processCancellation = SearchProcessCancellation()
             let worker = Task.detached(priority: .userInitiated) {
-                let urls = Self.spotlightURLs(
+                let spotlightResult = Self.spotlightURLs(
                     matching: text,
                     naturalLanguage: query.naturalLanguage,
                     cancellation: processCancellation
                 )
                 try Task.checkCancellation()
-                if !urls.isEmpty {
-                    return urls.compactMap { try? FileItem(url: $0) }
-                        .filter { showHidden || !$0.isHidden }
+                return try Self.resolveGlobalResults(from: spotlightResult, showHidden: showHidden) {
+                    try Self.walk(
+                        root: FileManager.default.homeDirectoryForCurrentUser,
+                        matching: text,
+                        showHidden: showHidden
+                    )
                 }
-                return try Self.walk(
-                    root: FileManager.default.homeDirectoryForCurrentUser,
-                    matching: text,
-                    showHidden: showHidden
-                )
             }
             return try await withTaskCancellationHandler {
                 try await worker.value
@@ -107,7 +105,7 @@ struct SearchService: Sendable {
         matching text: String,
         naturalLanguage: Bool,
         cancellation: SearchProcessCancellation
-    ) -> [URL] {
+    ) -> SpotlightSearchResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
         process.arguments = naturalLanguage ? ["-interpret", text] : ["-name", text]
@@ -121,14 +119,28 @@ struct SearchService: Sendable {
             let data = Self.readBounded(output.fileHandleForReading, maximumBytes: 16 * 1_024 * 1_024)
             process.waitUntilExit()
             try Task.checkCancellation()
-            guard process.terminationStatus == 0 else { return [] }
-            return Self.parseSpotlightOutput(data)
+            guard process.terminationStatus == 0 else { return .unavailable }
+            return .completed(Self.parseSpotlightOutput(data))
         } catch {
             if process.isRunning { process.terminate() }
-            return []
+            return .unavailable
         }
     }
 
+    static func resolveGlobalResults(
+        from spotlight: SpotlightSearchResult,
+        showHidden: Bool,
+        fallback: () throws -> [FileItem]
+    ) rethrows -> [FileItem] {
+        switch spotlight {
+        case .completed(let urls):
+            return urls.compactMap { try? FileItem(url: $0) }
+                .filter { showHidden || !$0.isHidden }
+        case .unavailable:
+            return try fallback()
+        }
+    }
+    
     /// Converts newline-delimited `mdfind` output into file URLs.
     /// Invalid UTF-8, blank lines and non-absolute paths are ignored safely.
     static func parseSpotlightOutput(_ data: Data) -> [URL] {
@@ -152,6 +164,14 @@ struct SearchService: Sendable {
             }
         }
     }
+}
+
+
+/// Distinguishes a successful empty Spotlight query from Spotlight being unavailable.
+/// An empty result is final; recursively crawling the home folder in that case is wasteful.
+enum SpotlightSearchResult: Sendable {
+    case completed([URL])
+    case unavailable
 }
 
 /// Allows the caller's task cancellation to terminate a running Spotlight process.

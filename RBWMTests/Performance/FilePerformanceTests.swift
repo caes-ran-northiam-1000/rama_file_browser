@@ -68,6 +68,28 @@ final class FilePerformanceTests: XCTestCase {
         }
     }
 
+
+    func testSortFiftyThousandItemsByGitStatusPerformance() throws {
+        try requirePerformanceRun()
+        let items = Self.previewItems(count: 50_000)
+        let root = URL(fileURLWithPath: "/rbwm-performance-preview", isDirectory: true)
+        let status = GitStatus(
+            root: root,
+            repoName: "benchmark",
+            branch: "main",
+            shortHead: nil,
+            upstream: nil,
+            ahead: 0,
+            behind: 0,
+            entries: []
+        )
+
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
+            let sorted = FileSort.sorted(items, by: .gitStatus, ascending: true, gitStatus: status)
+            XCTAssertEqual(sorted.count, 50_000)
+        }
+    }
+
     private static func previewItems(count: Int) -> [FileItem] {
         let root = URL(fileURLWithPath: "/rbwm-performance-preview", isDirectory: true)
         return (0..<count).map { index in

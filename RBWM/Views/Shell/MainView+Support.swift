@@ -89,13 +89,15 @@ extension MainView {
         }
     }
 
-    func toggleDualPane() {
-        if window.dualPaneEnabled {
-            window.closeSecondaryPane()
-        } else {
-            _ = window.openSecondaryPane()
+    func openFolderInTerminal(in tab: TabModel) {
+        guard let folder = folderURL(of: tab) else {
+            showErrorMessage("There is no local folder to open in Terminal.")
+            return
         }
-        window.inspectedFolderURL = nil
+        Task {
+            do { try await TerminalFolderLauncher().openFolder(at: folder) }
+            catch { showError(error) }
+        }
     }
 
     func loadSavedSearches() async {

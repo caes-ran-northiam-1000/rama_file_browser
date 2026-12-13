@@ -32,7 +32,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(app.buttons["Get Info"].exists)
         XCTAssertTrue(app.buttons["Quick Actions"].exists)
         XCTAssertTrue(app.buttons["Search files"].exists)
-        XCTAssertTrue(app.buttons["Open Dual Pane"].exists)
+        XCTAssertTrue(app.buttons["Open folder in Terminal"].exists)
         XCTAssertTrue(app.buttons["Find Duplicates"].exists)
     }
 
@@ -53,16 +53,10 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: second), Data("same content".utf8))
     }
 
-    func testDualPaneHasDistinctAccessibleRegions() throws {
+    func testTerminalFolderButtonHasExplicitAccessibleName() throws {
         let app = XCUIApplication()
-        launchInTemporaryFolder(app)
-
-        app.buttons["Open Dual Pane"].click()
-        XCTAssertTrue(app.descendants(matching: .any)["content.pane.primary"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["content.pane.secondary"].waitForExistence(timeout: 5))
-
-        app.buttons["Close Dual Pane"].firstMatch.click()
-        XCTAssertTrue(app.descendants(matching: .any)["content.pane.secondary"].waitForNonExistence(timeout: 5))
+        try launchInTemporaryFolder(app)
+        XCTAssertTrue(app.buttons["Open folder in Terminal"].waitForExistence(timeout: 10))
     }
 
     func testInspectorAndActivityHistoryHaveStableIdentifiers() throws {

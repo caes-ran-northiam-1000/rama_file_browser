@@ -11,10 +11,7 @@ struct ContentArea: View {
     let onRefresh: () -> Void
     let onSearch: (String, SearchScope, Bool) -> Void
     let onSaveSearch: (String) -> Void
-    let onFocus: () -> Void
-    let onToggleDualPane: () -> Void
-    let minimumContentWidth: CGFloat
-    let paneAccessibilityIdentifier: String
+    let onOpenFolderInTerminal: () -> Void
     let onNewFolder: () -> Void
     let onAction: (FileItem, FileItemAction) -> Void
     let onBackgroundAction: (FolderBackgroundAction, URL) -> Void
@@ -52,33 +49,26 @@ struct ContentArea: View {
                 tab: tab,
                 window: window,
                 onUp: {
-                    onFocus()
                     tab.goUp()
                 },
                 onHome: {
-                    onFocus()
                     tab.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser))
                 },
                 onRefresh: {
-                    onFocus()
                     onRefresh()
                 },
                 onSearch: { text, scope, naturalLanguage in
-                    onFocus()
                     onSearch(text, scope, naturalLanguage)
                 },
                 onSaveSearch: { name in
-                    onFocus()
                     onSaveSearch(name)
                 },
                 onFindDuplicates: {
-                    onFocus()
                     scanForDuplicates()
                 },
-                onToggleDualPane: onToggleDualPane,
+                onOpenFolderInTerminal: onOpenFolderInTerminal,
                 duplicateScanRunning: isDuplicateScanRunning,
                 onNewFolder: {
-                    onFocus()
                     onNewFolder()
                 }
             )
@@ -93,16 +83,13 @@ struct ContentArea: View {
             }
             stateView
                 .background(Color.clear.contentShape(Rectangle()))
-                .simultaneousGesture(TapGesture().onEnded(perform: onFocus))
                 .contextMenu {
                     if let folderURL = currentFolderURL {
                         FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
                     }
                 }
         }
-        .frame(minWidth: minimumContentWidth, maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(paneAccessibilityIdentifier)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onDisappear { duplicateScanTask?.cancel() }
         .task(id: commentLookupKey) {
             await refreshPaneComments()

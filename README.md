@@ -5,7 +5,6 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 ## Features
 
 - Multi-tab browser with back/forward/up navigation, per-tab view/sort/filter state and session restoration.
-- Optional dual-pane browsing. Each pane has independent navigation, view mode, sorting, filters, watcher and active-tab assignment; both pane assignments and focus survive session restoration.
 - Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents, Starred, Pinned, Smart Folders and Finder tags.
 - Grid, List and Columns views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls.
 - File operations: create folder/file, rename, preview-first batch rename, duplicate, copy/move, Finder Bin, name-collision handling, staged rename rollback and native UndoManager integration.
@@ -61,7 +60,7 @@ Xcode products are placed under build/<Configuration>/; the Debug app is build/D
 
 RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no App Store distribution, no notarization, App Sandbox disabled and Hardened Runtime disabled. It is not configured as a generally distributable signed product.
 
-- Preferences and per-window sessions are stored in UserDefaults. Session schema v3 adds primary/secondary pane assignments while retaining decoding for v1/v2 sessions.
+- Preferences and per-window sessions are stored in UserDefaults. Session schema v4 persists ordinary tab state and migrates earlier single- and dual-pane sessions into the standard tab strip.
 - Recents, collections, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
 - Comments remain in each containing folder's .rbwm-comments file. An advisory lock under Application Support serializes cooperating RBWM processes without creating lock files in browsed folders.
 - Duplicate detection reads regular file bytes to calculate SHA-256 and does not modify, move or delete source files.

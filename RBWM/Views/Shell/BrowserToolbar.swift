@@ -10,7 +10,7 @@ struct BrowserToolbar: View {
     let onSearch: (String, SearchScope, Bool) -> Void
     let onSaveSearch: (String) -> Void
     let onFindDuplicates: () -> Void
-    let onToggleDualPane: () -> Void
+    let onOpenFolderInTerminal: () -> Void
     let duplicateScanRunning: Bool
     let onNewFolder: () -> Void
 
@@ -56,11 +56,14 @@ struct BrowserToolbar: View {
                 )
                 .disabled(duplicateScanRunning)
             }
-            toolButton(
-                window.dualPaneEnabled ? "rectangle.split.2x1.fill" : "rectangle.split.2x1",
-                label: window.dualPaneEnabled ? "Close Dual Pane" : "Open Dual Pane",
-                action: onToggleDualPane
-            )
+            Button(action: onOpenFolderInTerminal) {
+                Text("T")
+                    .font(.system(.body, design: .monospaced).weight(.semibold))
+                    .frame(minWidth: 20, minHeight: 20)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Open folder in Terminal")
+            .help("Open folder in Terminal")
             toolButton(
                 window.showHidden ? "eye.slash" : "eye",
                 label: window.showHidden ? "Hide hidden files" : "Show hidden files"
@@ -290,7 +293,7 @@ struct BrowserToolbar: View {
         onSearch: { _, _, _ in },
         onSaveSearch: { _ in },
         onFindDuplicates: {},
-        onToggleDualPane: {},
+        onOpenFolderInTerminal: {},
         duplicateScanRunning: false,
         onNewFolder: {}
     )

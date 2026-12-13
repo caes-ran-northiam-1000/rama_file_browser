@@ -13,7 +13,7 @@
 | M0 — Project setup | Implemented in source; CI execution pending | XcodeGen project without active external Swift packages, assets, app entry, app metadata, strict lint/build/test scripts and GitHub Actions CI. |
 | M1 — Window and browsing | Implemented in source; manual verification required | Window shell, sidebar, mounted volumes, favorites, path bar, navigation history, loading/error states, file listing and debounced directory watcher. |
 | M2 — Visual quality | Implemented in source; design comparison pending | Squircle cards, folder/file sections, semantic light/dark colors, generated app icon, card size/corner presets and adjustable text scaling. Exact visual sign-off needs the missing design reference. |
-| M3 — Tabs and dual pane | Implemented in source; macOS UI verification required | Multi-tab navigation, independent state snapshots, closed-tab restoration, two independent visible panes, active-pane tab assignment and session schema v3. |
+| M3 — Tabs and windows | Implemented in source; macOS UI verification required | Independent multi-tab navigation, per-tab state snapshots, closed-tab restoration, per-window sessions and v4 migration from earlier dual-pane sessions. |
 | M4 — File operations | Implemented in source; manual verification required | Create, rename, duplicate, copy/move, Bin, collision handling, cross-volume safety, staged batch rename, comments migration, undo and filesystem watching. |
 | M5 — Terminal | Temporarily disabled in Core | Terminal UI source is retained but excluded from the active target; SwiftTerm is not a project dependency. |
 | M6 — Git | Temporarily disabled in Core | Git panel source is retained but excluded from the active target; startup status scans, automatic refreshes and Git UI entry points are removed. Git service and tests remain available in source. |
@@ -23,7 +23,7 @@
 | M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; persisted Smart Folders; Starred, Pinned and Recents collections. |
 | M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with search/type filter/CSV export/clear and inspector. |
 | M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
-| M13 — Advanced file management | Implemented in source; macOS verification required | Read-only duplicate detector (size + streaming SHA-256), extended metadata inspector and independent dual-pane browsing. |
+| M13 — Advanced file management | Implemented in source; macOS verification required | Read-only duplicate detector (size + streaming SHA-256), extended metadata inspector and expanded activity history. |
 | M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 ARM/Intel CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
 
 ## Safety characteristics

@@ -32,7 +32,7 @@ extension MainView {
         newTab.sortKey = tab.sortKey
         newTab.sortAscending = tab.sortAscending
         window.tabs.append(newTab)
-        window.assignToActivePane(newTab.id)
+        window.selectTab(newTab.id)
         window.inspectedFolderURL = nil
         recordActivity(.open, item.name, at: item.url)
         Task {
@@ -50,7 +50,7 @@ extension MainView {
         let mode = ViewMode(rawValue: UserDefaults.standard.string(forKey: "rbwm.defaultViewMode") ?? "grid") ?? .grid
         let tab = TabModel(location: .folder(home), viewMode: mode)
         window.tabs.append(tab)
-        window.assignToActivePane(tab.id)
+        window.selectTab(tab.id)
     }
 
     func closeTab(_ id: TabModel.ID) {
@@ -60,20 +60,6 @@ extension MainView {
 
         if window.selectedTabID == id {
             window.selectedTabID = window.tabs[max(0, index - 1)].id
-        }
-        if window.secondaryTabID == id {
-            window.secondaryTabID = nil
-            window.dualPaneEnabled = false
-        }
-        if window.dualPaneEnabled, window.selectedTabID == window.secondaryTabID {
-            if let replacement = window.tabs.first(where: { $0.id != window.selectedTabID }) {
-                window.secondaryTabID = replacement.id
-            } else {
-                window.closeSecondaryPane()
-            }
-        }
-        if !window.dualPaneEnabled || window.secondaryTabID == nil {
-            window.activePane = .primary
         }
         window.persistSession()
     }

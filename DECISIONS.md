@@ -35,8 +35,10 @@ D30 Custom Quick Actions are user-authored shell commands run through /bin/zsh -
 D31 Finder file Services and URL opening forward file URLs to the active RBWM window.
 D32 Duplicate detection is informational and read-only. It first groups regular files by size, then compares streaming SHA-256 digests; package descendants and symbolic links are excluded and hidden files follow the user's visibility setting.
 D33 The Get Info metadata service reads Foundation resource values and file attributes without reading document content. Unsupported metadata is unavailable rather than inferred.
-D34 Dual pane reuses two independent TabModel instances in the same WindowModel and session. The pane split is a presentation of two existing tabs, not a second window or separate service graph. Session schema v3 persists pane assignment and focus.
+D34 Split-pane browsing is intentionally excluded. Independent tabs and windows are the only multi-location workspace model; avoid duplicate pane focus, assignment and session state.
 D35 Activity history retains at most 500 local events. It stores action category, timestamp, short action text and optional path/detail, never file contents or comment text. Export is explicit CSV; clearing requires confirmation.
 D36 CI targets macOS 26 Apple Silicon and Intel hosted runners. It runs strict SwiftLint and Xcode unit/UI tests and preserves result bundles.
 D37 Performance tests are opt-in and use generated 10k/50k directory fixtures plus sorting metrics. They record results but do not enforce timing thresholds until stable baselines exist.
 D38 Release automation creates a draft personal-use release only. Artifacts are ad-hoc signed, unnotarized ZIPs with SHA-256 checksums; the workflow does not enable public or enterprise distribution.
+
+D39 Open folder in Terminal is a direct toolbar action. It launches macOS Terminal at the active tab's resolved folder using `/usr/bin/open` with separate arguments; it does not invoke a shell or interpolate paths into a command string.

@@ -52,16 +52,12 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Text Size Small/Medium/Large updates cards, list, columns, tabs and sidebar.
 - [ ] Selection contrast and long-name truncation remain legible.
 
-## M3 — Tabs and dual pane
+## M3 — Tabs and windows
 
 - [ ] Each tab has independent location, history, selection, filters, sort and view mode.
 - [ ] New, close, switch and reopen-closed-tab flows work.
 - [ ] Session state survives relaunch and malformed stored state falls back safely.
-- [ ] Dual pane opens with a second independent tab and both panes navigate separately.
-- [ ] Selecting a tab routes it into the focused pane; selecting an existing pane tab focuses that pane.
-- [ ] Closing the secondary pane returns to one pane without deleting the secondary tab.
-- [ ] Closing a tab assigned to either pane leaves valid, distinct pane IDs.
-- [ ] Dual-pane assignment and focus survive relaunch; version 1/2 sessions still restore as single-pane.
+- [ ] Existing v1-v3 sessions restore all tabs into the ordinary tab strip and ignore obsolete split-pane assignments.
 
 ## M4 — File operations
 
@@ -75,7 +71,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M5 — Terminal
 
-- [x] Terminal integration is intentionally disabled in Core and excluded from the active build.
+- [x] Embedded terminal integration is intentionally disabled in Core and excluded from the active build.
+- [ ] The toolbar's “Open folder in Terminal” action launches Terminal at the active tab's current folder, including paths containing spaces.
 - [ ] Re-enable only as part of the Developer Edition.
 - [ ] vim, top, colors, alternate screen, resize and Ctrl-C work.
 - [ ] Closing the drawer terminates its shell process.
@@ -154,7 +151,6 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Duplicate scanning is read-only and never offers automatic deletion.
 - [ ] Metadata inspector reads size/allocated size, dates, UTI, permissions, owner/group, volume, inode/link count and symlink target where supported.
 - [ ] Unsupported metadata appears as Unknown/unavailable and does not break the inspector.
-- [ ] Dual pane remains independent under navigation, sorting, filters, watcher events, tab switching and window restoration.
 - [ ] Activity History search, kind filter, export and clear behavior are verified with real events.
 
 ## M14 — Production quality

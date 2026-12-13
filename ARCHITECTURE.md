@@ -25,7 +25,7 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 
 A WindowModel represents a single SwiftUI scene. It owns the tab collection, selected primary tab ID, optional secondary tab ID, active pane, closed-tab history and view preferences. Both panes use ordinary TabModel instances; the second pane is not a second window or a duplicate filesystem engine.
 
-The tab strip remains window-wide. Selecting a tab assigns it to the currently focused pane unless the selected ID is already assigned to the other pane, in which case focus moves to that pane. Closing the secondary pane returns to single-pane presentation without deleting its tab. Session schema v3 persists pane assignment and focus; v1/v2 sessions decode as single-pane sessions.
+Each window presents one browser workspace. Multiple folders are handled through independent tabs and windows; there is no split-pane browsing mode. Session schema v4 persists ordinary tab state and migrates older v1-v3 sessions by retaining their tabs in the tab strip while ignoring obsolete split-pane assignments.
 
 Each pane has independent location, history, selection, view mode, sorting and filters. The main window lifecycle loads both visible tabs and maintains separate debounced directory watchers. The inspector and toolbar commands operate on the focused pane.
 

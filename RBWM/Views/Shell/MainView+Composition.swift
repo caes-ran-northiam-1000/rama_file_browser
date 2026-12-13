@@ -48,7 +48,7 @@ extension MainView {
     }
 
     private var preferenceBrowserView: some View {
-        attachDisplayPreferences(to: attachPanePreferences(to: geometryBrowserView))
+        attachDisplayPreferences(to: attachLayoutPreferences(to: geometryBrowserView))
     }
 
     private var geometryBrowserView: some View {
@@ -68,7 +68,7 @@ extension MainView {
             }
             TabBar(
                 tabs: window.tabs,
-                selectedID: window.activeTabID,
+                selectedID: window.selectedTabID,
                 gitStatus: nil,
                 onSelect: { window.selectTab($0) },
                 onNew: addTab,
@@ -92,17 +92,7 @@ extension MainView {
                         )
                     }
                 }
-                Group {
-                    if let secondary = window.secondaryTab {
-                        HStack(spacing: 0) {
-                            browserContentArea(for: primaryTab, pane: .primary)
-                            Divider()
-                            browserContentArea(for: secondary, pane: .secondary)
-                        }
-                    } else {
-                        browserContentArea(for: primaryTab, pane: .primary)
-                    }
-                }
+                browserContentArea(for: current)
                 if let panel = window.rightPanel {
                     ResizablePane(width: $panelWidth, range: Metrics.inspectorRange, handleEdge: .leading) {
                         RightPanels(
@@ -124,8 +114,6 @@ extension MainView {
             if !selection.isEmpty { window.inspectedFolderURL = nil }
         }
         .onChange(of: window.selectedTabID) { _, _ in window.inspectedFolderURL = nil }
-        .onChange(of: window.secondaryTabID) { _, _ in window.inspectedFolderURL = nil }
-        .onChange(of: window.activePane) { _, _ in window.inspectedFolderURL = nil }
         .onChange(of: window.activeTabID) { _, _ in window.inspectedFolderURL = nil }
         .overlay(alignment: .topTrailing) {
             if window.quickActionsOpen {
@@ -153,7 +141,7 @@ extension MainView {
         }
     }
 
-    private func browserContentArea(for tab: TabModel, pane: BrowserPane) -> some View {
+    private func browserContentArea(for tab: TabModel) -> some View {
         ContentArea(
             tab: tab,
             window: window,
@@ -164,13 +152,7 @@ extension MainView {
             onRefresh: { Task { await load(tab, recordRecent: false) } },
             onSearch: { performSearch($0, scope: $1, naturalLanguage: $2, in: tab) },
             onSaveSearch: { saveCurrentSearch(named: $0, in: tab) },
-            onFocus: { window.focus(pane) },
-            onToggleDualPane: {
-                window.focus(pane)
-                toggleDualPane()
-            },
-            minimumContentWidth: window.dualPaneEnabled ? 280 : Metrics.contentMinWidth,
-            paneAccessibilityIdentifier: pane == .primary ? "content.pane.primary" : "content.pane.secondary",
+            onOpenFolderInTerminal: { openFolderInTerminal(in: tab) },
             onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
             onAction: { handle($0, action: $1, in: tab) },
             onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: tab) },
@@ -234,9 +216,6 @@ extension MainView {
         view
             .onChange(of: window.tabs.map(\.snapshot)) { _, _ in window.persistSession() }
             .onChange(of: window.selectedTabID) { _, _ in window.persistSession() }
-            .onChange(of: window.secondaryTabID) { _, _ in window.persistSession() }
-            .onChange(of: window.dualPaneEnabled) { _, _ in window.persistSession() }
-            .onChange(of: window.activePane) { _, _ in window.persistSession() }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
                 Task { await refreshComments(for: folderURL(of: selectedTab)) }
             }

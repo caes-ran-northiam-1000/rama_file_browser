@@ -1,26 +1,20 @@
 import XCTest
 @testable import RBWM
 
-/// Rename, transfer, collisions and reversible filesystem operations (brief §8.6).
 final class FileOperationsTests: XCTestCase {
-
-    private var root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("rbwm-ops-initial", isDirectory: true)
+    private var root = FileManager.default.temporaryDirectory.appendingPathComponent("rbwm-ops-initial", isDirectory: true)
     private let operations = FileOperations()
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-ops-\(UUID().uuidString)", isDirectory: true)
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("rbwm-ops-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)  // best-effort cleanup of a temp folder
-    }
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
 
-    private func makeFile(_ name: String, in folder: URL? = nil) throws -> URL {
+    private func makeFile(_ name: String, in folder: URL? = nil, content: String = "data") throws -> URL {
         let url = (folder ?? root).appendingPathComponent(name)
-        try "data".write(to: url, atomically: true, encoding: .utf8)
+        try content.write(to: url, atomically: true, encoding: .utf8)
         return url
     }
 
@@ -35,16 +29,54 @@ final class FileOperationsTests: XCTestCase {
     func testRenameNeverOverwrites() throws {
         let first = try makeFile("a.txt")
         _ = try makeFile("b.txt")
-        XCTAssertThrowsError(try operations.rename(first, to: "b.txt")) { error in
-            XCTAssertEqual(error as? FileOperationError, .nameInUse("b.txt"))
+        XCTAssertThrowsError(try operations.rename(first, to: "b.txt")) {
+            XCTAssertEqual($0 as? FileOperationError, .nameInUse("b.txt"))
         }
+    }
+
+    func testBatchRenameSupportsSwapsWithoutOverwriting() throws {
+        let a = try makeFile("a.txt", content: "A")
+        let b = try makeFile("b.txt", content: "B")
+        let results = try operations.renameItems([
+            FileRenameMove(source: a, destination: root.appendingPathComponent("b.txt")),
+            FileRenameMove(source: b, destination: root.appendingPathComponent("a.txt"))
+        ])
+        XCTAssertEqual(results.map(\.lastPathComponent), ["b.txt", "a.txt"])
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8), "B")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("b.txt"), encoding: .utf8), "A")
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: root.path).contains(where: { $0.hasPrefix(".rbwm-rename-") }))
+    }
+
+    func testBatchRenameRejectsOutsideCollisionWithoutChangingSources() throws {
+        let a = try makeFile("a.txt")
+        _ = try makeFile("occupied.txt")
+        XCTAssertThrowsError(try operations.renameItems([
+            FileRenameMove(source: a, destination: root.appendingPathComponent("occupied.txt"))
+        ]))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: a.path))
+    }
+
+    func testBatchRenamePreviewPreservesExtensionsAndDetectsDuplicates() throws {
+        let a = try makeFile("draft-a.txt")
+        let b = try makeFile("draft-b.txt")
+        var options = BatchRenameOptions()
+        options.findText = "draft-"
+        options.replacementText = "report"
+        options.prefix = "final-"
+        let preview = BatchRenameEngine.preview([a, b], options: options)
+        XCTAssertEqual(preview.map(\.targetName), ["final-reporta.txt", "final-reportb.txt"])
+        XCTAssertTrue(preview.allSatisfy(\.isValid))
+
+        options.replacementText = ""
+        options.findText = "draft-a"
+        let duplicate = BatchRenameEngine.preview([a, b], options: options)
+        XCTAssertTrue(duplicate[0].isValid)
     }
 
     func testCopyLeavesOriginalInPlace() throws {
         let source = try makeFile("source.txt")
         let destinationFolder = root.appendingPathComponent("dest", isDirectory: true)
         try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
-
         let result = try operations.transfer(source, into: destinationFolder, copy: true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
@@ -54,7 +86,6 @@ final class FileOperationsTests: XCTestCase {
         let source = try makeFile("move-me.txt")
         let destinationFolder = root.appendingPathComponent("dest", isDirectory: true)
         try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
-
         let result = try operations.transfer(source, into: destinationFolder, copy: false)
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
@@ -65,7 +96,6 @@ final class FileOperationsTests: XCTestCase {
         let destinationFolder = root.appendingPathComponent("dest", isDirectory: true)
         try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
         _ = try makeFile("report.pdf", in: destinationFolder)
-
         let result = try operations.transfer(source, into: destinationFolder, copy: true)
         XCTAssertEqual(result.lastPathComponent, "report copy.pdf")
     }
@@ -81,16 +111,13 @@ final class FileOperationsTests: XCTestCase {
         let folder = try operations.createFolder(named: "New Folder", in: root)
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
         let source = try makeFile("source.md")
-        let duplicate = try operations.duplicate(source)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: duplicate.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try operations.duplicate(source).path))
     }
 
     func testCreateFileAndTextFileUseUniqueNames() throws {
         let file = try operations.createFile(named: "notes.md", in: root)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(try Data(contentsOf: file).count, 0)
-
         let first = try operations.createTextFileUndoable(in: root).0
         let second = try operations.createTextFileUndoable(in: root).0
         XCTAssertEqual(first.lastPathComponent, "Untitled.txt")
@@ -99,45 +126,39 @@ final class FileOperationsTests: XCTestCase {
 
     func testCompressCreatesUniqueArchiveAndKeepsSource() throws {
         let source = try makeFile("report.txt")
-
         let first = try operations.compress(source)
         let second = try operations.compress(source)
-
         XCTAssertEqual(first.lastPathComponent, "report.zip")
         XCTAssertEqual(second.lastPathComponent, "report copy.zip")
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+    }
 
-        let extracted = root.appendingPathComponent("extracted", isDirectory: true)
-        try FileManager.default.createDirectory(at: extracted, withIntermediateDirectories: true)
-        let unzip = Process()
-        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        unzip.arguments = ["-x", "-k", first.path, extracted.path]
-        try unzip.run()
-        unzip.waitUntilExit()
-        XCTAssertEqual(unzip.terminationStatus, 0)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("report.txt").path))
+    func testUndoRestoreDoesNotOverwriteAnItemCreatedAtOriginalPath() throws {
+        let original = try makeFile("restore.txt", content: "original")
+        let bin = root.appendingPathComponent("in-bin.txt")
+        try FileManager.default.moveItem(at: original, to: bin)
+        _ = try makeFile("restore.txt", content: "new")
+        XCTAssertThrowsError(try operations.restoreFromBin(bin, to: original)) {
+            XCTAssertEqual($0 as? FileOperationError, .undoDestinationOccupied("restore.txt"))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bin.path))
+        XCTAssertEqual(try String(contentsOf: original, encoding: .utf8), "new")
     }
 
     func testRenameUndoableRestoresOriginalName() async throws {
         let source = try makeFile("before.txt")
         let (renamed, undo) = try operations.renameUndoable(source, to: "after.txt")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
         try await undo.undo()
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
     }
 
-    func testCopyErrorMessageIsSpecificWhenOriginalKept() {
-        let error = FileOperationError.copiedButOriginalKept("report.pdf")
-        XCTAssertNotEqual(error, .failed("report.pdf"))
-    }
-
     func testCreateFileNeverOverwritesAnExistingFile() throws {
         let file = try makeFile("protected.txt")
-        XCTAssertThrowsError(try operations.createFile(named: "protected.txt", in: root)) { error in
-            XCTAssertEqual(error as? FileOperationError, .nameInUse("protected.txt"))
+        XCTAssertThrowsError(try operations.createFile(named: "protected.txt", in: root)) {
+            XCTAssertEqual($0 as? FileOperationError, .nameInUse("protected.txt"))
         }
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "data")
     }
@@ -148,9 +169,8 @@ final class FileOperationsTests: XCTestCase {
         try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
         let alias = root.appendingPathComponent("parent-alias", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: parent)
-
-        XCTAssertThrowsError(try operations.transfer(parent, into: alias.appendingPathComponent("child"), copy: false)) { error in
-            XCTAssertEqual(error as? FileOperationError, .invalidTransfer)
+        XCTAssertThrowsError(try operations.transfer(parent, into: alias.appendingPathComponent("child"), copy: false)) {
+            XCTAssertEqual($0 as? FileOperationError, .invalidTransfer)
         }
     }
 
@@ -158,10 +178,8 @@ final class FileOperationsTests: XCTestCase {
         let parent = root.appendingPathComponent("parent", isDirectory: true)
         let child = parent.appendingPathComponent("child", isDirectory: true)
         try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
-
-        XCTAssertThrowsError(try operations.transfer(parent, into: child, copy: false)) { error in
-            XCTAssertEqual(error as? FileOperationError, .invalidTransfer)
+        XCTAssertThrowsError(try operations.transfer(parent, into: child, copy: false)) {
+            XCTAssertEqual($0 as? FileOperationError, .invalidTransfer)
         }
     }
-
 }

@@ -21,17 +21,20 @@ struct MainView: View {
     @State var isNewFilePresented = false
     @State var newFileName = "Untitled"
     @State var pendingCreateFolderURL: URL?
+    @State var pendingCreateTabID: UUID?
     @State var renameTarget: FileItem?
+    @State var renameTabID: UUID?
     @State var renameName = ""
     @State var isRenamePresented = false
     @State var pendingTrash: FileItem?
+    @State var pendingTrashTabID: UUID?
     @State var isTrashConfirmationPresented = false
     @State var alertMessage: String?
     @State var isErrorPresented = false
     @State var storeNotice: String?
     @State var commentedItemNames: Set<String> = []
     @State var commentCounts: [String: Int] = [:]
-    @State var commentsIndex = CommentsStore()
+    @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
 
     let activityLog: ActivityLog

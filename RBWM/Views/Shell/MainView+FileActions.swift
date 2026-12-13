@@ -50,9 +50,9 @@ extension MainView {
         case .duplicate:
             duplicate(item, in: tab)
         case .moveToBin:
-            requestTrash(item)
+            requestTrash(item, in: tab)
         case .rename:
-            beginRename(item)
+            beginRename(item, in: tab)
         default:
             break
         }
@@ -85,9 +85,9 @@ extension MainView {
     func handleBackgroundAction(_ action: FolderBackgroundAction, in folder: URL, tab: TabModel) {
         switch action {
         case .newFolder:
-            beginCreateFolder(in: folder)
+            beginCreateFolder(in: folder, tab: tab)
         case .newFile:
-            beginCreateFile(in: folder)
+            beginCreateFile(in: folder, tab: tab)
         case .paste:
             pasteItems(into: folder, in: tab)
         case .getInfo:
@@ -133,8 +133,9 @@ extension MainView {
         }
     }
 
-    private func beginRename(_ item: FileItem) {
+    private func beginRename(_ item: FileItem, in tab: TabModel) {
         renameTarget = item
+        renameTabID = tab.id
         renameName = item.name
         isRenamePresented = true
     }
@@ -166,8 +167,9 @@ extension MainView {
         }
     }
 
-    private func requestTrash(_ item: FileItem) {
+    private func requestTrash(_ item: FileItem, in tab: TabModel) {
         pendingTrash = item
+        pendingTrashTabID = tab.id
         isTrashConfirmationPresented = true
     }
 
@@ -239,18 +241,20 @@ extension MainView {
         }
     }
 
-    func beginCreateFolder(in folder: URL?) {
+    func beginCreateFolder(in folder: URL?, tab: TabModel? = nil) {
         guard let folder else {
             showErrorMessage("Create folders while browsing a real folder.")
             return
         }
         pendingCreateFolderURL = folder
+        pendingCreateTabID = (tab ?? selectedTab).id
         newFolderName = "Untitled Folder"
         isNewFolderPresented = true
     }
 
-    private func beginCreateFile(in folder: URL) {
+    private func beginCreateFile(in folder: URL, tab: TabModel? = nil) {
         pendingCreateFolderURL = folder
+        pendingCreateTabID = (tab ?? selectedTab).id
         newFileName = "Untitled"
         isNewFilePresented = true
     }
@@ -261,15 +265,17 @@ extension MainView {
             return
         }
         let name = newFolderName
+        let targetTabID = pendingCreateTabID ?? selectedTab.id
         Task {
             do {
                 let (_, undoOperation) = try await Task.detached { try FileOperations().createFolderUndoable(named: name, in: parent) }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 recordActivity(.createFolder, name)
                 postFolderContentsChanged(parent)
-                await load(selectedTab, recordRecent: false)
+                await refreshTab(id: targetTabID)
                 newFolderName = "Untitled Folder"
                 pendingCreateFolderURL = nil
+                pendingCreateTabID = nil
             } catch { showError(error) }
         }
     }
@@ -280,6 +286,7 @@ extension MainView {
             return
         }
         let name = newFileName
+        let targetTabID = pendingCreateTabID ?? selectedTab.id
         Task {
             do {
                 let (_, undoOperation) = try await Task.detached {
@@ -287,9 +294,10 @@ extension MainView {
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 postFolderContentsChanged(parent)
-                await load(selectedTab, recordRecent: false)
+                await refreshTab(id: targetTabID)
                 newFileName = "Untitled"
                 pendingCreateFolderURL = nil
+                pendingCreateTabID = nil
             } catch { showError(error) }
         }
     }
@@ -329,6 +337,7 @@ extension MainView {
     func renameItem() {
         guard let item = renameTarget else { return }
         let newName = renameName
+        let targetTabID = renameTabID ?? selectedTab.id
         Task {
             do {
                 let (renamedURL, fileUndo) = try await Task.detached {
@@ -363,7 +372,8 @@ extension MainView {
                 recordActivity(.rename, "\(item.name) → \(newName)")
                 postFolderContentsChanged(parentFolder)
                 renameTarget = nil
-                await load(selectedTab, recordRecent: false)
+                renameTabID = nil
+                await refreshTab(id: targetTabID)
             } catch { showError(error) }
         }
     }
@@ -372,6 +382,8 @@ extension MainView {
         guard let item = pendingTrash else { return }
         pendingTrash = nil
         isTrashConfirmationPresented = false
+        let targetTabID = pendingTrashTabID ?? selectedTab.id
+        pendingTrashTabID = nil
         Task {
             do {
                 if let undoOperation = try await Task.detached(operation: { try FileOperations().trashUndoable(item.url) }).value {
@@ -379,7 +391,7 @@ extension MainView {
                 }
                 postFolderContentsChanged(item.url.deletingLastPathComponent())
                 recordActivity(.moveToBin, item.name)
-                await load(selectedTab, recordRecent: false)
+                await refreshTab(id: targetTabID)
             } catch { showError(error) }
         }
     }

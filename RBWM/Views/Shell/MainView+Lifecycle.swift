@@ -9,6 +9,11 @@ extension MainView {
         let showHidden: Bool
     }
 
+    struct DirectoryWatchKey: Hashable {
+        let tabID: UUID
+        let path: String?
+    }
+
     func attachPanePreferences<V: View>(to view: V) -> some View {
         view
             .onAppear(perform: restorePaneWidths)
@@ -52,7 +57,7 @@ extension MainView {
 
     func attachDirectoryTask<V: View>(to view: V, current: TabModel) -> some View {
         view
-            .task(id: folderURL(of: current)?.path) {
+            .task(id: DirectoryWatchKey(tabID: current.id, path: folderURL(of: current)?.standardizedFileURL.path)) {
                 guard let folder = folderURL(of: current) else {
                     stopDirectoryWatching()
                     return

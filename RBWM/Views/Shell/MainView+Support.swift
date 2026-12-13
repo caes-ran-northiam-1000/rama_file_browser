@@ -87,6 +87,11 @@ extension MainView {
         }
     }
 
+    func refreshTab(id: UUID) async {
+        guard let tab = window.tabs.first(where: { $0.id == id }) else { return }
+        await load(tab, recordRecent: false)
+    }
+
     func selectedItems(in tab: TabModel) -> [FileItem] {
         tab.items.filter { tab.selection.contains($0.id) }
     }

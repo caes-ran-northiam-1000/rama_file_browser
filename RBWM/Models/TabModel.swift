@@ -10,6 +10,7 @@ enum LoadState: Equatable, Sendable {
 
 /// Codable tab state persisted between launches. Items are reloaded from disk, not serialized.
 struct TabSnapshot: Codable, Equatable, Sendable {
+    let id: UUID
     let location: Location
     let viewMode: ViewMode
     let sortKey: SortKey
@@ -19,13 +20,55 @@ struct TabSnapshot: Codable, Equatable, Sendable {
     let selection: Set<URL>
     let scrollAnchor: URL?
     let filters: FilterSet
+
+    init(
+        id: UUID = UUID(),
+        location: Location,
+        viewMode: ViewMode,
+        sortKey: SortKey,
+        sortAscending: Bool,
+        backStack: [Location],
+        forwardStack: [Location],
+        selection: Set<URL>,
+        scrollAnchor: URL?,
+        filters: FilterSet
+    ) {
+        self.id = id
+        self.location = location
+        self.viewMode = viewMode
+        self.sortKey = sortKey
+        self.sortAscending = sortAscending
+        self.backStack = backStack
+        self.forwardStack = forwardStack
+        self.selection = selection
+        self.scrollAnchor = scrollAnchor
+        self.filters = filters
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, location, viewMode, sortKey, sortAscending, backStack, forwardStack, selection, scrollAnchor, filters
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        location = try values.decode(Location.self, forKey: .location)
+        viewMode = try values.decode(ViewMode.self, forKey: .viewMode)
+        sortKey = try values.decode(SortKey.self, forKey: .sortKey)
+        sortAscending = try values.decode(Bool.self, forKey: .sortAscending)
+        backStack = try values.decode([Location].self, forKey: .backStack)
+        forwardStack = try values.decode([Location].self, forKey: .forwardStack)
+        selection = try values.decode(Set<URL>.self, forKey: .selection)
+        scrollAnchor = try values.decodeIfPresent(URL.self, forKey: .scrollAnchor)
+        filters = try values.decode(FilterSet.self, forKey: .filters)
+    }
 }
 
 /// One Safari-style tab. Owns its own location, history, selection, view mode,
 /// sort and filters (design part 4). Loading itself is done by services.
 @MainActor @Observable
 final class TabModel: Identifiable {
-    let id = UUID()
+    let id: UUID
     private(set) var location: Location
     var viewMode: ViewMode
     var sortKey: SortKey = .name
@@ -41,12 +84,14 @@ final class TabModel: Identifiable {
     private(set) var backStack: [Location] = []
     private(set) var forwardStack: [Location] = []
 
-    init(location: Location, viewMode: ViewMode) {
+    init(location: Location, viewMode: ViewMode, id: UUID = UUID()) {
+        self.id = id
         self.location = location
         self.viewMode = viewMode
     }
 
     init(snapshot: TabSnapshot) {
+        self.id = snapshot.id
         self.location = snapshot.location
         self.viewMode = snapshot.viewMode
         self.sortKey = snapshot.sortKey
@@ -60,6 +105,7 @@ final class TabModel: Identifiable {
 
     var snapshot: TabSnapshot {
         TabSnapshot(
+            id: id,
             location: location,
             viewMode: viewMode,
             sortKey: sortKey,

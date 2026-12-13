@@ -6,6 +6,7 @@ enum CommentsError: Error, Equatable, Sendable {
     case unreadable(URL)
     case writeFailed(URL)
     case notAuthor
+    case targetNotFound
 
     var userMessage: String {
         switch self {
@@ -15,6 +16,8 @@ enum CommentsError: Error, Equatable, Sendable {
             String(localized: "error.comments.write", defaultValue: "The comment could not be saved.")
         case .notAuthor:
             String(localized: "error.comments.notAuthor", defaultValue: "You can edit or delete only comments you authored.")
+        case .targetNotFound:
+            String(localized: "error.comments.targetNotFound", defaultValue: "This comment no longer exists. Refresh the comments and try again.")
         }
     }
 }
@@ -23,6 +26,8 @@ enum CommentsError: Error, Equatable, Sendable {
 /// so a change pulled through git is never overwritten. A corrupt file is never overwritten.
 actor CommentsStore {
     static let fileName = ".rbwm-comments"
+    /// Process-wide actor: all windows and panels serialize comment file mutations.
+    static let shared = CommentsStore()
     private static let currentVersion = 1
     private let logger = Logger(subsystem: "com.rama.rbwm", category: "Comments")
     /// The last load error for the current folder. The panel reads this to show the Reveal state (brief §15).
@@ -70,7 +75,9 @@ actor CommentsStore {
     /// Adds a reply. Threading is one level only: the reply attaches to the thread root (D15).
     func addReply(_ reply: Comment, toThread rootID: UUID, itemNamed name: String, in directory: URL) throws {
         var file = try load(in: directory)
-        guard let index = file.items[name]?.firstIndex(where: { $0.id == rootID }) else { return }
+        guard let index = file.items[name]?.firstIndex(where: { $0.id == rootID }) else {
+            throw CommentsError.targetNotFound
+        }
         file.items[name]?[index].replies.append(reply)
         try save(file, in: directory)
     }
@@ -78,7 +85,7 @@ actor CommentsStore {
     /// Edits only a top-level comment or reply authored by the current local user (D15).
     func editComment(_ id: UUID, itemNamed name: String, text: String, in directory: URL) throws {
         var file = try load(in: directory)
-        guard var comments = file.items[name] else { return }
+        guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
         if let index = comments.firstIndex(where: { $0.id == id }) {
             guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
             comments[index].text = text
@@ -98,24 +105,28 @@ actor CommentsStore {
             try save(file, in: directory)
             return
         }
+        throw CommentsError.targetNotFound
     }
 
     /// Deletes only a top-level comment or reply authored by the current local user (D15).
     func deleteComment(_ id: UUID, itemNamed name: String, in directory: URL) throws {
         var file = try load(in: directory)
-        guard var comments = file.items[name] else { return }
+        guard var comments = file.items[name] else { throw CommentsError.targetNotFound }
         if let index = comments.firstIndex(where: { $0.id == id }) {
             guard comments[index].authorId == NSUserName() else { throw CommentsError.notAuthor }
             comments.remove(at: index)
         } else {
+            var didDelete = false
             for commentIndex in comments.indices {
                 guard let replyIndex = comments[commentIndex].replies.firstIndex(where: { $0.id == id }) else { continue }
                 guard comments[commentIndex].replies[replyIndex].authorId == NSUserName() else {
                     throw CommentsError.notAuthor
                 }
                 comments[commentIndex].replies.remove(at: replyIndex)
+                didDelete = true
                 break
             }
+            guard didDelete else { throw CommentsError.targetNotFound }
         }
         if comments.isEmpty {
             file.items.removeValue(forKey: name)

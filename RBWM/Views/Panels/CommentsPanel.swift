@@ -15,7 +15,7 @@ struct CommentsPanel: View {
     @State private var editDraft = ""
     @State private var replyTargetID: UUID?
     @State private var replyDraft = ""
-    @State private var store = CommentsStore()
+    @State private var store = CommentsStore.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

@@ -19,7 +19,7 @@ struct RBWMApp: App {
 
     var body: some Scene {
         WindowGroup(String(localized: "app.title"), id: "main") {
-            MainView(window: WindowModel(initialTab: TabModel(location: Self.startLocation, viewMode: defaultViewMode)))
+            MainWindowRoot(startLocation: Self.startLocation, defaultViewMode: defaultViewMode)
                 .onOpenURL { url in
                     NotificationCenter.default.post(name: .rbwmOpenURLs, object: [url])
                 }
@@ -35,5 +35,31 @@ struct RBWMApp: App {
 
     private var defaultViewMode: ViewMode {
         ViewMode(rawValue: UserDefaults.standard.string(forKey: "rbwm.defaultViewMode") ?? "grid") ?? .grid
+    }
+}
+
+/// Each WindowGroup scene gets its own stable identifier and independent browser session.
+@MainActor
+private struct MainWindowRoot: View {
+    let startLocation: Location
+    let defaultViewMode: ViewMode
+
+    @SceneStorage("rbwm.windowSessionID") private var sessionID = UUID().uuidString
+    @State private var windowModel: WindowModel?
+
+    var body: some View {
+        Group {
+            if let windowModel {
+                MainView(window: windowModel)
+            } else {
+                ProgressView()
+                    .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
+            }
+        }
+        .task {
+            guard windowModel == nil else { return }
+            let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
+            windowModel = WindowModel(initialTab: initialTab, sessionID: sessionID)
+        }
     }
 }

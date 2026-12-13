@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 enum FileOperationError: Error, Equatable, LocalizedError, Sendable {
@@ -60,15 +61,23 @@ struct FileOperations: Sendable {
     /// Creates an empty file without replacing an existing item.
     func createFile(named name: String, in parent: URL) throws -> URL {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/") else {
+        guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/"), !trimmed.contains("\\0") else {
             throw FileOperationError.failed("Enter a valid file name.")
         }
         let destination = parent.appendingPathComponent(trimmed)
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
-            throw FileOperationError.nameInUse(trimmed)
+        let descriptor = destination.path.withCString { path in
+            Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL, mode_t(0o666))
         }
-        guard FileManager.default.createFile(atPath: destination.path, contents: Data()) else {
-            throw FileOperationError.failed("The file could not be created.")
+        guard descriptor >= 0 else {
+            if errno == EEXIST {
+                throw FileOperationError.nameInUse(trimmed)
+            }
+            throw FileOperationError.failed(String(cString: strerror(errno)))
+        }
+        guard Darwin.close(descriptor) == 0 else {
+            let message = String(cString: strerror(errno))
+            try? FileManager.default.removeItem(at: destination)
+            throw FileOperationError.failed(message)
         }
         return destination
     }
@@ -106,15 +115,19 @@ struct FileOperations: Sendable {
             + [url.path, destination.path]
         let errorPipe = Pipe()
         process.standardError = errorPipe
+        process.standardOutput = FileHandle.nullDevice
 
         do {
             try process.run()
         } catch {
             throw FileOperationError.failed(error.localizedDescription)
         }
+
+        // Read until ditto closes the pipe; waiting first can deadlock if stderr fills it.
+        let details = errorPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            let details = errorPipe.fileHandleForReading.readDataToEndOfFile()
+            try? FileManager.default.removeItem(at: destination)
             let message = String(data: details, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
             throw FileOperationError.failed(message.flatMap { $0.isEmpty ? nil : $0 } ?? "The archive could not be created.")
         }
@@ -165,13 +178,25 @@ struct FileOperations: Sendable {
     /// True only when both volume identifiers are known and equal. Unknown counts as different,
     /// so the source is never removed on a guess (brief §8.6).
     private static func validateTransfer(_ sourceURL: URL, into destinationFolder: URL) throws {
-        let sourcePath = sourceURL.standardizedFileURL.path
-        let destinationPath = destinationFolder.standardizedFileURL.path
+        var destinationIsDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: destinationFolder.path, isDirectory: &destinationIsDirectory),
+              destinationIsDirectory.boolValue else {
+            throw FileOperationError.invalidTransfer
+        }
+
+        // Resolve aliases before checking ancestry. Lexical prefixes miss symlink destinations.
+        let sourcePath = sourceURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let destinationPath = destinationFolder.resolvingSymlinksInPath().standardizedFileURL.path
         guard sourcePath != destinationPath else { throw FileOperationError.invalidTransfer }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
-        let descendantPrefix = sourcePath.hasSuffix("/") ? sourcePath : sourcePath + "/"
-        guard !destinationPath.hasPrefix(descendantPrefix) else { throw FileOperationError.invalidTransfer }
+
+        var sourceIsDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &sourceIsDirectory),
+              sourceIsDirectory.boolValue else { return }
+
+        let descendantPrefix = sourcePath == "/" ? "/" : sourcePath + "/"
+        guard !destinationPath.hasPrefix(descendantPrefix) else {
+            throw FileOperationError.invalidTransfer
+        }
     }
 
     private static func isSameVolume(_ sourceURL: URL, _ destinationURL: URL) throws -> Bool {

@@ -47,6 +47,37 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: root.path).contains(where: { $0.hasPrefix(".rbwm-rename-") }))
     }
 
+    func testPartialBatchRenameRollbackRestoresSwappedItemsWithoutCollisions() throws {
+        let first = try makeFile("a.txt", content: "A")
+        let second = try makeFile("b.txt", content: "B")
+        let destinationA = root.appendingPathComponent("a.txt")
+        let destinationB = root.appendingPathComponent("b.txt")
+        let temporaryA = root.appendingPathComponent(".rbwm-rename-test-a.tmp")
+        let temporaryB = root.appendingPathComponent(".rbwm-rename-test-b.tmp")
+        let moves = [
+            FileRenameMove(source: first, destination: destinationB),
+            FileRenameMove(source: second, destination: destinationA)
+        ]
+
+        // Reproduce a failed finalization after the first half of a swap was published.
+        try FileManager.default.moveItem(at: first, to: temporaryA)
+        try FileManager.default.moveItem(at: second, to: temporaryB)
+        try FileManager.default.moveItem(at: temporaryA, to: destinationB)
+
+        let failures = operations.restoreFinalizedSources(
+            moves,
+            from: [temporaryA, temporaryB],
+            completedCount: 1
+        )
+
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+        XCTAssertEqual(try String(contentsOf: destinationA, encoding: .utf8), "A")
+        XCTAssertEqual(try String(contentsOf: destinationB, encoding: .utf8), "B")
+        let remainingNames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertFalse(remainingNames.contains(where: { $0.hasPrefix(".rbwm-rollback-") }))
+        XCTAssertFalse(remainingNames.contains(where: { $0.hasPrefix(".rbwm-rename-test-") }))
+    }
+
     func testBatchRenameRejectsOutsideCollisionWithoutChangingSources() throws {
         let sourceFile = try makeFile("a.txt")
         _ = try makeFile("occupied.txt")

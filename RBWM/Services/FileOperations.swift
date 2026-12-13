@@ -132,19 +132,43 @@ struct FileOperations: Sendable {
         return failures
     }
 
-    private func restoreFinalizedSources(
+    // Internal so the partial-cycle rollback path can be exercised deterministically in tests.
+    func restoreFinalizedSources(
         _ moves: [FileRenameMove],
         from temporaryURLs: [URL],
         completedCount: Int
     ) -> [String] {
+        guard !moves.isEmpty else { return [] }
+
+        let parent = moves[0].source.deletingLastPathComponent()
         var failures: [String] = []
+        var rollbackStages: [(index: Int, url: URL)] = []
+
+        // Move every available item out of the destination/source namespace first.
+        // This is essential for swaps and longer rename cycles: a direct restore may
+        // otherwise encounter another not-yet-restored item occupying its source name.
         for index in moves.indices.reversed() {
             let currentURL = index < completedCount ? moves[index].destination : temporaryURLs[index]
+            guard FileManager.default.fileExists(atPath: currentURL.path) else {
+                failures.append("Could not find an item to restore from \(currentURL.lastPathComponent).")
+                continue
+            }
+
+            let rollbackURL = parent.appendingPathComponent(".rbwm-rollback-\(UUID().uuidString).tmp")
             do {
-                guard FileManager.default.fileExists(atPath: currentURL.path) else { continue }
-                try FileManager.default.moveItem(at: currentURL, to: moves[index].source)
+                try FileManager.default.moveItem(at: currentURL, to: rollbackURL)
+                rollbackStages.append((index, rollbackURL))
             } catch {
-                failures.append(error.localizedDescription)
+                failures.append("Could not stage \(currentURL.lastPathComponent) for rollback: \(error.localizedDescription)")
+            }
+        }
+
+        // Original source paths are now free for every successfully staged item.
+        for stage in rollbackStages.reversed() {
+            do {
+                try FileManager.default.moveItem(at: stage.url, to: moves[stage.index].source)
+            } catch {
+                failures.append("Could not restore \(moves[stage.index].source.lastPathComponent): \(error.localizedDescription)")
             }
         }
         return failures

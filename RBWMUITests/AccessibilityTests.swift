@@ -61,7 +61,7 @@ final class AccessibilityTests: XCTestCase {
 
     func testInspectorAndActivityHistoryHaveStableIdentifiers() throws {
         let app = XCUIApplication()
-        launchInTemporaryFolder(app)
+        try launchInTemporaryFolder(app)
 
         app.buttons["Get Info"].click()
         XCTAssertTrue(app.descendants(matching: .any)["inspector.details"].waitForExistence(timeout: 5))

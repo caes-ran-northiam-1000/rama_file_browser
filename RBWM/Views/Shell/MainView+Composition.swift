@@ -36,7 +36,7 @@ extension MainView {
     }
 
     private var directoryTaskBrowserView: some View {
-        attachDirectoryTask(to: activityTaskBrowserView, current: selectedTab)
+        attachDirectoryTask(to: activityTaskBrowserView)
     }
 
     private var activityTaskBrowserView: some View {
@@ -44,7 +44,7 @@ extension MainView {
     }
 
     private var loadTaskBrowserView: some View {
-        attachLoadTask(to: preferenceBrowserView, current: selectedTab)
+        attachLoadTask(to: preferenceBrowserView)
     }
 
     private var preferenceBrowserView: some View {
@@ -68,9 +68,9 @@ extension MainView {
             }
             TabBar(
                 tabs: window.tabs,
-                selectedID: window.selectedTabID,
+                selectedID: window.activeTabID,
                 gitStatus: nil,
-                onSelect: { window.selectedTabID = $0 },
+                onSelect: { window.selectTab($0) },
                 onNew: addTab,
                 onClose: closeTab
             )
@@ -92,21 +92,17 @@ extension MainView {
                         )
                     }
                 }
-                ContentArea(
-                    tab: current,
-                    window: window,
-                    cardSize: window.cardSize,
-                    gitStatus: nil,
-                    commentedNames: commentedItemNames,
-                    onOpen: { open($0, in: current) },
-                    onRefresh: { Task { await load(current, recordRecent: false) } },
-                    onSearch: { performSearch($0, scope: $1, naturalLanguage: $2, in: current) },
-                    onSaveSearch: { saveCurrentSearch(named: $0, in: current) },
-                    onNewFolder: { beginCreateFolder(in: folderURL(of: current)) },
-                    onAction: { handle($0, action: $1, in: current) },
-                    onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: current) },
-                    onDrop: { urls, folder in transfer(urls, into: folder, in: current) }
-                )
+                Group {
+                    if let secondary = window.secondaryTab {
+                        HStack(spacing: 0) {
+                            browserContentArea(for: primaryTab, pane: .primary)
+                            Divider()
+                            browserContentArea(for: secondary, pane: .secondary)
+                        }
+                    } else {
+                        browserContentArea(for: primaryTab, pane: .primary)
+                    }
+                }
                 if let panel = window.rightPanel {
                     ResizablePane(width: $panelWidth, range: Metrics.inspectorRange, handleEdge: .leading) {
                         RightPanels(
@@ -128,6 +124,9 @@ extension MainView {
             if !selection.isEmpty { window.inspectedFolderURL = nil }
         }
         .onChange(of: window.selectedTabID) { _, _ in window.inspectedFolderURL = nil }
+        .onChange(of: window.secondaryTabID) { _, _ in window.inspectedFolderURL = nil }
+        .onChange(of: window.activePane) { _, _ in window.inspectedFolderURL = nil }
+        .onChange(of: window.activeTabID) { _, _ in window.inspectedFolderURL = nil }
         .overlay(alignment: .topTrailing) {
             if window.quickActionsOpen {
                 QuickActionsPanel(
@@ -141,7 +140,8 @@ extension MainView {
                         window.quickActionsOpen = false
                     },
                     onRunCustomAction: { runQuickAction($0, in: current) },
-                    onBatchRename: { beginBatchRename(in: current) }
+                    onBatchRename: { beginBatchRename(in: current) },
+                    onClearActivity: clearActivityHistory
                 )
                 .padding(16)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -153,10 +153,36 @@ extension MainView {
         }
     }
 
+
+    private func browserContentArea(for tab: TabModel, pane: BrowserPane) -> some View {
+        ContentArea(
+            tab: tab,
+            window: window,
+            cardSize: window.cardSize,
+            gitStatus: nil,
+            commentedNames: commentedItemNames,
+            onOpen: { open($0, in: tab) },
+            onRefresh: { Task { await load(tab, recordRecent: false) } },
+            onSearch: { performSearch($0, scope: $1, naturalLanguage: $2, in: tab) },
+            onSaveSearch: { saveCurrentSearch(named: $0, in: tab) },
+            onFocus: { window.focus(pane) },
+            onToggleDualPane: {
+                window.focus(pane)
+                toggleDualPane()
+            },
+            minimumContentWidth: window.dualPaneEnabled ? 280 : Metrics.contentMinWidth,
+            paneAccessibilityIdentifier: pane == .primary ? "content.pane.primary" : "content.pane.secondary",
+            onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
+            onAction: { handle($0, action: $1, in: tab) },
+            onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: tab) },
+            onDrop: { urls, folder in transfer(urls, into: folder, in: tab) }
+        )
+    }
+
     private func attachNavigationEvents<V: View>(to view: V) -> some View {
         view
             .onReceive(NotificationCenter.default.publisher(for: .rbwmNewTab)) { _ in addTab() }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmCloseTab)) { _ in closeTab(window.selectedTabID) }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmCloseTab)) { _ in closeTab(window.activeTabID) }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmReopenTab)) { _ in
                 _ = window.restoreRecentlyClosed()
             }
@@ -209,6 +235,9 @@ extension MainView {
         view
             .onChange(of: window.tabs.map(\.snapshot)) { _, _ in window.persistSession() }
             .onChange(of: window.selectedTabID) { _, _ in window.persistSession() }
+            .onChange(of: window.secondaryTabID) { _, _ in window.persistSession() }
+            .onChange(of: window.dualPaneEnabled) { _, _ in window.persistSession() }
+            .onChange(of: window.activePane) { _, _ in window.persistSession() }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
                 Task { await refreshComments(for: folderURL(of: selectedTab)) }
             }

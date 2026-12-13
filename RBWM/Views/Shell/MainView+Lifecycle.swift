@@ -14,6 +14,16 @@ extension MainView {
         let path: String?
     }
 
+    struct VisibleLoadKey: Hashable {
+        let primary: LoadKey
+        let secondary: LoadKey?
+    }
+
+    struct DirectoryWatchPairKey: Hashable {
+        let primary: DirectoryWatchKey
+        let secondary: DirectoryWatchKey?
+    }
+
     func attachPanePreferences<V: View>(to view: V) -> some View {
         view
             .onAppear(perform: restorePaneWidths)
@@ -37,9 +47,20 @@ extension MainView {
             }
     }
 
-    func attachLoadTask<V: View>(to view: V, current: TabModel) -> some View {
-        view.task(id: LoadKey(tabID: current.id, location: current.location, showHidden: window.showHidden)) {
-            await load(current)
+    func attachLoadTask<V: View>(to view: V) -> some View {
+        let primary = window.primaryTab
+        let secondary = window.secondaryTab
+        let key = VisibleLoadKey(
+            primary: LoadKey(tabID: primary.id, location: primary.location, showHidden: window.showHidden),
+            secondary: secondary.map {
+                LoadKey(tabID: $0.id, location: $0.location, showHidden: window.showHidden)
+            }
+        )
+        return view.task(id: key) {
+            await load(primary)
+            if let secondary {
+                await load(secondary)
+            }
         }
     }
 
@@ -55,16 +76,35 @@ extension MainView {
         }
     }
 
-    func attachDirectoryTask<V: View>(to view: V, current: TabModel) -> some View {
-        view
-            .task(id: DirectoryWatchKey(tabID: current.id, path: folderURL(of: current)?.standardizedFileURL.path)) {
-                guard let folder = folderURL(of: current) else {
-                    stopDirectoryWatching()
-                    return
-                }
-                startDirectoryWatching(folder, tabID: current.id)
+    func attachDirectoryTask<V: View>(to view: V) -> some View {
+        let primary = window.primaryTab
+        let secondary = window.secondaryTab
+        let key = DirectoryWatchPairKey(
+            primary: DirectoryWatchKey(
+                tabID: primary.id,
+                path: folderURL(of: primary)?.standardizedFileURL.path
+            ),
+            secondary: secondary.map {
+                DirectoryWatchKey(tabID: $0.id, path: folderURL(of: $0)?.standardizedFileURL.path)
             }
-            .onDisappear(perform: stopDirectoryWatching)
+        )
+        return view
+            .task(id: key) {
+                if let folder = folderURL(of: primary) {
+                    startDirectoryWatching(folder, tabID: primary.id)
+                } else {
+                    stopDirectoryWatching()
+                }
+                if let secondary, let folder = folderURL(of: secondary) {
+                    startSecondaryDirectoryWatching(folder, tabID: secondary.id)
+                } else {
+                    stopSecondaryDirectoryWatching()
+                }
+            }
+            .onDisappear {
+                stopDirectoryWatching()
+                stopSecondaryDirectoryWatching()
+            }
     }
 
     func attachCommentsTask<V: View>(to view: V, current: TabModel) -> some View {
@@ -123,6 +163,39 @@ extension MainView {
             guard !Task.isCancelled else { return }
             await refreshComments(for: folder)
         }
+    }
+
+
+    private func startSecondaryDirectoryWatching(_ folder: URL, tabID: UUID) {
+        secondaryDirectoryWatcher.start(watching: folder) { [self] in
+            Task { @MainActor [self] in
+                scheduleSecondaryDirectoryRefresh(for: folder, tabID: tabID)
+            }
+        }
+    }
+
+    private func scheduleSecondaryDirectoryRefresh(for folder: URL, tabID: UUID) {
+        secondaryDirectoryRefreshTask?.cancel()
+        secondaryDirectoryRefreshTask = Task { @MainActor in
+            do {
+                try await Task.sleep(nanoseconds: 350_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled,
+                  let tab = window.tabs.first(where: { $0.id == tabID }) else { return }
+            await load(tab, recordRecent: false)
+            guard !Task.isCancelled else { return }
+            if window.activeTabID == tabID {
+                await refreshComments(for: folder)
+            }
+        }
+    }
+
+    private func stopSecondaryDirectoryWatching() {
+        secondaryDirectoryRefreshTask?.cancel()
+        secondaryDirectoryRefreshTask = nil
+        secondaryDirectoryWatcher.stop()
     }
 
     private func stopDirectoryWatching() {

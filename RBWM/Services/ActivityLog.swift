@@ -1,9 +1,9 @@
 import Foundation
 
-/// The last 50 actions, kept locally for Quick Actions > Recent Actions (brief §8.10).
+/// The last 500 actions, kept locally for Quick Actions > Recent Actions (brief §8.10).
 actor ActivityLog {
     static let shared = ActivityLog(store: PersistenceStore.shared)
-    static let limit = 50
+    static let limit = 500
     private static let fileName = "activity-log.json"
 
     private(set) var entries: [ActivityEntry] = []
@@ -25,11 +25,40 @@ actor ActivityLog {
     }
 
     /// Stores the entry first, then persists. Entry text must never include file contents or comment text.
-    func record(_ kind: ActivityEntry.Kind, _ text: String) async throws {
+    func record(
+        _ kind: ActivityEntry.Kind,
+        _ text: String,
+        location: URL? = nil,
+        details: String? = nil
+    ) async throws {
         try await load()
-        entries.insert(ActivityEntry(kind: kind, text: text), at: 0)
+        let previousEntries = entries
+        entries.insert(ActivityEntry(
+            kind: kind,
+            text: text,
+            location: location?.standardizedFileURL.path,
+            details: details
+        ), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
-        try await store.save(entries, to: Self.fileName)
+        do {
+            try await store.save(entries, to: Self.fileName)
+        } catch {
+            entries = previousEntries
+            throw error
+        }
+        NotificationCenter.default.post(name: .rbwmStoreActivityChanged, object: nil)
+    }
+
+    func clear() async throws {
+        try await load()
+        let previousEntries = entries
+        entries.removeAll()
+        do {
+            try await store.save(entries, to: Self.fileName)
+        } catch {
+            entries = previousEntries
+            throw error
+        }
         NotificationCenter.default.post(name: .rbwmStoreActivityChanged, object: nil)
     }
 }

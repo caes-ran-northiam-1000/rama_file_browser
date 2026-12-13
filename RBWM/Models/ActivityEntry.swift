@@ -2,18 +2,29 @@ import Foundation
 
 /// One line in the activity log (brief §8.10). The log keeps the last 50.
 struct ActivityEntry: Identifiable, Codable, Hashable, Sendable {
-    enum Kind: String, Codable, Sendable { case open, copy, tag, comment, commit, createFolder, rename, duplicate, moveToBin, move, star, quickAction }
+    enum Kind: String, CaseIterable, Codable, Sendable { case open, copy, tag, comment, commit, createFolder, rename, duplicate, moveToBin, move, star, quickAction }
 
     let id: UUID
     let date: Date
     let kind: Kind
     let text: String
+    let location: String?
+    let details: String?
 
-    init(id: UUID = UUID(), date: Date = Date(), kind: Kind, text: String) {
+    init(
+        id: UUID = UUID(),
+        date: Date = Date(),
+        kind: Kind,
+        text: String,
+        location: String? = nil,
+        details: String? = nil
+    ) {
         self.id = id
         self.date = date
         self.kind = kind
         self.text = text
+        self.location = location
+        self.details = details
     }
 }
 

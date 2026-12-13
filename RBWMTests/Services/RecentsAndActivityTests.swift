@@ -42,11 +42,11 @@ final class RecentsAndActivityTests: XCTestCase {
         XCTAssertEqual(count, RecentsStore.limit)
     }
 
-    func testActivityLogKeepsNewestFiftyFirst() async throws {
+    func testActivityLogKeepsNewestFiveHundredFirst() async throws {
         let log = ActivityLog(store: store)
         try await log.load()
         for index in 0..<(ActivityLog.limit + 5) {
-            try await log.record(.open, "entry \(index)")
+            try await log.record(.open, "entry \(index)", location: directory)
         }
         let entries = await log.entries
         XCTAssertEqual(entries.count, ActivityLog.limit)
@@ -62,6 +62,29 @@ final class RecentsAndActivityTests: XCTestCase {
         let entries = await second.entries
 
         XCTAssertEqual(entries.map(\.text), ["later entry", "earlier entry"])
+    }
+
+    func testActivityEntryOptionalMetadataDecodesFromLegacyJSON() throws {
+        let legacy = #"{"id":"00000000-0000-0000-0000-000000000001","date":"2026-01-01T00:00:00Z","kind":"open","text":"legacy"}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let entry = try decoder.decode(ActivityEntry.self, from: Data(legacy.utf8))
+        XCTAssertNil(entry.location)
+        XCTAssertNil(entry.details)
+        XCTAssertEqual(entry.text, "legacy")
+    }
+
+    func testActivityLogClearRemovesPersistedEntries() async throws {
+        let log = ActivityLog(store: store)
+        try await log.record(.open, "open file", location: directory, details: "test details")
+        try await log.clear()
+        let cleared = await log.entries
+        XCTAssertTrue(cleared.isEmpty)
+
+        let restored = ActivityLog(store: store)
+        try await restored.load()
+        let entries = await restored.entries
+        XCTAssertTrue(entries.isEmpty)
     }
 
     func testCorruptActivityLogStartsEmptyWithNotice() async throws {

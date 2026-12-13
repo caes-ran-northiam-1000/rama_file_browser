@@ -11,12 +11,24 @@ struct ContentArea: View {
     let onRefresh: () -> Void
     let onSearch: (String, SearchScope, Bool) -> Void
     let onSaveSearch: (String) -> Void
+    let onFocus: () -> Void
+    let onToggleDualPane: () -> Void
+    let minimumContentWidth: CGFloat
+    let paneAccessibilityIdentifier: String
     let onNewFolder: () -> Void
     let onAction: (FileItem, FileItemAction) -> Void
     let onBackgroundAction: (FolderBackgroundAction, URL) -> Void
     let onDrop: ([URL], URL) -> Void
 
     @State private var preparedItems: PreparedItems?
+    @State private var paneCommentedNames: Set<String>?
+    @State private var isDuplicateScanRunning = false
+    @State private var duplicateScanTask: Task<Void, Never>?
+    @State private var duplicateScanResult: DuplicateScanResult?
+    @State private var duplicateScanRoot: URL?
+    @State private var isDuplicateResultsPresented = false
+    @State private var duplicateScanError: String?
+    @State private var isDuplicateErrorPresented = false
 
     private struct PresentationKey: Equatable, Sendable {
         let tabID: UUID
@@ -39,12 +51,36 @@ struct ContentArea: View {
             BrowserToolbar(
                 tab: tab,
                 window: window,
-                onUp: { tab.goUp() },
-                onHome: { tab.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
-                onRefresh: onRefresh,
-                onSearch: onSearch,
-                onSaveSearch: onSaveSearch,
-                onNewFolder: onNewFolder
+                onUp: {
+                    onFocus()
+                    tab.goUp()
+                },
+                onHome: {
+                    onFocus()
+                    tab.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser))
+                },
+                onRefresh: {
+                    onFocus()
+                    onRefresh()
+                },
+                onSearch: { text, scope, naturalLanguage in
+                    onFocus()
+                    onSearch(text, scope, naturalLanguage)
+                },
+                onSaveSearch: { name in
+                    onFocus()
+                    onSaveSearch(name)
+                },
+                onFindDuplicates: {
+                    onFocus()
+                    scanForDuplicates()
+                },
+                onToggleDualPane: onToggleDualPane,
+                duplicateScanRunning: isDuplicateScanRunning,
+                onNewFolder: {
+                    onFocus()
+                    onNewFolder()
+                }
             )
             Divider()
             if window.showPathBar, case .folder(let url) = tab.location {
@@ -57,19 +93,39 @@ struct ContentArea: View {
             }
             stateView
                 .background(Color.clear.contentShape(Rectangle()))
+                .simultaneousGesture(TapGesture().onEnded(perform: onFocus))
                 .contextMenu {
                     if let folderURL = currentFolderURL {
                         FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
                     }
                 }
         }
-        .frame(minWidth: Metrics.contentMinWidth, maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: minimumContentWidth, maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(paneAccessibilityIdentifier)
+        .onDisappear { duplicateScanTask?.cancel() }
+        .task(id: commentLookupKey) {
+            await refreshPaneComments()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
+            Task { await refreshPaneComments() }
+        }
+        .sheet(isPresented: $isDuplicateResultsPresented) {
+            if let duplicateScanResult, let duplicateScanRoot {
+                DuplicateResultsSheet(root: duplicateScanRoot, result: duplicateScanResult)
+            }
+        }
+        .alert("Duplicate Scan", isPresented: $isDuplicateErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(duplicateScanError ?? "The duplicate scan could not be completed.")
+        }
         .task(id: presentationKey) {
             let key = presentationKey
             let items = tab.items
             let filters = tab.filters
             let activeGitStatus = FeatureFlags.gitEnabled ? gitStatus : nil
-            let activeCommentedNames = FeatureFlags.commentsEnabled ? commentedNames : []
+            let activeCommentedNames = effectiveCommentedNames
             let worker = Task.detached(priority: .utility) {
                 guard !Task.isCancelled else {
                     return PreparedItems(key: key, sorted: [], folders: [], files: [])
@@ -150,6 +206,80 @@ struct ContentArea: View {
         }
     }
 
+
+
+    private struct CommentLookupKey: Hashable {
+        let tabID: UUID
+        let folderPath: String?
+        let enabled: Bool
+    }
+
+    private var commentLookupKey: CommentLookupKey {
+        CommentLookupKey(
+            tabID: tab.id,
+            folderPath: commentsFolderURL?.standardizedFileURL.path,
+            enabled: FeatureFlags.commentsEnabled
+        )
+    }
+
+    private var commentsFolderURL: URL? {
+        switch tab.location {
+        case .folder(let url):
+            url
+        case .search(let query):
+            query.root
+        case .smartFolder(let savedSearch):
+            savedSearch.query.root
+        case .recents, .starred, .pinned, .tag:
+            nil
+        }
+    }
+
+    private var effectiveCommentedNames: Set<String> {
+        paneCommentedNames ?? (FeatureFlags.commentsEnabled ? commentedNames : [])
+    }
+
+    @MainActor
+    private func refreshPaneComments() async {
+        guard FeatureFlags.commentsEnabled, let folder = commentsFolderURL else {
+            paneCommentedNames = []
+            return
+        }
+        do {
+            paneCommentedNames = try await CommentsStore.shared.commentedItemNames(in: folder)
+        } catch {
+            paneCommentedNames = []
+        }
+    }
+
+    private func scanForDuplicates() {
+        guard case .folder(let root) = tab.location, !isDuplicateScanRunning else { return }
+        isDuplicateScanRunning = true
+        duplicateScanResult = nil
+        duplicateScanRoot = root
+        duplicateScanTask = Task {
+            defer {
+                isDuplicateScanRunning = false
+                duplicateScanTask = nil
+            }
+            do {
+                let result = try await DuplicateDetectionService().scan(
+                    in: root,
+                    includingHidden: window.showHidden
+                )
+                guard !Task.isCancelled else { return }
+                duplicateScanResult = result
+                isDuplicateResultsPresented = true
+            } catch is CancellationError {
+                // A cancelled scan leaves the current browser state untouched.
+            } catch {
+                guard !Task.isCancelled else { return }
+                duplicateScanError = error.localizedDescription
+                isDuplicateErrorPresented = true
+            }
+        }
+    }
+
     private var isSearch: Bool {
         switch tab.location {
         case .search, .smartFolder: true
@@ -215,7 +345,7 @@ struct ContentArea: View {
             sortKey: tab.sortKey,
             sortAscending: tab.sortAscending,
             filters: tab.filters,
-            commentedNames: FeatureFlags.commentsEnabled ? commentedNames : []
+            commentedNames: effectiveCommentedNames
         )
     }
 

@@ -7,6 +7,9 @@ struct InfoInspector: View {
     let folderURL: URL?
     var onToggleTag: (URL, TagColor, Bool) -> Void = { _, _, _ in }
 
+    @State private var metadata: FileMetadata?
+    @State private var metadataError: String?
+
     private var inspectedURL: URL? { item?.url ?? folderURL }
     private var displayedName: String { item?.name ?? folderURL?.lastPathComponent ?? "Get Info" }
     private var displayedTags: [String] { item?.tagNames ?? [] }
@@ -40,6 +43,14 @@ struct InfoInspector: View {
                     metadataRow("Location", value: inspectedURL.deletingLastPathComponent().path)
                     metadataRow("Path", value: inspectedURL.path)
                         .textSelection(.enabled)
+                    if let metadata {
+                        Divider()
+                        metadataSection(metadata)
+                    } else if let metadataError {
+                        Text(metadataError).font(.caption).foregroundStyle(.red)
+                    } else {
+                        ProgressView("Loading metadata…").font(.caption)
+                    }
                     HStack {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([inspectedURL]) }
                         Button("Copy Path") {
@@ -56,6 +67,49 @@ struct InfoInspector: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("inspector.details")
+        }
+        .task(id: inspectedURL) {
+            guard let inspectedURL else {
+                metadata = nil
+                metadataError = nil
+                return
+            }
+            do {
+                metadata = try await FileMetadataService().metadata(for: inspectedURL)
+                metadataError = nil
+            } catch {
+                metadata = nil
+                metadataError = error.localizedDescription
+            }
+        }
+    }
+
+    private func metadataSection(_ value: FileMetadata) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("More Information")
+                .font(.caption.weight(.semibold))
+                .accessibilityIdentifier("inspector.metadata.heading")
+            metadataRow("Created", value: value.createdAt?.formatted(date: .long, time: .shortened) ?? "Unknown")
+            metadataRow("Accessed", value: value.accessedAt?.formatted(date: .long, time: .shortened) ?? "Unknown")
+            metadataRow("Allocated", value: value.allocatedSize.map { ByteFormat.string(from: $0) } ?? "Unknown")
+            metadataRow("Kind / UTI", value: [value.kind, value.typeIdentifier].compactMap { $0 }.joined(separator: " · "))
+            metadataRow("Owner / Group", value: [value.owner, value.group].compactMap { $0 }.joined(separator: " / "))
+            metadataRow("Permissions", value: value.permissions ?? "Unknown")
+            metadataRow("Volume", value: value.volumeName ?? "Unknown")
+            metadataRow("Inode / Links", value: [
+                value.inode.map(String.init),
+                value.linkCount.map(String.init)
+            ].compactMap { $0 }.joined(separator: " / "))
+            metadataRow("Access", value: [
+                value.isReadable ? "Read" : nil,
+                value.isWritable ? "Write" : nil,
+                value.isExecutable ? "Execute" : nil
+            ].compactMap { $0 }.joined(separator: ", "))
+            if value.isSymbolicLink, let destination = value.symbolicLinkDestination {
+                metadataRow("Link Target", value: destination)
+            }
         }
     }
 
@@ -97,6 +151,8 @@ struct InfoInspector: View {
             Text(title).font(.caption).foregroundStyle(Color.textSecondary)
             Text(value).font(.callout).lineLimit(3).textSelection(.enabled)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inspector.row.\(title.replacingOccurrences(of: " ", with: "-").lowercased())")
     }
 }
 

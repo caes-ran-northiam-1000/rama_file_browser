@@ -9,6 +9,9 @@ struct BrowserToolbar: View {
     let onRefresh: () -> Void
     let onSearch: (String, SearchScope, Bool) -> Void
     let onSaveSearch: (String) -> Void
+    let onFindDuplicates: () -> Void
+    let onToggleDualPane: () -> Void
+    let duplicateScanRunning: Bool
     let onNewFolder: () -> Void
 
     @State private var searchText = ""
@@ -45,6 +48,19 @@ struct BrowserToolbar: View {
             toolButton("house", label: "Home", action: onHome)
             toolButton("arrow.clockwise", label: "Refresh", action: onRefresh)
             toolButton("folder.badge.plus", label: "New folder", action: onNewFolder)
+            if canScanForDuplicates {
+                toolButton(
+                    duplicateScanRunning ? "hourglass" : "doc.on.doc",
+                    label: duplicateScanRunning ? "Scanning for Duplicates" : "Find Duplicates",
+                    action: onFindDuplicates
+                )
+                .disabled(duplicateScanRunning)
+            }
+            toolButton(
+                window.dualPaneEnabled ? "rectangle.split.2x1.fill" : "rectangle.split.2x1",
+                label: window.dualPaneEnabled ? "Close Dual Pane" : "Open Dual Pane",
+                action: onToggleDualPane
+            )
             toolButton(
                 window.showHidden ? "eye.slash" : "eye",
                 label: window.showHidden ? "Hide hidden files" : "Show hidden files"
@@ -168,6 +184,11 @@ struct BrowserToolbar: View {
         }
     }
 
+    private var canScanForDuplicates: Bool {
+        if case .folder = tab.location { return true }
+        return false
+    }
+
     private var canSaveCurrentSearch: Bool {
         if case .search = tab.location {
             return !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -268,6 +289,9 @@ struct BrowserToolbar: View {
         onRefresh: {},
         onSearch: { _, _, _ in },
         onSaveSearch: { _ in },
+        onFindDuplicates: {},
+        onToggleDualPane: {},
+        duplicateScanRunning: false,
         onNewFolder: {}
     )
         .frame(width: 1200)

@@ -4,12 +4,20 @@ import Observation
 /// Pane that sits in the right-hand inspector slot. One at a time (design part 2).
 enum RightPanel: String, Codable, Sendable { case git, comments, info }
 
+enum BrowserPane: String, Codable, Sendable {
+    case primary
+    case secondary
+}
+
 private struct StoredWindowSession: Codable {
-    var version = 2
+    var version = 3
     var tabs: [TabSnapshot]
     var selectedTabID: UUID?
     var selectedTabIndex: Int
     var recentlyClosed: [ClosedTab]
+    var dualPaneEnabled: Bool?
+    var secondaryTabID: UUID?
+    var activePane: BrowserPane?
 }
 
 /// A closed tab kept for Cmd-Shift-T (the last 10 are kept).
@@ -31,7 +39,27 @@ final class WindowModel {
 
     var tabs: [TabModel]
     var selectedTabID: TabModel.ID
+    var secondaryTabID: TabModel.ID?
+    var dualPaneEnabled = false
+    var activePane: BrowserPane = .primary
     private(set) var recentlyClosed: [ClosedTab] = []
+
+    var primaryTab: TabModel {
+        tabs.first { $0.id == selectedTabID } ?? tabs[0]
+    }
+
+    var secondaryTab: TabModel? {
+        guard dualPaneEnabled, let secondaryTabID else { return nil }
+        return tabs.first { $0.id == secondaryTabID }
+    }
+
+    var activeTabID: UUID {
+        activePane == .secondary ? (secondaryTabID ?? selectedTabID) : selectedTabID
+    }
+
+    var activeTab: TabModel {
+        tabs.first { $0.id == activeTabID } ?? primaryTab
+    }
     var showSidebar = true { didSet { UserDefaults.standard.set(showSidebar, forKey: "rbwm.showSidebar") } }
     var showPathBar = true { didSet { UserDefaults.standard.set(showPathBar, forKey: "rbwm.showPathBar") } }
     var showHidden = false { didSet { UserDefaults.standard.set(showHidden, forKey: "rbwm.showHidden") } }
@@ -60,19 +88,29 @@ final class WindowModel {
         if !hasStartFolderArgument,
            let data,
            let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           (1...2).contains(stored.version),
+           (1...3).contains(stored.version),
            !stored.tabs.isEmpty {
             let restoredTabs = stored.tabs.map(TabModel.init(snapshot:))
             let selectedIndex = min(max(stored.selectedTabIndex, 0), restoredTabs.count - 1)
             let restoredID = stored.selectedTabID.flatMap { savedID in
                 restoredTabs.contains(where: { $0.id == savedID }) ? savedID : nil
             }
+            let primaryID = restoredID ?? restoredTabs[selectedIndex].id
             self.tabs = restoredTabs
-            self.selectedTabID = restoredID ?? restoredTabs[selectedIndex].id
+            self.selectedTabID = primaryID
+            let restoredSecondaryID = stored.secondaryTabID.flatMap { savedID in
+                restoredTabs.contains(where: { $0.id == savedID }) && savedID != primaryID ? savedID : nil
+            }
+            self.secondaryTabID = stored.dualPaneEnabled == true ? restoredSecondaryID : nil
+            self.dualPaneEnabled = self.secondaryTabID != nil
+            self.activePane = self.dualPaneEnabled && stored.activePane == .secondary ? .secondary : .primary
             self.recentlyClosed = Array(stored.recentlyClosed.suffix(Self.closedTabLimit))
         } else {
             self.tabs = [initialTab]
             self.selectedTabID = initialTab.id
+            self.secondaryTabID = nil
+            self.dualPaneEnabled = false
+            self.activePane = .primary
             self.recentlyClosed = []
         }
 
@@ -93,7 +131,7 @@ final class WindowModel {
         tab.sortKey = closed.sortKey
         tab.sortAscending = closed.sortAscending
         tabs.append(tab)
-        selectedTabID = tab.id
+        assignToActivePane(tab.id)
         persistSession()
         return tab
     }
@@ -105,10 +143,64 @@ final class WindowModel {
             tabs: tabs.map(\.snapshot),
             selectedTabID: selectedTabID,
             selectedTabIndex: selectedIndex,
-            recentlyClosed: recentlyClosed
+            recentlyClosed: recentlyClosed,
+            dualPaneEnabled: dualPaneEnabled,
+            secondaryTabID: secondaryTabID,
+            activePane: activePane
         )
         guard let data = try? JSONEncoder().encode(stored) else { return }
         UserDefaults.standard.set(data, forKey: sessionStorageKey)
+    }
+
+    func focus(_ pane: BrowserPane) {
+        guard pane == .primary || secondaryTab != nil else { return }
+        activePane = pane
+    }
+
+    func selectTab(_ id: UUID) {
+        guard tabs.contains(where: { $0.id == id }) else { return }
+        if dualPaneEnabled, id == selectedTabID {
+            activePane = .primary
+        } else if dualPaneEnabled, id == secondaryTabID {
+            activePane = .secondary
+        } else {
+            assignToActivePane(id)
+        }
+        persistSession()
+    }
+
+    func assignToActivePane(_ id: UUID) {
+        guard tabs.contains(where: { $0.id == id }) else { return }
+        if dualPaneEnabled && activePane == .secondary {
+            if id != selectedTabID { secondaryTabID = id }
+        } else if id != secondaryTabID {
+            selectedTabID = id
+        }
+        persistSession()
+    }
+
+    @discardableResult
+    func openSecondaryPane() -> TabModel? {
+        guard !dualPaneEnabled else { return secondaryTab }
+        let source = activeTab
+        let tab = TabModel(location: source.location, viewMode: source.viewMode)
+        tab.sortKey = source.sortKey
+        tab.sortAscending = source.sortAscending
+        tab.filters = source.filters
+        tabs.append(tab)
+        secondaryTabID = tab.id
+        dualPaneEnabled = true
+        activePane = .secondary
+        persistSession()
+        return tab
+    }
+
+    func closeSecondaryPane() {
+        guard dualPaneEnabled else { return }
+        dualPaneEnabled = false
+        secondaryTabID = nil
+        activePane = .primary
+        persistSession()
     }
 
     /// Records a closed tab for Cmd-Shift-T, keeping only the most recent ten.

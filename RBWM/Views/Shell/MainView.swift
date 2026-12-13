@@ -15,6 +15,8 @@ struct MainView: View {
     @State var sidebarWidth = Metrics.sidebarIdealWidth
     @State var panelWidth = Metrics.inspectorDefaultWidth
     @State var directoryWatcher = DirectoryWatcher()
+    @State var secondaryDirectoryWatcher = DirectoryWatcher()
+    @State var secondaryDirectoryRefreshTask: Task<Void, Never>?
     @State var directoryRefreshTask: Task<Void, Never>?
     @State var isNewFolderPresented = false
     @State var newFolderName = "Untitled Folder"
@@ -57,9 +59,8 @@ struct MainView: View {
         savedSearchStore = SavedSearchStore.shared
     }
 
-    var selectedTab: TabModel {
-        window.tabs.first { $0.id == window.selectedTabID } ?? window.tabs[0]
-    }
+    var selectedTab: TabModel { window.activeTab }
+    var primaryTab: TabModel { window.primaryTab }
 
     var body: some View {
         finalBrowserView

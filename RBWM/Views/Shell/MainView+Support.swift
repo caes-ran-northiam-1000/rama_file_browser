@@ -12,13 +12,29 @@ extension MainView {
         return actions
     }
 
-    func recordActivity(_ kind: ActivityEntry.Kind, _ text: String) {
+    func recordActivity(
+        _ kind: ActivityEntry.Kind,
+        _ text: String,
+        at location: URL? = nil,
+        details: String? = nil
+    ) {
         Task {
             do {
-                try await activityLog.record(kind, text)
+                try await activityLog.record(kind, text, location: location, details: details)
                 recentActivity = await activityLog.entries
             } catch {
                 storeNotice = error.localizedDescription
+            }
+        }
+    }
+
+    func clearActivityHistory() {
+        Task {
+            do {
+                try await activityLog.clear()
+                recentActivity = []
+            } catch {
+                showError(error)
             }
         }
     }
@@ -71,6 +87,15 @@ extension MainView {
         case .folder, .recents, .tag, .search, .smartFolder:
             break
         }
+    }
+
+    func toggleDualPane() {
+        if window.dualPaneEnabled {
+            window.closeSecondaryPane()
+        } else {
+            _ = window.openSecondaryPane()
+        }
+        window.inspectedFolderURL = nil
     }
 
     func loadSavedSearches() async {

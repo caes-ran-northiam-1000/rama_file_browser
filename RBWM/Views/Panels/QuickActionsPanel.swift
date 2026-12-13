@@ -10,6 +10,8 @@ struct QuickActionsPanel: View {
     let onOpenTerminal: () -> Void
     let onRunCustomAction: (QuickAction) -> Void
     let onBatchRename: () -> Void
+    let onClearActivity: () -> Void
+    @State private var isActivityHistoryPresented = false
 
     var body: some View {
         ScrollView {
@@ -47,9 +49,19 @@ struct QuickActionsPanel: View {
                         }
                     }
                 }
-                if !recentActivity.isEmpty {
-                    Divider()
+                Divider()
+                HStack {
                     Text("Recent Activity").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("View All") { isActivityHistoryPresented = true }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("activity.openHistory")
+                }
+                if recentActivity.isEmpty {
+                    Text("No activity recorded yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
                     ForEach(recentActivity.prefix(4)) { entry in
                         HStack(spacing: 6) {
                             Text(entry.kind.title).font(.caption.weight(.medium))
@@ -62,6 +74,9 @@ struct QuickActionsPanel: View {
             .padding(16)
         }
         .frame(width: 320, height: 410)
+        .sheet(isPresented: $isActivityHistoryPresented) {
+            ActivityHistoryView(entries: recentActivity, onClear: onClearActivity)
+        }
     }
 
     private func action(_ title: String, symbol: String, disabled: Bool, perform: @escaping () -> Void) -> some View {
@@ -76,6 +91,6 @@ struct QuickActionsPanel: View {
 #if DEBUG
 #Preview {
     QuickActionsPanel(selectedURLs: [], customActions: [], recentActivity: [],
-                      onClose: {}, onOpenTerminal: {}, onRunCustomAction: { _ in }, onBatchRename: {})
+                      onClose: {}, onOpenTerminal: {}, onRunCustomAction: { _ in }, onBatchRename: {}, onClearActivity: {})
 }
 #endif

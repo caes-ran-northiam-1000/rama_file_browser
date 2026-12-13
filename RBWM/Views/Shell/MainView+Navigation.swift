@@ -7,7 +7,7 @@ extension MainView {
     // MARK: Navigation
 
     func open(_ item: FileItem, in tab: TabModel) {
-        recordActivity(.open, item.name)
+        recordActivity(.open, item.name, at: item.url)
         Task {
             do {
                 try await recentsStore.load()
@@ -32,9 +32,9 @@ extension MainView {
         newTab.sortKey = tab.sortKey
         newTab.sortAscending = tab.sortAscending
         window.tabs.append(newTab)
-        window.selectedTabID = newTab.id
+        window.assignToActivePane(newTab.id)
         window.inspectedFolderURL = nil
-        recordActivity(.open, item.name)
+        recordActivity(.open, item.name, at: item.url)
         Task {
             do {
                 try await recentsStore.load()
@@ -50,16 +50,32 @@ extension MainView {
         let mode = ViewMode(rawValue: UserDefaults.standard.string(forKey: "rbwm.defaultViewMode") ?? "grid") ?? .grid
         let tab = TabModel(location: .folder(home), viewMode: mode)
         window.tabs.append(tab)
-        window.selectedTabID = tab.id
+        window.assignToActivePane(tab.id)
     }
 
     func closeTab(_ id: TabModel.ID) {
         guard window.tabs.count > 1, let index = window.tabs.firstIndex(where: { $0.id == id }) else { return }
         window.recordClosed(window.tabs[index])
         window.tabs.remove(at: index)
+
         if window.selectedTabID == id {
             window.selectedTabID = window.tabs[max(0, index - 1)].id
         }
+        if window.secondaryTabID == id {
+            window.secondaryTabID = nil
+            window.dualPaneEnabled = false
+        }
+        if window.dualPaneEnabled, window.selectedTabID == window.secondaryTabID {
+            if let replacement = window.tabs.first(where: { $0.id != window.selectedTabID }) {
+                window.secondaryTabID = replacement.id
+            } else {
+                window.closeSecondaryPane()
+            }
+        }
+        if !window.dualPaneEnabled || window.secondaryTabID == nil {
+            window.activePane = .primary
+        }
+        window.persistSession()
     }
 
     func performSearch(
@@ -149,6 +165,8 @@ extension MainView {
             return try await searchService.search(tag: tagName, showHidden: window.showHidden)
         case .search(let query):
             return try await searchService.search(query, showHidden: window.showHidden)
+        case .smartFolder(let savedSearch):
+            return try await searchService.search(savedSearch.query, showHidden: window.showHidden)
         }
     }
 

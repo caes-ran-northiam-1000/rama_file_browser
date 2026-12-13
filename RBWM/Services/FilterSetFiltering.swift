@@ -13,10 +13,7 @@ enum FilterSetFiltering {
         guard !filters.isEmpty else { return items }
 
         // Resolve values that are constant for the whole listing once, not once per row.
-        let calendar = Calendar.current
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
-        let pastWeek = calendar.date(byAdding: .day, value: -7, to: now) ?? .distantPast
-        let pastMonth = calendar.date(byAdding: .month, value: -1, to: now) ?? .distantPast
+        let dateContext = DateFilterContext(now: now)
         let tagSearchTerms = filters.tags.map(TagService.finderName(for:))
 
         return items.filter { item in
@@ -24,15 +21,7 @@ enum FilterSetFiltering {
                 return false
             }
             if let dateFilter = filters.date,
-               !matchesDate(
-                item,
-                filter: dateFilter,
-                now: now,
-                calendar: calendar,
-                yesterday: yesterday,
-                pastWeek: pastWeek,
-                pastMonth: pastMonth
-               ) { return false }
+               !dateContext.matches(item.modified, filter: dateFilter) { return false }
             if let sizeFilter = filters.size, !matchesSize(item, filter: sizeFilter) { return false }
             if !tagSearchTerms.isEmpty && !item.tagNames.contains(where: { tagName in
                 tagSearchTerms.contains { tagName.localizedCaseInsensitiveContains($0) }
@@ -66,28 +55,37 @@ enum FilterSetFiltering {
         }
     }
 
-    private static func matchesDate(
-        _ item: FileItem,
-        filter: DateFilter,
-        now: Date,
-        calendar: Calendar,
-        yesterday: Date?,
-        pastWeek: Date,
-        pastMonth: Date
-    ) -> Bool {
-        guard let modified = item.modified else { return false }
-        switch filter {
-        case .today:
-            return calendar.isDate(modified, inSameDayAs: now)
-        case .yesterday:
-            guard let yesterday else { return false }
-            return calendar.isDate(modified, inSameDayAs: yesterday)
-        case .pastWeek:
-            return modified >= pastWeek
-        case .pastMonth:
-            return modified >= pastMonth
-        case .custom(let range):
-            return range.contains(modified)
+    private struct DateFilterContext {
+        let now: Date
+        let calendar: Calendar
+        let yesterday: Date?
+        let pastWeek: Date
+        let pastMonth: Date
+
+        init(now: Date) {
+            let calendar = Calendar.current
+            self.now = now
+            self.calendar = calendar
+            yesterday = calendar.date(byAdding: .day, value: -1, to: now)
+            pastWeek = calendar.date(byAdding: .day, value: -7, to: now) ?? .distantPast
+            pastMonth = calendar.date(byAdding: .month, value: -1, to: now) ?? .distantPast
+        }
+
+        func matches(_ modified: Date?, filter: DateFilter) -> Bool {
+            guard let modified else { return false }
+            switch filter {
+            case .today:
+                return calendar.isDate(modified, inSameDayAs: now)
+            case .yesterday:
+                guard let yesterday else { return false }
+                return calendar.isDate(modified, inSameDayAs: yesterday)
+            case .pastWeek:
+                return modified >= pastWeek
+            case .pastMonth:
+                return modified >= pastMonth
+            case .custom(let range):
+                return range.contains(modified)
+            }
         }
     }
 

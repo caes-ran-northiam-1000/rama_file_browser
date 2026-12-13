@@ -68,6 +68,20 @@ final class FilePerformanceTests: XCTestCase {
         }
     }
 
+    func testFilterFiftyThousandItemsPerformance() throws {
+        try requirePerformanceRun()
+        let items = Self.previewItems(count: 50_000)
+        var filters = FilterSet()
+        filters.size = .small
+        filters.date = .pastWeek
+        let now = Date(timeIntervalSince1970: 1_700_050_000)
+
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
+            let filtered = FilterSetFiltering.apply(items, filters: filters, now: now)
+            XCTAssertEqual(filtered.count, 50_000)
+        }
+    }
+
     func testSortFiftyThousandItemsByGitStatusPerformance() throws {
         try requirePerformanceRun()
         let items = Self.previewItems(count: 50_000)

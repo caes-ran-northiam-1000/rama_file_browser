@@ -11,14 +11,31 @@ enum FilterSetFiltering {
         commentedNames: Set<String> = []
     ) -> [FileItem] {
         guard !filters.isEmpty else { return items }
+
+        // Resolve values that are constant for the whole listing once, not once per row.
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
+        let pastWeek = calendar.date(byAdding: .day, value: -7, to: now) ?? .distantPast
+        let pastMonth = calendar.date(byAdding: .month, value: -1, to: now) ?? .distantPast
+        let tagSearchTerms = filters.tags.map(TagService.finderName(for:))
+
         return items.filter { item in
             if !filters.types.isEmpty && !filters.types.contains(where: { matchesType(item, filter: $0) }) {
                 return false
             }
-            if let dateFilter = filters.date, !matchesDate(item, filter: dateFilter, now: now) { return false }
+            if let dateFilter = filters.date,
+               !matchesDate(
+                item,
+                filter: dateFilter,
+                now: now,
+                calendar: calendar,
+                yesterday: yesterday,
+                pastWeek: pastWeek,
+                pastMonth: pastMonth
+               ) { return false }
             if let sizeFilter = filters.size, !matchesSize(item, filter: sizeFilter) { return false }
-            if !filters.tags.isEmpty && !filters.tags.contains(where: { color in
-                item.tagNames.contains { $0.localizedCaseInsensitiveContains(TagService.finderName(for: color)) }
+            if !tagSearchTerms.isEmpty && !item.tagNames.contains(where: { tagName in
+                tagSearchTerms.contains { tagName.localizedCaseInsensitiveContains($0) }
             }) { return false }
             if FeatureFlags.gitEnabled, !filters.git.isEmpty,
                !matchesGit(item, filters: filters.git, status: gitStatus) { return false }
@@ -49,19 +66,26 @@ enum FilterSetFiltering {
         }
     }
 
-    private static func matchesDate(_ item: FileItem, filter: DateFilter, now: Date) -> Bool {
+    private static func matchesDate(
+        _ item: FileItem,
+        filter: DateFilter,
+        now: Date,
+        calendar: Calendar,
+        yesterday: Date?,
+        pastWeek: Date,
+        pastMonth: Date
+    ) -> Bool {
         guard let modified = item.modified else { return false }
-        let calendar = Calendar.current
         switch filter {
         case .today:
             return calendar.isDate(modified, inSameDayAs: now)
         case .yesterday:
-            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else { return false }
+            guard let yesterday else { return false }
             return calendar.isDate(modified, inSameDayAs: yesterday)
         case .pastWeek:
-            return modified >= (calendar.date(byAdding: .day, value: -7, to: now) ?? .distantPast)
+            return modified >= pastWeek
         case .pastMonth:
-            return modified >= (calendar.date(byAdding: .month, value: -1, to: now) ?? .distantPast)
+            return modified >= pastMonth
         case .custom(let range):
             return range.contains(modified)
         }

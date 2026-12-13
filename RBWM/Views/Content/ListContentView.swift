@@ -11,6 +11,7 @@ struct ListContentView: View {
     var onAction: (FileItem, FileItemAction) -> Void = { _, _ in }
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
     @Environment(\.rbwmTextScale) private var textScale
+    @State private var quickLookURL: URL?
 
     var body: some View {
         Table(items, selection: $selection) {
@@ -49,7 +50,7 @@ struct ListContentView: View {
         .tint(Color.cardSelected)
         .contextMenu(forSelectionType: FileItem.ID.self) { ids in
             if let item = items.first(where: { ids.contains($0.id) }) {
-                FileItemContextMenu(item: item, onAction: onAction)
+                FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url })
             } else if let folderURL {
                 FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
             }
@@ -57,6 +58,15 @@ struct ListContentView: View {
             for id in ids {
                 if let item = items.first(where: { $0.id == id }) { onOpen(item) }
             }
+        }
+        .quickLookPreview($quickLookURL, in: items.map(\.url))
+        .onKeyPress(.space) {
+            guard !selection.isEmpty else { return .ignored }
+            if let selectedID = selection.first, let selectedItem = items.first(where: { $0.id == selectedID }) {
+                quickLookURL = selectedItem.url
+                return .handled
+            }
+            return .ignored
         }
     }
 

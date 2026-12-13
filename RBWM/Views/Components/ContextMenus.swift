@@ -4,11 +4,16 @@ import SwiftUI
 struct FileItemContextMenu: View {
     let item: FileItem
     let onAction: (FileItem, FileItemAction) -> Void
+    let onQuickLook: ((FileItem) -> Void)?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if item.isDirectory {
             Button("Open in New Tab", systemImage: "plus.square.on.square") {
                 onAction(item, .openInNewTab)
+            }
+            Button("Open in New Window", systemImage: "square.split.2x1") {
+                openWindow(value: FolderWindow(url: item.url))
             }
             Button("Paste Item", systemImage: "doc.on.clipboard") {
                 onAction(item, .pasteIntoFolder)
@@ -16,6 +21,11 @@ struct FileItemContextMenu: View {
             Divider()
         }
         Button("Open") { onAction(item, .open) }
+        if let onQuickLook {
+            Button("Quick Look", systemImage: "eye") {
+                onQuickLook(item)
+            }
+        }
         Button("Move to Bin", systemImage: "trash", role: .destructive) {
             onAction(item, .moveToBin)
         }
@@ -40,13 +50,6 @@ struct FileItemContextMenu: View {
                     }
                 }
             }
-        }
-        Divider()
-        Button("Star") { onAction(item, .star) }
-        Button("Remove Star") { onAction(item, .unstar) }
-        if item.isDirectory {
-            Button("Pin to Sidebar") { onAction(item, .pin) }
-            Button("Unpin from Sidebar") { onAction(item, .unpin) }
         }
         Button("Quick Actions", systemImage: "bolt") { onAction(item, .quickActions) }
         Button("Reveal in Finder") { onAction(item, .reveal) }

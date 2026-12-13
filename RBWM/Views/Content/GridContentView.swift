@@ -15,6 +15,7 @@ struct GridContentView: View {
     var onDrop: ([URL], URL) -> Void = { _, _ in }
 
     @State private var selectionAnchorID: FileItem.ID?
+    @State private var quickLookURL: URL?
 
     private var allItems: [FileItem] { folders + files }
 
@@ -60,6 +61,15 @@ struct GridContentView: View {
                 FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
             }
         }
+        .quickLookPreview($quickLookURL, in: allItems.map(\.url))
+        .onKeyPress(.space) {
+            guard !selection.isEmpty else { return .ignored }
+            if let selectedID = selection.first, let selectedItem = allItems.first(where: { $0.id == selectedID }) {
+                quickLookURL = selectedItem.url
+                return .handled
+            }
+            return .ignored
+        }
     }
 
     private func select(_ item: FileItem) {
@@ -92,7 +102,7 @@ struct GridContentView: View {
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint("Click to select. Double-click to open.")
                         .accessibilityAction(.default) { onOpen(item) }
-                        .contextMenu { FileItemContextMenu(item: item, onAction: onAction) }
+                        .contextMenu { FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url }) }
                         .draggable(item.url)
                         .dropDestination(for: URL.self) { droppedURLs, _ in
                             guard item.isDirectory, !droppedURLs.isEmpty else { return false }

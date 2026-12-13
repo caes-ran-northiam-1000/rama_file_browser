@@ -22,6 +22,7 @@ struct ColumnsContentView: View {
     @State private var selectedURLs: [Int: URL] = [:]
     @State private var selectionAnchors: [Int: FileItem.ID] = [:]
     @State private var hoveredItemID: FileItem.ID?
+    @State private var quickLookURL: URL?
     private let fileSystem = FileSystemService()
 
     var body: some View {
@@ -53,6 +54,15 @@ struct ColumnsContentView: View {
         .onChange(of: filters) { _, _ in resetColumns() }
         .onChange(of: sortKey) { _, _ in resetColumns() }
         .onChange(of: sortAscending) { _, _ in resetColumns() }
+        .quickLookPreview($quickLookURL, in: items.map(\.url))
+        .onKeyPress(.space) {
+            guard !selection.isEmpty else { return .ignored }
+            if let selectedID = selection.first, let selectedItem = items.first(where: { $0.id == selectedID }) {
+                quickLookURL = selectedItem.url
+                return .handled
+            }
+            return .ignored
+        }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmFolderContentsChanged)) { notification in
             guard let changedURL = notification.object as? URL,
                   let columnIndex = columns.indices.first(where: {
@@ -122,7 +132,7 @@ struct ColumnsContentView: View {
             hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
         }
         .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
-        .contextMenu { FileItemContextMenu(item: item, onAction: onAction) }
+        .contextMenu { FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url }) }
     }
 
     private func select(_ item: FileItem, in columnItems: [FileItem], columnIndex: Int) {

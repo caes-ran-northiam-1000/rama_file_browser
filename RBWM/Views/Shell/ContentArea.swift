@@ -49,7 +49,7 @@ struct ContentArea: View {
                 BreadcrumbBar(url: url) { tab.navigate(to: .folder($0)) }
                 Divider()
             }
-            if FeatureFlags.commentsEnabled, case .loaded = tab.loadState {
+            if case .loaded = tab.loadState {
                 FilterBar(tab: tab)
                 Divider()
             }
@@ -133,6 +133,15 @@ struct ContentArea: View {
                     actionTitle: isSearch ? "Clear search" : nil,
                     action: isSearch ? { onSearch("", .recursive, false) } : nil
                 )
+            } else if let preparedItems,
+                      preparedItems.key == presentationKey,
+                      preparedItems.sorted.isEmpty {
+                EmptyStateView(
+                    title: "No items match these filters",
+                    message: "Try adjusting the filters or clear them to see everything in this location.",
+                    actionTitle: "Clear Filters",
+                    action: { tab.filters = FilterSet() }
+                )
             } else {
                 folderView
             }
@@ -183,7 +192,11 @@ struct ContentArea: View {
                     cornerStyle: window.cornerStyle,
                     folderURL: currentFolderURL,
                     onBackgroundAction: onBackgroundAction,
-                    showHidden: window.showHidden
+                    showHidden: window.showHidden,
+                    sortKey: tab.sortKey,
+                    sortAscending: tab.sortAscending,
+                    filters: tab.filters,
+                    gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil
                 )
             }
         } else {

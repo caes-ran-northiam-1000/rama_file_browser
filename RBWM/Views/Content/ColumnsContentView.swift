@@ -1,6 +1,7 @@
+import AppKit
 import SwiftUI
 
-/// Miller-style column browser. Selecting a folder reveals its children in the next column.
+/// Miller-style column browser. Selection reveals folders; opening is a separate action.
 struct ColumnsContentView: View {
     let items: [FileItem]
     @Binding var selection: Set<FileItem.ID>
@@ -11,10 +12,15 @@ struct ColumnsContentView: View {
     var folderURL: URL?
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
     var showHidden = false
+    var sortKey: SortKey = .name
+    var sortAscending = true
+    var filters = FilterSet()
+    var gitStatus: GitStatus?
 
     @Environment(\.rbwmTextScale) private var textScale
     @State private var columns: [[FileItem]] = []
     @State private var selectedURLs: [Int: URL] = [:]
+    @State private var selectionAnchors: [Int: FileItem.ID] = [:]
     @State private var hoveredItemID: FileItem.ID?
     private let fileSystem = FileSystemService()
 
@@ -25,7 +31,7 @@ struct ColumnsContentView: View {
                     ScrollView {
                         LazyVStack(spacing: 1) {
                             ForEach(column) { item in
-                                columnRow(item, columnIndex: index)
+                                columnRow(item, columnIndex: index, columnItems: column)
                             }
                         }
                         .padding(6)
@@ -43,23 +49,24 @@ struct ColumnsContentView: View {
             }
         }
         .onAppear { columns = [items] }
-        .onChange(of: items.map(\.id)) { _, _ in
-            columns = [items]
-            selectedURLs.removeAll()
-        }
+        .onChange(of: items.map(\.id)) { _, _ in resetColumns() }
+        .onChange(of: filters) { _, _ in resetColumns() }
+        .onChange(of: sortKey) { _, _ in resetColumns() }
+        .onChange(of: sortAscending) { _, _ in resetColumns() }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmFolderContentsChanged)) { notification in
             guard let changedURL = notification.object as? URL,
-                  let columnIndex = columns.indices.first(where: { contextFolderURL(forColumn: $0) == changedURL }),
+                  let columnIndex = columns.indices.first(where: {
+                      contextFolderURL(forColumn: $0)?.standardizedFileURL == changedURL.standardizedFileURL
+                  }),
                   columnIndex > 0 else { return }
             Task {
                 do {
                     let children = try await fileSystem.list(changedURL, showHidden: showHidden)
-                    let sortedChildren = await Task.detached(priority: .utility) {
-                        FileSort.sorted(children, by: .name, ascending: true)
-                    }.value
+                    let prepared = await prepareChildren(children, in: changedURL)
                     guard columns.indices.contains(columnIndex),
-                          contextFolderURL(forColumn: columnIndex) == changedURL else { return }
-                    columns[columnIndex] = sortedChildren
+                          contextFolderURL(forColumn: columnIndex)?.standardizedFileURL == changedURL.standardizedFileURL
+                    else { return }
+                    columns[columnIndex] = prepared
                 } catch {
                     columns = Array(columns.prefix(columnIndex + 1))
                 }
@@ -67,29 +74,24 @@ struct ColumnsContentView: View {
         }
     }
 
-    private func columnRow(_ item: FileItem, columnIndex: Int) -> some View {
+    private func columnRow(_ item: FileItem, columnIndex: Int, columnItems: [FileItem]) -> some View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
         return Button {
-            selectedURLs = selectedURLs.filter { $0.key < columnIndex }
-            selectedURLs[columnIndex] = item.url
-            selection = [item.id]
+            select(item, in: columnItems, columnIndex: columnIndex)
             if item.isDirectory {
                 Task {
                     do {
                         let children = try await fileSystem.list(item.url, showHidden: showHidden)
-                        let sortedChildren = await Task.detached(priority: .utility) {
-                            FileSort.sorted(children, by: .name, ascending: true)
-                        }.value
+                        let prepared = await prepareChildren(children, in: item.url)
                         guard selectedURLs[columnIndex] == item.url else { return }
-                        columns = Array(columns.prefix(columnIndex + 1)) + [sortedChildren]
+                        columns = Array(columns.prefix(columnIndex + 1)) + [prepared]
                     } catch {
                         columns = Array(columns.prefix(columnIndex + 1))
                     }
                 }
             } else {
                 columns = Array(columns.prefix(columnIndex + 1))
-                onOpen(item)
             }
         } label: {
             HStack(spacing: 7) {
@@ -99,7 +101,11 @@ struct ColumnsContentView: View {
                 )
                 Text(item.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                if item.isDirectory { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
+                if item.isDirectory {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             .font(.system(size: 12 * textScale * cardSize.scale))
             .padding(.horizontal, 8)
@@ -111,10 +117,58 @@ struct ColumnsContentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })
         .onHover { hovered in
             hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
         }
+        .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
         .contextMenu { FileItemContextMenu(item: item, onAction: onAction) }
+    }
+
+    private func select(_ item: FileItem, in columnItems: [FileItem], columnIndex: Int) {
+        let update = BrowserSelection.applying(
+            itemID: item.id,
+            orderedIDs: columnItems.map(\.id),
+            currentSelection: selection,
+            anchorID: selectionAnchors[columnIndex],
+            modifiers: NSEvent.modifierFlags
+        )
+        selection = update.selectedIDs
+        selectionAnchors[columnIndex] = update.anchorID
+        selectedURLs = selectedURLs.filter { $0.key < columnIndex }
+        selectedURLs[columnIndex] = item.url
+        columns = Array(columns.prefix(columnIndex + 1))
+    }
+
+    private func prepareChildren(_ children: [FileItem], in directory: URL) async -> [FileItem] {
+        let currentFilters = filters
+        let currentSortKey = sortKey
+        let ascending = sortAscending
+        let currentGitStatus = FeatureFlags.gitEnabled ? gitStatus : nil
+        let currentComments = FeatureFlags.commentsEnabled
+            ? ((try? await CommentsStore.shared.commentedItemNames(in: directory)) ?? [])
+            : []
+        return await Task.detached(priority: .utility) {
+            let filtered = FilterSetFiltering.apply(
+                children,
+                filters: currentFilters,
+                gitStatus: currentGitStatus,
+                commentedNames: currentComments
+            )
+            return FileSort.sorted(
+                filtered,
+                by: currentSortKey,
+                ascending: ascending,
+                gitStatus: currentGitStatus
+            )
+        }.value
+    }
+
+    private func resetColumns() {
+        columns = [items]
+        selectedURLs.removeAll()
+        selectionAnchors.removeAll()
+        selection.removeAll()
     }
 
     private func contextFolderURL(forColumn index: Int) -> URL? {

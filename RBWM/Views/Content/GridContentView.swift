@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Icon grid with separate folder and file sections.
@@ -12,6 +13,10 @@ struct GridContentView: View {
     var onAction: (FileItem, FileItemAction) -> Void = { _, _ in }
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
     var onDrop: ([URL], URL) -> Void = { _, _ in }
+
+    @State private var selectionAnchorID: FileItem.ID?
+
+    private var allItems: [FileItem] { folders + files }
 
     private var folderColumns: [GridItem] {
         [GridItem(.adaptive(minimum: Metrics.folderIconCell.width * cardSize.scale), spacing: Metrics.gridGap)]
@@ -57,6 +62,18 @@ struct GridContentView: View {
         }
     }
 
+    private func select(_ item: FileItem) {
+        let update = BrowserSelection.applying(
+            itemID: item.id,
+            orderedIDs: allItems.map(\.id),
+            currentSelection: selection,
+            anchorID: selectionAnchorID,
+            modifiers: NSEvent.modifierFlags
+        )
+        selection = update.selectedIDs
+        selectionAnchorID = update.anchorID
+    }
+
     private func gridSection<Card: View>(
         title: String,
         items: [FileItem],
@@ -71,7 +88,7 @@ struct GridContentView: View {
                         .contentShape(Rectangle())
                         .id(item.id)
                         .onTapGesture(count: 2) { onOpen(item) }
-                        .onTapGesture { selection = [item.id] }
+                        .onTapGesture { select(item) }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint("Click to select. Double-click to open.")
                         .accessibilityAction(.default) { onOpen(item) }

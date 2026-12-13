@@ -43,7 +43,6 @@ enum ShortcutRegistry {
     static let grid = AppShortcut(action: "Grid", key: "1", modifiers: [.command])
     static let list = AppShortcut(action: "List", key: "2", modifiers: [.command])
     static let columns = AppShortcut(action: "Columns", key: "3", modifiers: [.command])
-    static let gallery = AppShortcut(action: "Gallery", key: "4", modifiers: [.command])
     static let terminal = AppShortcut(action: "Toggle Terminal", key: "`", modifiers: [.command])
     static let quickActions = AppShortcut(action: "Quick Actions", key: "a", modifiers: [.command, .shift])
     static let search = AppShortcut(action: "Search", key: "f", modifiers: [.command])
@@ -54,7 +53,7 @@ enum ShortcutRegistry {
 
     static let all: [AppShortcut] = [
         newWindow, open, newTab, newFolder, closeTab, reopenTab, refresh, home,
-        enclosingFolder, toggleSidebar, grid, list, columns, gallery, terminal,
+        enclosingFolder, toggleSidebar, grid, list, columns, terminal,
         quickActions, search, naturalSearch, getInfo, zoomIn, zoomOut
     ]
 }

@@ -47,7 +47,6 @@ struct SettingsView: View {
                 Text("Grid").tag(ViewMode.grid.rawValue)
                 Text("List").tag(ViewMode.list.rawValue)
                 Text("Columns").tag(ViewMode.columns.rawValue)
-                Text("Gallery").tag(ViewMode.gallery.rawValue)
             }
             Toggle("Show hidden files", isOn: $showHidden)
             Text("RBWM stores preferences and local metadata in ~/Library/Application Support/RBWM. Your files remain in their original locations.")

@@ -185,17 +185,6 @@ struct ContentArea: View {
                     onBackgroundAction: onBackgroundAction,
                     showHidden: window.showHidden
                 )
-            case .gallery:
-                GalleryContentView(
-                    items: preparedItems.sorted,
-                    selection: selection,
-                    onOpen: onOpen,
-                    onAction: onAction,
-                    cardSize: cardSize,
-                    cornerStyle: window.cornerStyle,
-                    folderURL: currentFolderURL,
-                    onBackgroundAction: onBackgroundAction
-                )
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

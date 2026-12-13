@@ -6,7 +6,6 @@ enum Metrics {
     static let fileIconCell = CGSize(width: 120, height: 140)
     static let folderIconCell = CGSize(width: 168, height: 120)
     static let gridGap: CGFloat = 16
-    static let galleryTile: CGFloat = 200
 
     // Tabs
     static let tabHeight: CGFloat = 28

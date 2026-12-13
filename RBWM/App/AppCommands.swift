@@ -51,8 +51,6 @@ struct AppCommands: Commands {
                 .keyboardShortcut(ShortcutRegistry.list.keyEquivalent, modifiers: ShortcutRegistry.list.eventModifiers)
             Button("Columns") { NotificationCenter.default.post(name: .rbwmSetViewMode, object: ViewMode.columns) }
                 .keyboardShortcut(ShortcutRegistry.columns.keyEquivalent, modifiers: ShortcutRegistry.columns.eventModifiers)
-            Button("Gallery") { NotificationCenter.default.post(name: .rbwmSetViewMode, object: ViewMode.gallery) }
-                .keyboardShortcut(ShortcutRegistry.gallery.keyEquivalent, modifiers: ShortcutRegistry.gallery.eventModifiers)
         }
 
         CommandMenu("Tools") {

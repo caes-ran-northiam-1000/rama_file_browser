@@ -190,7 +190,6 @@ struct BrowserToolbar: View {
             Label("Grid", systemImage: "square.grid.2x2").tag(ViewMode.grid)
             Label("List", systemImage: "list.bullet").tag(ViewMode.list)
             Label("Columns", systemImage: "rectangle.split.3x1").tag(ViewMode.columns)
-            Label("Gallery", systemImage: "photo.on.rectangle").tag(ViewMode.gallery)
         }
         .pickerStyle(.segmented)
         .labelStyle(.iconOnly)

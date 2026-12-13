@@ -93,7 +93,7 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 
 ## M9 — Alternate views and sorting
 
-- [ ] Grid, List, Columns and Gallery work with mouse and keyboard.
+- [ ] Grid, List, and Columns work with mouse and keyboard.
 - [ ] Sorting works for name, date, size, kind and tags. Git status sort is hidden while Git is disabled.
 - [ ] Folders remain before files in ascending and descending order.
 - [ ] Selection and sort state survive tab switches and relaunch.
@@ -126,4 +126,4 @@ The CI script regenerates the project, runs strict SwiftLint, then runs the `RBW
 - [ ] Generate fixtures with `scripts/make_perf_fixtures.sh`.
 - [ ] Measure 10,000 and 50,000 item browsing/search responsiveness.
 - [ ] Confirm directory watcher does not create a reload storm on large copy operations.
-- [ ] Observe memory usage with thumbnails and Gallery view.
+- [ ] Observe memory usage with thumbnails.

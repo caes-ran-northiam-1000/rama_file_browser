@@ -153,14 +153,8 @@ struct AppCommands: Commands {
             Button("Toggle Path Bar") { windowActions?.togglePathBar() }
                 .keyboardShortcut(ShortcutRegistry.togglePathBar.keyEquivalent, modifiers: ShortcutRegistry.togglePathBar.eventModifiers)
                 .disabled(windowActions == nil)
-            Button("Toggle Status Bar") { windowActions?.perform(.toggleStatusBar) }
-                .keyboardShortcut(ShortcutRegistry.toggleStatusBar.keyEquivalent, modifiers: ShortcutRegistry.toggleStatusBar.eventModifiers)
-                .disabled(windowActions == nil)
             Button("Toggle Toolbar") { windowActions?.perform(.toggleToolbar) }
                 .keyboardShortcut(ShortcutRegistry.toggleToolbar.keyEquivalent, modifiers: ShortcutRegistry.toggleToolbar.eventModifiers)
-                .disabled(windowActions == nil)
-            Button("Toggle Tab Bar") { windowActions?.perform(.toggleTabBar) }
-                .keyboardShortcut(ShortcutRegistry.toggleTabBar.keyEquivalent, modifiers: ShortcutRegistry.toggleTabBar.eventModifiers)
                 .disabled(windowActions == nil)
             Button("Toggle Hidden Files") { windowActions?.perform(.toggleHidden) }
                 .keyboardShortcut(ShortcutRegistry.toggleHidden.keyEquivalent, modifiers: ShortcutRegistry.toggleHidden.eventModifiers)

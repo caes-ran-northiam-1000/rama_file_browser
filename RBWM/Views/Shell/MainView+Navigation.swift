@@ -68,7 +68,7 @@ extension MainView {
         switch command {
         case .navigate, .back, .forward, .openParent, .openSelected, .focusGoToFolder:
             performNavigationCommand(command, in: tab)
-        case .toggleHidden, .toggleStatusBar, .toggleToolbar, .toggleTabBar, .viewOptions, .connectToServer:
+        case .toggleHidden, .toggleToolbar, .viewOptions, .connectToServer:
             performViewCommand(command, in: tab)
         default:
             performFileCommand(command, in: tab)
@@ -107,12 +107,8 @@ extension MainView {
         case .toggleHidden:
             window.showHidden.toggle()
             Task { await load(tab, recordRecent: false) }
-        case .toggleStatusBar:
-            window.showStatusBar.toggle()
         case .toggleToolbar:
             window.showToolbar.toggle()
-        case .toggleTabBar:
-            window.showTabBar.toggle()
         case .viewOptions:
             window.showViewOptions.toggle()
         case .connectToServer:

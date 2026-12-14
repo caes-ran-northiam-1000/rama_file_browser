@@ -38,9 +38,7 @@ enum BrowserCommand {
     case focusGoToFolder
     case connectToServer
     case toggleHidden
-    case toggleStatusBar
     case toggleToolbar
-    case toggleTabBar
     case viewOptions
     case newFolderWithSelection
     case copy

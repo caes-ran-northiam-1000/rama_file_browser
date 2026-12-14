@@ -79,9 +79,6 @@ extension MainView {
                     onToggleSidebar: { window.showSidebar.toggle() }
                 )
             }
-            if window.showTabBar {
-                BrowserTabStrip(window: window, onClose: closeTab)
-            }
             HStack(spacing: 0) {
                 if window.showSidebar {
                     ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {
@@ -110,9 +107,6 @@ extension MainView {
                         )
                     }
                 }
-            }
-            if window.showStatusBar {
-                StatusBar(selected: selectedItems(in: current), folder: folderURL(of: current))
             }
         }
         .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)

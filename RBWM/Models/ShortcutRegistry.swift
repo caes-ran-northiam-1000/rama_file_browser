@@ -46,7 +46,6 @@ enum ShortcutRegistry {
     static let newFolderWithSelection = AppShortcut(action: "New Folder with Selection", key: "n", modifiers: [.command, .control])
     static let closeTab = AppShortcut(action: "Close Tab", key: "w", modifiers: [.command])
     static let closeAllWindows = AppShortcut(action: "Close All Windows", key: "w", modifiers: [.command, .option])
-    static let toggleTabBar = AppShortcut(action: "Toggle Tab Bar", key: "t", modifiers: [.command, .shift])
     static let showOriginal = AppShortcut(action: "Show Original", key: "r", modifiers: [.command])
     static let home = AppShortcut(action: "Home", key: "h", modifiers: [.command, .shift])
     static let enclosingFolder = AppShortcut(action: "Enclosing Folder", key: "up", modifiers: [.command])
@@ -57,7 +56,6 @@ enum ShortcutRegistry {
     static let connectServer = AppShortcut(action: "Connect to Server", key: "k", modifiers: [.command])
     static let toggleSidebar = AppShortcut(action: "Toggle Sidebar", key: "s", modifiers: [.command, .option])
     static let togglePathBar = AppShortcut(action: "Toggle Path Bar", key: "p", modifiers: [.command, .option])
-    static let toggleStatusBar = AppShortcut(action: "Toggle Status Bar", key: "/", modifiers: [.command])
     static let toggleToolbar = AppShortcut(action: "Toggle Toolbar", key: "t", modifiers: [.command, .option])
     static let viewOptions = AppShortcut(action: "View Options", key: "j", modifiers: [.command])
     static let grid = AppShortcut(action: "Grid", key: "1", modifiers: [.command])
@@ -94,9 +92,9 @@ enum ShortcutRegistry {
     static let zoomOut = AppShortcut(action: "Zoom Out", key: "-", modifiers: [.command])
 
     static let all: [AppShortcut] = [
-        newWindow, open, newTab, newFolder, newFolderWithSelection, closeTab, closeAllWindows, toggleTabBar, showOriginal, home,
+        newWindow, open, newTab, newFolder, newFolderWithSelection, closeTab, closeAllWindows, showOriginal, home,
         enclosingFolder, openSelected, goBack, goForward, goToFolder, connectServer, toggleSidebar, togglePathBar,
-        toggleStatusBar, toggleToolbar, viewOptions, grid, list, columns, terminal, search, searchWindow,
+        toggleToolbar, viewOptions, grid, list, columns, terminal, search, searchWindow,
         getInfo, settings, print, quickLook, quickLookSpace, copy, cut, paste, moveClipboard, duplicate, moveToBin, emptyTrash, rename, selectAll,
         toggleHidden, desktop, applications, utilities, iCloudDrive, recents, downloads, documents,
         network, computer, zoomIn, zoomOut

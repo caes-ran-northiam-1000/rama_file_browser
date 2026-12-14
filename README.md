@@ -60,7 +60,7 @@ Xcode products are placed under build/<Configuration>/; the Debug app is build/D
 
 RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no App Store distribution, no notarization, App Sandbox disabled and Hardened Runtime disabled. It is not configured as a generally distributable signed product.
 
-- Preferences and per-window sessions are stored in UserDefaults. Session schema v5 persists ordinary tab state and migrates earlier single- and dual-pane sessions into the standard tab strip.
+- Preferences and per-window sessions are stored in UserDefaults. Session schema v5 persists ordinary tab state and migrates earlier single- and dual-pane sessions.
 - Recents, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
 - Comments remain in each containing folder's .rbwm-comments file. An advisory lock under Application Support serializes cooperating RBWM processes without creating lock files in browsed folders.
 - Metadata inspection reads filesystem metadata only; it does not read document content.
@@ -82,7 +82,7 @@ The toolbar and folder context-menu Terminal actions open Terminal.app at the ac
 
 ## Keyboard shortcuts
 
-RBWM supports Finder-style shortcuts for windows and tabs, file actions, navigation, and the available browser views. `⌘W` closes the active tab, or the window when it is the last tab; `⌥⌘W` closes all visible windows. `⇧⌘T` shows or hides the optional tab strip, which is hidden by default. `⌘Y` and Space open Quick Look for the selected item. `⌘1`, `⌘2` and `⌘3` switch between Grid, List and Columns; Gallery is not supported.
+RBWM supports Finder-style shortcuts for windows and tabs, file actions, navigation, and the available browser views. `⌘W` closes the active tab, or the window when it is the last tab; `⌥⌘W` closes all visible windows. `⌘Y` and Space open Quick Look for the selected item. `⌘1`, `⌘2` and `⌘3` switch between Grid, List and Columns; Gallery is not supported.
 
 Other supported shortcuts include `⌘N` new window, `⌘T` new tab, `⌘,` settings, `⌘O` open selection, `⌘I` Get Info, `⌘P` print, `⌘F` search, `⌘C`/`⌘X`/`⌘V` copy/cut/paste, `⌥⌘V` move clipboard items here, `⌘D` duplicate, `⌘⌫` move to Bin, `⇧⌘⌫` empty Trash after confirmation, `⇧⌘N` new folder, `⌃⌘N` create a folder containing the selected items, Return rename, `⌘A` select all, and `⇧⌘.` toggle hidden files. Navigation includes `⌘↑` parent, `⌘↓` open selection, `⌘[`/`⌘]` back/forward, `⇧⌘G` Go to Folder, `⌘K` Connect to Server, `⇧⌘H` Home, and Finder's Desktop, Downloads, Documents, Applications, Utilities, iCloud Drive, Recents, Network and Computer shortcuts. `⌘R` shows the original of a selected macOS alias. View controls include `⌥⌘S` sidebar, `⌥⌘P` path bar, `⌘/` status bar, `⌘J` view options and `⌥⌘T` toolbar.
 

@@ -35,14 +35,8 @@ final class WindowModel {
 
     var showSidebar = true { didSet { UserDefaults.standard.set(showSidebar, forKey: "rbwm.showSidebar") } }
     var showPathBar = true { didSet { UserDefaults.standard.set(showPathBar, forKey: "rbwm.showPathBar") } }
-    var showStatusBar: Bool = UserDefaults.standard.bool(forKey: "rbwm.showStatusBar") {
-        didSet { UserDefaults.standard.set(showStatusBar, forKey: "rbwm.showStatusBar") }
-    }
     var showToolbar: Bool = UserDefaults.standard.object(forKey: "rbwm.showToolbar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showToolbar, forKey: "rbwm.showToolbar") }
-    }
-    var showTabBar: Bool = UserDefaults.standard.object(forKey: "rbwm.showTabBar") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showTabBar, forKey: "rbwm.showTabBar") }
     }
     var showHidden = false { didSet { UserDefaults.standard.set(showHidden, forKey: "rbwm.showHidden") } }
     var cardSize: CardSizePreset = CardSizePreset(rawValue: UserDefaults.standard.string(forKey: "rbwm.cardSize") ?? "medium") ?? .medium {

@@ -8,4 +8,6 @@ extension Color {
     static let cardSelected = Color("cardSelected")
     static let textPrimary = Color("textPrimary")
     static let textSecondary = Color("textSecondary")
+    static let sidePanelBackground = Color("sidePanelBackground")
+    static let searchAddressBackground = Color("searchAddressBackground")
 }

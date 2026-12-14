@@ -131,6 +131,13 @@ struct SidebarView: View {
             }
             .padding(8)
         }
+        .background(Color.sidePanelBackground)
+        .clipShape(
+            UnevenRoundedRectangle(
+                cornerRadii: .init(topLeading: 0, bottomLeading: 0, bottomTrailing: 0, topTrailing: 12),
+                style: .continuous
+            )
+        )
         .frame(maxHeight: .infinity)
         .accessibilityIdentifier("sidebar")
         .task {

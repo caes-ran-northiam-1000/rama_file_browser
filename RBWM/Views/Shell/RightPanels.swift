@@ -8,14 +8,17 @@ struct RightPanels: View {
     var onClose: () -> Void = {}
 
     var body: some View {
-        switch panel {
-        case .git:
-            EmptyView()
-        case .comments:
-            CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
-        case .info:
-            InfoInspector(item: selectedItem, folderURL: folderURL, onClose: onClose)
+        ZStack {
+            switch panel {
+            case .git:
+                EmptyView()
+            case .comments:
+                CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
+            case .info:
+                InfoInspector(item: selectedItem, folderURL: folderURL, onClose: onClose)
+            }
         }
+        .background(Color.sidePanelBackground)
     }
 }
 

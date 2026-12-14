@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Navigation, view, sort, search and panel controls.
@@ -74,40 +75,57 @@ struct BrowserToolbar: View {
     }
 
     private var addressBar: some View {
-        ZStack(alignment: .leading) {
-            if addressError {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                    .font(.caption)
-                    .padding(.leading, 10)
+        HStack(spacing: 4) {
+            ZStack(alignment: .leading) {
+                if addressError {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                        .font(.caption)
+                        .padding(.leading, 10)
+                }
+                if isEditingAddress {
+                    TextField("Address", text: $addressText)
+                        .textFieldStyle(.plain)
+                        .multilineTextAlignment(.center)
+                        .padding(.leading, 24)
+                        .padding(.trailing, 6)
+                        .focused($addressFocused)
+                        .onSubmit {
+                            validateAndNavigate()
+                        }
+                } else {
+                    Text(displayAddress)
+                        .foregroundStyle(addressError ? .red : .textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.leading)
+                        .padding(.leading, 24)
+                        .padding(.trailing, 6)
+                        .onTapGesture {
+                            isEditingAddress = true
+                            addressFocused = true
+                        }
+                }
             }
-            if isEditingAddress {
-                TextField("Address", text: $addressText)
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .focused($addressFocused)
-                    .onSubmit {
-                        validateAndNavigate()
-                    }
-            } else {
-                Text(displayAddress)
-                    .foregroundStyle(addressError ? .red : .textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .onTapGesture {
-                        isEditingAddress = true
-                        addressFocused = true
-                    }
+            .frame(maxWidth: .infinity)
+            Button(action: copyAddress) {
+                bundledIcon("copy")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 14, height: 14)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy address")
+            .help("Copy address")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            addressError ? Color.red.opacity(0.1) : Color.cardBackground,
+            addressError ? Color.red.opacity(0.1) : Color.searchAddressBackground,
             in: Capsule()
         )
         .onChange(of: addressFocused) { _, focused in
@@ -131,6 +149,25 @@ struct BrowserToolbar: View {
         case .search(let query):
             return "/search/\(query.text)"
         }
+    }
+
+    private func copyAddress() {
+        let value = isEditingAddress
+            ? addressText.trimmingCharacters(in: .whitespacesAndNewlines)
+            : displayAddress
+        guard !value.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+    }
+
+    private func bundledIcon(_ name: String) -> Image {
+        let url = Bundle.main.url(forResource: name, withExtension: "svg", subdirectory: "Icons")
+            ?? Bundle.main.url(forResource: name, withExtension: "svg")
+        if let url, let image = NSImage(contentsOf: url) {
+            image.isTemplate = true
+            return Image(nsImage: image)
+        }
+        return Image(systemName: name == "search" ? "magnifyingglass" : "doc.on.doc")
     }
 
     private func updateAddressField() {
@@ -184,9 +221,11 @@ struct BrowserToolbar: View {
     @ViewBuilder
     private var searchControl: some View {
         HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass")
+            bundledIcon("search")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 16, height: 16)
                 .foregroundStyle(.secondary)
-                .font(.system(size: 13))
             if let model = toolbarSearchModel {
                 TextField("Search", text: Binding(
                     get: { model.query },
@@ -250,17 +289,18 @@ struct BrowserToolbar: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
-            (toolbarSearchModel != nil && !(toolbarSearchModel?.query.isEmpty ?? true)) || isShowingSearchResults
-                ? Color.cardSelected
-                : Color.cardBackground,
+            Color.searchAddressBackground,
             in: RoundedRectangle(cornerRadius: 7, style: .continuous)
         )
     }
 
     private var searchButton: some View {
         Button(action: showSearch) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15))
+            bundledIcon("search")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 18, height: 18)
+                .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

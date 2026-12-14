@@ -27,6 +27,7 @@ targets:
       - path: RBWM
         excludes:
           - Resources/**
+          - Views/Panels/TerminalDrawer.swift
       # XcodeGen treats resources as source entries with an explicit build phase.
       # Keeping this inside `sources` avoids the dropped-resource issue when the
       # target also has nested source directories.

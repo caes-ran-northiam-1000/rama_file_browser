@@ -3,12 +3,28 @@ import XCTest
 
 final class ActivityLogBoundaryTests: XCTestCase {
     private struct LegacyEntry: Codable, Sendable {
-        let id = UUID()
-        let date = Date()
+        let id: UUID
+        let date: Date
         let kind: String
         let text: String
-        let location: String? = nil
-        let details: String? = nil
+        let location: String?
+        let details: String?
+
+        init(
+            kind: String,
+            text: String,
+            id: UUID = UUID(),
+            date: Date = Date(),
+            location: String? = nil,
+            details: String? = nil
+        ) {
+            self.id = id
+            self.date = date
+            self.kind = kind
+            self.text = text
+            self.location = location
+            self.details = details
+        }
     }
 
     func testActivityTextAndDetailsAreBoundedBeforePersistence() async throws {

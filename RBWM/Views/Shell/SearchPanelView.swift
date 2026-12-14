@@ -20,12 +20,6 @@ struct SearchPanelView: View {
     private let onOpenFolder: ((URL) -> Void)?
     private let browserTab: TabModel?
 
-    // Static sort comparators to avoid Sendable issues with KeyPath literals
-    private static let nameComparator = KeyPathComparator(\FileItem.name)
-    private static let locationComparator = KeyPathComparator(\FileItem.searchSortLocation)
-    private static let modifiedComparator = KeyPathComparator(\FileItem.searchSortModified)
-    private static let sizeComparator = KeyPathComparator(\FileItem.searchSortSize)
-
     init(initial: SearchWindow) {
         _model = State(initialValue: SearchModel(root: initial.root, query: initial.query))
         showsHeader = true
@@ -197,11 +191,8 @@ struct SearchPanelView: View {
     // MARK: Results
 
     private var resultsTable: some View {
-        Table(of: FileItem.self, selection: $model.selection, sortOrder: Binding(
-            get: { model.sortOrder },
-            set: { model.resort($0) }
-        )) {
-            TableColumn("Name", sortUsing: Self.nameComparator) { item in
+        Table(of: FileItem.self, selection: $model.selection) {
+            TableColumn("Name") { item in
                 HStack(spacing: 6) {
                     SystemFileIcon(item: item, size: 16)
                     Text(item.name).lineLimit(1)
@@ -209,7 +200,7 @@ struct SearchPanelView: View {
             }
             .width(min: 160, ideal: 260)
 
-            TableColumn("Location", sortUsing: Self.locationComparator) { item in
+            TableColumn("Location") { item in
                 Text(locationText(for: item))
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -217,13 +208,13 @@ struct SearchPanelView: View {
             }
             .width(min: 120, ideal: 260)
 
-            TableColumn("Modified", sortUsing: Self.modifiedComparator) { item in
+            TableColumn("Modified") { item in
                 Text(item.modified?.formatted(date: .abbreviated, time: .shortened) ?? "—")
                     .foregroundStyle(.secondary)
             }
             .width(min: 110, ideal: 140)
 
-            TableColumn("Size", sortUsing: Self.sizeComparator) { item in
+            TableColumn("Size") { item in
                 Text(item.isDirectory ? "—" : item.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()

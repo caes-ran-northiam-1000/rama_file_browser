@@ -34,7 +34,6 @@ final class SearchModel {
 
     @ObservationIgnored private let service = SearchService()
     @ObservationIgnored private var seen = Set<URL>()
-    @ObservationIgnored private(set) var sortOrder: [KeyPathComparator<FileItem>] = [KeyPathComparator(\FileItem.name)]
     @ObservationIgnored private var lastText: String?
     @ObservationIgnored private var forceImmediate = false
 
@@ -64,11 +63,6 @@ final class SearchModel {
     func submit() {
         forceImmediate = true
         submitCount += 1
-    }
-
-    func resort(_ order: [KeyPathComparator<FileItem>]) {
-        sortOrder = order
-        results.sort(using: order)
     }
 
     /// Runs one search to completion. Cancelling the calling task abandons it without touching state.
@@ -132,7 +126,6 @@ final class SearchModel {
                     }
                     let fresh = batch.filter { seen.insert($0.id).inserted }
                     results.append(contentsOf: fresh)
-                    results.sort(using: sortOrder)
                 case .truncated:
                     isTruncated = true
                 }

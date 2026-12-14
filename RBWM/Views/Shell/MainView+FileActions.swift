@@ -246,11 +246,27 @@ extension MainView {
     func printSelection(in tab: TabModel) {
         let urls = selectedItems(in: tab).map(\.url)
         guard !urls.isEmpty else { return }
-        guard let printService = NSSharingService(named: .print) else {
-            showErrorMessage(String(localized: "The macOS print service is unavailable."))
-            return
+        Task {
+            let failures = await Task.detached {
+                urls.compactMap { url -> URL? in
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/lp")
+                process.arguments = [url.path]
+                do {
+                    try process.run()
+                    process.waitUntilExit()
+                    return process.terminationStatus == 0 ? nil : url
+                } catch {
+                    return url
+                }
+            }
+            }.value
+            if let failure = failures.first {
+                showErrorMessage(
+                    String(localized: "The macOS print queue could not print \(failure.lastPathComponent).")
+                )
+            }
         }
-        printService.perform(withItems: urls)
     }
 
     func showOriginalSelection(in tab: TabModel) {
@@ -269,11 +285,11 @@ extension MainView {
             return
         }
         var errorInfo: NSDictionary?
-        guard script.executeAndReturnError(&errorInfo) != nil else {
-            let message = errorInfo?[NSAppleScript.errorMessage] as? String
+        _ = script.executeAndReturnError(&errorInfo)
+        if let errorInfo {
+            let message = errorInfo[NSAppleScript.errorMessage] as? String
                 ?? String(localized: "The macOS Trash could not be emptied.")
             showErrorMessage(message)
-            return
         }
     }
 

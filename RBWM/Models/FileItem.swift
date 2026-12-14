@@ -14,7 +14,6 @@ struct FileItem: Identifiable, Hashable, Sendable {
     let modified: Date?
     let kind: String           // localized, e.g. "PDF Document"
     let contentType: UTType?
-    let tagNames: [String]
 
     var id: URL { url }
 
@@ -34,7 +33,6 @@ struct FileItem: Identifiable, Hashable, Sendable {
         self.modified = values.contentModificationDate
         self.kind = values.localizedTypeDescription ?? ""
         self.contentType = values.contentType
-        self.tagNames = values.tagNames ?? []
     }
 }
 
@@ -52,7 +50,6 @@ extension FileItem {
         self.modified = modified
         self.kind = kind
         self.contentType = nil
-        self.tagNames = []
     }
 }
 #endif

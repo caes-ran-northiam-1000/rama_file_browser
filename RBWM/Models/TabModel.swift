@@ -83,7 +83,6 @@ final class TabModel: Identifiable {
     var loadState: LoadState = .idle
     private(set) var backStack: [Location] = []
     private(set) var forwardStack: [Location] = []
-    var isDuplicateScanRunning = false
     var canSaveCurrentSearch = false
 
     init(location: Location, viewMode: ViewMode, id: UUID = UUID()) {

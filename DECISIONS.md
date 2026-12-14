@@ -8,7 +8,6 @@ D3  Git indicator: pill at the trailing end of the tab bar (branch, ahead/behind
 D4  Keyboard shortcuts are centralized in ShortcutRegistry. Tests assert that no combinations collide. Menu items consume the same registry values.
 D5  Grid uses separate Folders and Files sections.
 D6  Card size presets 1.0x / 1.5x / 2.0x. Corner presets 8 / 12 / 16 / 20; folders are +4 pt.
-D7  Tag names are display aliases of the seven standard Finder tag colors. Finder metadata is written as the native extended attribute.
 D8  Comments are local to the containing folder and keyed by item name. Renames migrate the key and are undo-aware. Moves outside the source folder leave comments behind. Git sharing is opt-in by the user's own commit of .rbwm-comments; RBWM does not share automatically.
 D9  Toolbar glyphs are sidebar toggle, View Options and Settings. SF Symbols: sidebar.left, slider.horizontal.3, gearshape.
 D10 NAVIGATION is a collapsible sidebar header row.
@@ -32,7 +31,6 @@ D28 XcodeGen-owned project files (project.pbxproj, user state and the generated 
 D29 Minimum deployment target is macOS 26.0 in XcodeGen and LSMinimumSystemVersion. No feature requiring a post-26 SDK/API is intentionally used. Deployment target is a minimum, not a maximum-version gate.
 D30 Custom Quick Actions are user-authored shell commands run through /bin/zsh -lc with the user's macOS permissions. Selected paths are supplied in RBWM_SELECTED_PATHS (newline-delimited) and RBWM_SELECTED_PATHS_JSON (JSON array), not string-interpolated into the command. The UI warns users to add only trusted commands.
 D31 Finder file Services and URL opening forward file URLs to the active RBWM window.
-D32 Duplicate detection is informational and read-only. It first groups regular files by size, then compares streaming SHA-256 digests; package descendants and symbolic links are excluded and hidden files follow the user's visibility setting.
 D33 The Get Info metadata service reads Foundation resource values and file attributes without reading document content. Unsupported metadata is unavailable rather than inferred.
 D34 Split-pane browsing is intentionally excluded. Independent tabs and windows are the only multi-location workspace model; avoid duplicate pane focus, assignment and session state.
 D35 Activity history retains at most 500 local events, with action text capped at 512 characters, paths at 4,096 and details at 2,048, including legacy data loaded from disk. It stores category, timestamp, short action text and optional path/detail, never file contents or comment text. CSV export quotes and neutralizes formula-like values; exported local paths are sensitive metadata. Clearing requires confirmation.

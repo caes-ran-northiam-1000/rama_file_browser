@@ -31,7 +31,7 @@ struct FileSystemService: FileAccessProvider {
     static let keys: [URLResourceKey] = [
         .nameKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isHiddenKey,
         .fileSizeKey, .contentModificationDateKey, .creationDateKey,
-        .contentTypeKey, .localizedTypeDescriptionKey, .tagNamesKey
+        .contentTypeKey, .localizedTypeDescriptionKey
     ]
 
     func list(_ directory: URL, showHidden: Bool) async throws -> [FileItem] {

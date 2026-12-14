@@ -158,7 +158,7 @@ extension MainView {
         case .folder(let url): url
         case .search(let query): query.root
         case .smartFolder(let savedSearch): savedSearch.query.root
-        case .recents, .tag:
+        case .pinned, .recents:
             selectedItems(in: tab).first?.url.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
         }
     }

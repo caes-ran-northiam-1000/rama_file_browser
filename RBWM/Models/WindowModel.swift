@@ -5,7 +5,7 @@ import Observation
 enum RightPanel: String, Codable, Sendable { case git, comments, info }
 
 private struct StoredWindowSession: Codable {
-    var version = 4
+    var version = 5
     var tabs: [TabSnapshot]
     var selectedTabID: UUID?
     var selectedTabIndex: Int
@@ -35,6 +35,15 @@ final class WindowModel {
 
     var showSidebar = true { didSet { UserDefaults.standard.set(showSidebar, forKey: "rbwm.showSidebar") } }
     var showPathBar = true { didSet { UserDefaults.standard.set(showPathBar, forKey: "rbwm.showPathBar") } }
+    var showStatusBar: Bool = UserDefaults.standard.bool(forKey: "rbwm.showStatusBar") {
+        didSet { UserDefaults.standard.set(showStatusBar, forKey: "rbwm.showStatusBar") }
+    }
+    var showToolbar: Bool = UserDefaults.standard.object(forKey: "rbwm.showToolbar") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showToolbar, forKey: "rbwm.showToolbar") }
+    }
+    var showTabBar: Bool = UserDefaults.standard.bool(forKey: "rbwm.showTabBar") {
+        didSet { UserDefaults.standard.set(showTabBar, forKey: "rbwm.showTabBar") }
+    }
     var showHidden = false { didSet { UserDefaults.standard.set(showHidden, forKey: "rbwm.showHidden") } }
     var cardSize: CardSizePreset = CardSizePreset(rawValue: UserDefaults.standard.string(forKey: "rbwm.cardSize") ?? "medium") ?? .medium {
         didSet { UserDefaults.standard.set(cardSize.rawValue, forKey: "rbwm.cardSize") }
@@ -75,6 +84,9 @@ final class WindowModel {
     var backgroundColor: String = UserDefaults.standard.string(forKey: "rbwm.backgroundColor") ?? "#FFFFFF" {
         didSet { UserDefaults.standard.set(backgroundColor, forKey: "rbwm.backgroundColor") }
     }
+    var backgroundImagePath: String? = UserDefaults.standard.string(forKey: "rbwm.backgroundImagePath") {
+        didSet { UserDefaults.standard.set(backgroundImagePath, forKey: "rbwm.backgroundImagePath") }
+    }
 
     init(initialTab: TabModel, sessionID: String = "default") {
         let normalizedID = sessionID.filter { $0.isLetter || $0.isNumber || $0 == "-" }
@@ -88,7 +100,7 @@ final class WindowModel {
         if !hasStartFolderArgument,
            let data,
            let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           (1...4).contains(stored.version),
+           (1...5).contains(stored.version),
            !stored.tabs.isEmpty {
             let restoredTabs = stored.tabs.map(TabModel.init(snapshot:))
             let selectedIndex = min(max(stored.selectedTabIndex, 0), restoredTabs.count - 1)
@@ -114,7 +126,7 @@ final class WindowModel {
         }
         if !hasStartFolderArgument, let data,
            let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           stored.version < 4 {
+           stored.version < 5 {
             persistSession()
         }
     }

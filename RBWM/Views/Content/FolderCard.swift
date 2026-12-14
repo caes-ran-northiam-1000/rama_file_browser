@@ -6,33 +6,69 @@ struct FolderCard: View {
     var isSelected = false
     var cardSize: CardSizePreset = .medium
     var cornerStyle: CornerStyle = .medium
+    var labelPosition: LabelPosition = .bottom
+    var showItemInfo = false
     @Environment(\.rbwmTextScale) private var textScale
+    @Environment(\.rbwmFontFace) private var fontFace
     @State private var isHovered = false
 
     private var cellSize: CGSize {
         CGSize(width: Metrics.folderIconCell.width * cardSize.scale,
-               height: Metrics.folderIconCell.height * cardSize.scale)
+               height: (Metrics.folderIconCell.height + (showItemInfo ? 18 : 0)) * cardSize.scale)
     }
 
     var body: some View {
-        VStack(spacing: 7) {
-            SystemFileIcon(item: item, size: 48 * cardSize.scale)
-            Text(item.name)
-                .font(.system(size: 13 * textScale * cardSize.scale, weight: .medium))
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.textPrimary)
-                .frame(maxWidth: cellSize.width - 16)
+        Group {
+            if labelPosition == .right {
+                HStack(spacing: 8) {
+                    SystemFileIcon(item: item, size: 48 * cardSize.scale)
+                    titleAndInfo
+                }
+            } else {
+                VStack(spacing: 7) {
+                    SystemFileIcon(item: item, size: 48 * cardSize.scale)
+                    titleAndInfo
+                }
+            }
         }
         .iconItemHighlight(isSelected: isSelected, isHovered: isHovered, radius: cornerStyle.folderRadius)
         .frame(width: cellSize.width, height: cellSize.height)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.name), Folder")
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
     }
+
+    private var titleAndInfo: some View {
+        VStack(alignment: labelPosition == .bottom ? .center : .leading, spacing: 2) {
+            Text(item.name)
+                .font(MainFontCatalog.font(
+                    faceName: fontFace,
+                    size: 13 * textScale * cardSize.scale,
+                    weight: .medium
+                ))
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .multilineTextAlignment(labelPosition == .bottom ? .center : .leading)
+                .foregroundStyle(Color.textPrimary)
+            if showItemInfo {
+                Text(itemInfo)
+                    .font(MainFontCatalog.font(faceName: fontFace, size: 9 * textScale * cardSize.scale))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: labelPosition == .bottom ? .center : .leading)
+    }
+
+    private var itemInfo: String {
+        guard let modified = item.modified else { return item.kind }
+        return "\(item.kind) · Modified \(modified.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    private var accessibilityLabel: String { "\(item.name), Folder" }
 }
 
 #if DEBUG

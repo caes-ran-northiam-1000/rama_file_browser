@@ -90,7 +90,7 @@ struct InfoInspector: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("inspector.details")
         }
-        .task(id: inspectedURL) {
+        .task(id: metadataTaskKey) {
             guard let inspectedURL else {
                 metadata = nil
                 metadataError = nil
@@ -105,6 +105,10 @@ struct InfoInspector: View {
             }
         }
         .task(id: commentsTaskKey) { await loadComments() }
+    }
+
+    private var metadataTaskKey: String {
+        inspectedURL?.standardizedFileURL.path ?? ""
     }
 
     private var commentsTaskKey: String {

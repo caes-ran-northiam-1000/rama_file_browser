@@ -12,8 +12,30 @@ final class ShortcutRegistryTests: XCTestCase {
         XCTAssertFalse(ShortcutRegistry.all.isEmpty)
         for shortcut in ShortcutRegistry.all {
             XCTAssertFalse(shortcut.action.isEmpty)
-            XCTAssertEqual(shortcut.key.count, 1)
+            XCTAssertTrue(
+                shortcut.key.count == 1 || ["space", "return", "delete", "up", "down"].contains(shortcut.key),
+                "Unexpected key name: \(shortcut.key)"
+            )
         }
+    }
+
+    func testFinderShortcutCorrections() {
+        XCTAssertEqual(ShortcutRegistry.closeAllWindows.combination, "command+option+w")
+        XCTAssertEqual(ShortcutRegistry.quickLook.combination, "command+y")
+        XCTAssertEqual(ShortcutRegistry.showOriginal.combination, "command+r")
+        XCTAssertFalse(ShortcutRegistry.all.contains {
+            $0.combination == "command+option+a"
+        })
+        XCTAssertFalse(ShortcutRegistry.all.contains {
+            $0.combination == "command+4"
+        })
+    }
+
+    func testFinderLocationShortcuts() {
+        XCTAssertEqual(ShortcutRegistry.desktop.combination, "command+shift+d")
+        XCTAssertEqual(ShortcutRegistry.downloads.combination, "command+option+l")
+        XCTAssertEqual(ShortcutRegistry.documents.combination, "command+shift+o")
+        XCTAssertEqual(ShortcutRegistry.recents.combination, "command+shift+f")
     }
 
     func testZoomShortcutsUseCommandPlusAndMinus() {

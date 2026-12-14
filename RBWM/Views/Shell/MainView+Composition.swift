@@ -9,6 +9,8 @@ extension MainView {
     var finalBrowserView: some View {
         dialogBrowserView
             .environment(\.rbwmTextScale, TextSize(rawValue: textSizeRaw)?.scale ?? 1)
+            .environment(\.rbwmFontFace, mainFontFace)
+            .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
     }
 
     private var dialogBrowserView: some View {
@@ -66,20 +68,20 @@ extension MainView {
                     onDismiss: { fileOperationCenter.dismiss() }
                 )
             }
-            TabBar(
-                tabs: window.tabs,
-                selectedID: window.selectedTabID,
-                gitStatus: nil,
-                onSelect: { window.selectTab($0) },
-                canGoBack: !current.backStack.isEmpty,
-                canGoForward: !current.forwardStack.isEmpty,
-                onBack: { current.goBack() },
-                onForward: { current.goForward() },
-                onNew: addTab,
-                onClose: closeTab,
-                showSidebar: window.showSidebar,
-                onToggleSidebar: { window.showSidebar.toggle() }
-            )
+            if window.showToolbar {
+                TabBar(
+                    toolbar: browserToolbar(for: current),
+                    canGoBack: !current.backStack.isEmpty,
+                    canGoForward: !current.forwardStack.isEmpty,
+                    onBack: { current.goBack() },
+                    onForward: { current.goForward() },
+                    showSidebar: window.showSidebar,
+                    onToggleSidebar: { window.showSidebar.toggle() }
+                )
+            }
+            if window.showTabBar {
+                BrowserTabStrip(window: window, onClose: closeTab)
+            }
             HStack(spacing: 0) {
                 if window.showSidebar {
                     ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {
@@ -108,6 +110,9 @@ extension MainView {
                         )
                     }
                 }
+            }
+            if window.showStatusBar {
+                StatusBar(selected: selectedItems(in: current), folder: folderURL(of: current))
             }
         }
         .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
@@ -158,15 +163,10 @@ extension MainView {
                             onHome: { current.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
                             onRefresh: { Task { await load(current, recordRecent: false) } },
                             onNewFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
-                            onFindDuplicates: { 
-                                NotificationCenter.default.post(name: .rbwmFindDuplicates, object: nil)
-                            },
                             onOpenFolderInTerminal: { openFolderInTerminal(in: current) },
                             openSearch: {
                                 NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil)
                             },
-                            canScanForDuplicates: true,
-                            duplicateScanRunning: false,
                             canSaveCurrentSearch: false,
                             onSaveSearch: { saveCurrentSearch(named: $0, in: current) }
                         )
@@ -181,7 +181,13 @@ extension MainView {
         .focusedValue(\.searchRootURL, folderURL(of: current))
         .focusedValue(\.windowActions, WindowActions(
             newTab: addTab,
-            closeTab: { closeTab(window.activeTabID) },
+            closeTab: {
+                if window.tabs.count > 1 {
+                    closeTab(window.activeTabID)
+                } else {
+                    dismiss()
+                }
+            },
             reopenTab: { _ = window.restoreRecentlyClosed() },
             newFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
             refresh: { Task { await load(current, recordRecent: false) } },
@@ -196,8 +202,8 @@ extension MainView {
             toggleTerminal: { window.terminalOpen.toggle() },
             toggleQuickActions: { window.quickActionsOpen.toggle() },
             toggleInfo: { window.rightPanel = window.rightPanel == .info ? nil : .info },
-            findDuplicates: { NotificationCenter.default.post(name: .rbwmFindDuplicates, object: nil) },
-            openFolder: { presentOpenPanel() }
+            openFolder: { presentOpenPanel() },
+            perform: { performBrowserCommand($0, in: current) }
         ))
     }
 
@@ -211,33 +217,50 @@ extension MainView {
             onOpen: { open($0, in: tab) },
             onRefresh: { Task { await load(tab, recordRecent: false) } },
             onSearch: { text, scope, naturalLanguage in
-                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    let root = toolbarSearchModel?.root
-                        ?? folderURL(of: tab)
-                        ?? FileManager.default.homeDirectoryForCurrentUser
-                    if let model = toolbarSearchModel {
-                        model.query = text
-                        model.scope = scope
-                        model.naturalLanguage = naturalLanguage
-                    } else {
-                        let model = SearchModel(root: root, query: text)
-                        model.scope = scope
-                        model.naturalLanguage = naturalLanguage
-                        toolbarSearchModel = model
-                    }
-                } else {
-                    toolbarSearchModel = nil
-                }
-                performSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
+                handleToolbarSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
             },
-            onSaveSearch: { saveCurrentSearch(named: $0, in: tab) },
-            onOpenFolderInTerminal: { openFolderInTerminal(in: tab) },
-            onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
             onAction: { handle($0, action: $1, in: tab) },
             onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: tab) },
             onDrop: { urls, folder in transfer(urls, into: folder, in: tab) },
             toolbarSearchModel: $toolbarSearchModel
         )
+    }
+
+    private func browserToolbar(for tab: TabModel) -> BrowserToolbar {
+        BrowserToolbar(
+            tab: tab,
+            window: window,
+            onSearch: { text, scope, naturalLanguage in
+                handleToolbarSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
+            },
+            toolbarSearchModel: $toolbarSearchModel
+        )
+    }
+
+    private func handleToolbarSearch(
+        _ text: String,
+        scope: SearchScope,
+        naturalLanguage: Bool,
+        in tab: TabModel
+    ) {
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let root = toolbarSearchModel?.root
+                ?? folderURL(of: tab)
+                ?? FileManager.default.homeDirectoryForCurrentUser
+            if let model = toolbarSearchModel {
+                model.query = text
+                model.scope = scope
+                model.naturalLanguage = naturalLanguage
+            } else {
+                let model = SearchModel(root: root, query: text)
+                model.scope = scope
+                model.naturalLanguage = naturalLanguage
+                toolbarSearchModel = model
+            }
+        } else {
+            toolbarSearchModel = nil
+        }
+        performSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
     }
 
     private func attachNavigationEvents<V: View>(to view: V) -> some View {
@@ -258,6 +281,13 @@ extension MainView {
             .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreRecentsChanged)) { _ in
                 Task {
                     if case .recents = selectedTab.location {
+                        await load(selectedTab, recordRecent: false)
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmStorePinnedItemsChanged)) { _ in
+                Task {
+                    if case .pinned = selectedTab.location {
                         await load(selectedTab, recordRecent: false)
                     }
                 }
@@ -299,7 +329,10 @@ extension MainView {
             .alert("New Folder", isPresented: $isNewFolderPresented) {
                 TextField("Folder name", text: $newFolderName)
                 Button("Create") { createFolder() }
-                Button("Cancel", role: .cancel) { pendingCreateFolderURL = nil }
+                Button("Cancel", role: .cancel) {
+                    pendingCreateFolderURL = nil
+                    pendingFolderContentsURLs = []
+                }
             } message: {
                 Text("Create a folder in the selected location.")
             }
@@ -309,6 +342,13 @@ extension MainView {
                 Button("Cancel", role: .cancel) { pendingCreateFolderURL = nil }
             } message: {
                 Text("Create an empty file in the current location.")
+            }
+            .alert("Connect to Server", isPresented: $isConnectServerPresented) {
+                TextField("smb://server/share", text: $serverAddress)
+                Button("Connect") { connectToServer() }
+                Button("Cancel", role: .cancel) { serverAddress = "" }
+            } message: {
+                Text("Enter a server address. Addresses without a scheme use SMB.")
             }
     }
 
@@ -324,14 +364,24 @@ extension MainView {
 
     private func attachTrashDialog<V: View>(to view: V) -> some View {
         view.confirmationDialog(
-            "Move \(pendingTrash?.name ?? "item") to the Bin?",
+            "Move \(pendingTrash.count == 1 ? pendingTrash[0].name : "\(pendingTrash.count) items") to the Bin?",
             isPresented: $isTrashConfirmationPresented,
             titleVisibility: .visible
         ) {
             Button("Move to Bin", role: .destructive) { trashItem() }
-            Button("Cancel", role: .cancel) { pendingTrash = nil }
+            Button("Cancel", role: .cancel) { pendingTrash = [] }
         } message: {
-            Text("RBWM will use the macOS Bin. It will not permanently delete this item.")
+            Text("RBWM will use the macOS Bin. It will not permanently delete these items.")
+        }
+        .confirmationDialog(
+            "Permanently empty the macOS Trash?",
+            isPresented: $isEmptyTrashConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Empty Trash", role: .destructive) { emptyTrash() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently removes trashed items from all mounted volumes and cannot be undone.")
         }
     }
 

@@ -111,16 +111,16 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 ## M9 — Alternate views and sorting
 
 - [ ] Grid, List and Columns work with mouse and keyboard.
-- [ ] Sorting works for name, date, size, kind and tags. Git status sort is hidden while Git is disabled.
+- [ ] Sorting works for name, date, size and kind. Git status sort is hidden while Git is disabled.
 - [ ] Folders remain before files in ascending and descending order.
 - [ ] Selection and sort state survive tab switches and relaunch.
 
 ## M10 — Search and filters
 
 - [ ] Current-folder and recursive search return the expected local results.
-- [ ] Hidden files follow the Show Hidden preference in browse, search and duplicate scan.
+- [ ] Hidden files follow the Show Hidden preference in browse and search.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
-- [ ] Type/date/size/tag/comment filters combine as AND. Saved Git filters are ignored while Git is disabled.
+- [ ] Type/date/size/comment filters combine as AND. Saved Git filters are ignored while Git is disabled.
 - [ ] Smart Folders survive relaunch, preserve query and filters, update by case-insensitive name and can be deleted.
 - [ ] Recents survive relaunch; stale bookmarks are pruned.
 
@@ -148,12 +148,6 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M13 — Advanced file management
 
-- [ ] Duplicate detector groups byte-identical files across nested directories.
-- [ ] Same-size files with different content are not grouped.
-- [ ] Hidden files follow the Show Hidden preference; package descendants and symbolic links are excluded.
-- [ ] Duplicate results display file count, size, potential savings, SHA-256 and paths; Reveal/Copy Path work.
-- [ ] Duplicate scanning is read-only and never offers automatic deletion.
-- [ ] A file modified or replaced during hashing is rejected with a rescan message.
 - [ ] Metadata inspector reads size/allocated size, dates, UTI, permissions, owner/group, volume, inode/link count and symlink target where supported.
 - [ ] Unsupported metadata appears as Unknown/unavailable and does not break the inspector.
 - [ ] Activity History search, kind filter, export and clear behavior are verified with real events.

@@ -14,11 +14,20 @@ final class FilterSetTests: XCTestCase {
         XCTAssertFalse(filters.isEmpty)
     }
 
-    func testTagAndCommentFiltersAreAlwaysActive() {
-        var tagged = FilterSet(); tagged.tags = [.mars]
+    func testCommentFiltersAreActiveOnlyWhileEnabled() {
         var comments = FilterSet(); comments.comments = .hasComments
-        XCTAssertFalse(tagged.hasNoActiveFilters(gitEnabled: true, commentsEnabled: true))
         XCTAssertFalse(comments.hasNoActiveFilters(gitEnabled: true, commentsEnabled: true))
+    }
+
+    func testLegacyTagFiltersAreIgnoredWhenRestoringSavedFilters() throws {
+        let data = Data(#"{"types":[],"date":null,"size":null,"tags":["mars"],"git":[],"comments":null}"#.utf8)
+        let filters = try JSONDecoder().decode(FilterSet.self, from: data)
+        XCTAssertTrue(filters.hasNoActiveFilters(gitEnabled: false, commentsEnabled: false))
+    }
+
+    func testLegacyTagSortKeyRestoresAsName() throws {
+        let key = try JSONDecoder().decode(SortKey.self, from: Data(#""tags""#.utf8))
+        XCTAssertEqual(key, .name)
     }
 
     func testGitFilterCountsOnlyWhileGitIsEnabled() {

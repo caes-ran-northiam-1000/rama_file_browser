@@ -6,7 +6,10 @@ import SwiftUI
 struct MainView: View {
     @Bindable var window: WindowModel
     @Environment(\.undoManager) var undoManager
+    @Environment(\.openWindow) var openWindow
+    @Environment(\.dismiss) var dismiss
     @AppStorage("rbwm.textSize") var textSizeRaw = TextSize.medium.rawValue
+    @AppStorage("rbwm.mainFontFace") var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") var storedShowHidden = false
     @AppStorage("rbwm.cardSize") var storedCardSize = CardSizePreset.medium.rawValue
     @AppStorage("rbwm.cornerStyle") var storedCornerStyle = CornerStyle.medium.rawValue
@@ -23,13 +26,17 @@ struct MainView: View {
     @State var newFileName = "Untitled"
     @State var pendingCreateFolderURL: URL?
     @State var pendingCreateTabID: UUID?
+    @State var pendingFolderContentsURLs: [URL] = []
     @State var renameTarget: FileItem?
     @State var renameTabID: UUID?
     @State var renameName = ""
     @State var isRenamePresented = false
-    @State var pendingTrash: FileItem?
+    @State var pendingTrash: [FileItem] = []
     @State var pendingTrashTabID: UUID?
     @State var isTrashConfirmationPresented = false
+    @State var isEmptyTrashConfirmationPresented = false
+    @State var isConnectServerPresented = false
+    @State var serverAddress = ""
     @State var alertMessage: String?
     @State var isErrorPresented = false
     @State var storeNotice: String?
@@ -61,6 +68,35 @@ struct MainView: View {
 
     var body: some View {
         finalBrowserView
+            .background {
+                WindowTitleAccessor(title: selectedTab.location.displayName)
+                    .frame(width: 0, height: 0)
+            }
+    }
+}
+
+private struct WindowTitleAccessor: NSViewRepresentable {
+    let title: String
+
+    func makeNSView(context: Context) -> WindowTitleNSView {
+        let view = WindowTitleNSView()
+        view.title = title
+        return view
+    }
+
+    func updateNSView(_ view: WindowTitleNSView, context: Context) {
+        view.title = title
+    }
+}
+
+private final class WindowTitleNSView: NSView {
+    var title = "" {
+        didSet { window?.title = title }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.title = title
     }
 }
 

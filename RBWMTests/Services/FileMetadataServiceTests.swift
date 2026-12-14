@@ -47,4 +47,5 @@ final class FileMetadataServiceTests: XCTestCase {
         XCTAssertTrue(linkMetadata.isSymbolicLink)
         XCTAssertNotNil(linkMetadata.symbolicLinkDestination)
     }
+
 }

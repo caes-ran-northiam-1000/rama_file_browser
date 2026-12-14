@@ -1,32 +1,27 @@
+import AppKit
 import SwiftUI
 
 /// Content column: navigation toolbar, path bar and the selected content mode.
 struct ContentArea: View {
     @Bindable var tab: TabModel
     @Bindable var window: WindowModel
+    @Environment(\.rbwmTextScale) private var baseTextScale
     let cardSize: CardSizePreset
     let gitStatus: GitStatus?
     let commentedNames: Set<String>
     let onOpen: (FileItem) -> Void
     let onRefresh: () -> Void
     let onSearch: (String, SearchScope, Bool) -> Void
-    let onSaveSearch: (String) -> Void
-    let onOpenFolderInTerminal: () -> Void
-    let onNewFolder: () -> Void
     let onAction: (FileItem, FileItemAction) -> Void
     let onBackgroundAction: (FolderBackgroundAction, URL) -> Void
     let onDrop: ([URL], URL) -> Void
     @Binding var toolbarSearchModel: SearchModel?
 
     @State private var preparedItems: PreparedItems?
+    @State private var backgroundImage: NSImage?
     @State private var paneCommentedNames: Set<String>?
-    @State private var isDuplicateScanRunning = false
-    @State private var duplicateScanTask: Task<Void, Never>?
-    @State private var duplicateScanResult: DuplicateScanResult?
-    @State private var duplicateScanRoot: URL?
-    @State private var isDuplicateResultsPresented = false
-    @State private var duplicateScanError: String?
-    @State private var isDuplicateErrorPresented = false
+    @State private var pinnedPaths = Set<String>()
+    @State private var pinnedStoreError: String?
 
     private struct PresentationKey: Equatable, Sendable {
         let tabID: UUID
@@ -46,35 +41,22 @@ struct ContentArea: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BrowserToolbar(
-                tab: tab,
-                window: window,
-                onSearch: { text, scope, naturalLanguage in
-                    onSearch(text, scope, naturalLanguage)
-                },
-                onSaveSearch: { name in
-                    onSaveSearch(name)
-                },
-                onFindDuplicates: {
-                    scanForDuplicates()
-                },
-                onOpenFolderInTerminal: onOpenFolderInTerminal,
-                duplicateScanRunning: isDuplicateScanRunning,
-                onNewFolder: {
-                    onNewFolder()
-                },
-                toolbarSearchModel: $toolbarSearchModel
-            )
             Group {
                 if let toolbarSearchModel {
-                    SearchPanelView(model: toolbarSearchModel) {
+                    SearchPanelView(model: toolbarSearchModel, browserTab: tab) {
                         tab.navigate(to: .folder($0))
                     }
                 } else {
                     stateView
+                        .environment(\.rbwmTextScale, contentTextScale)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                contentBackground
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
             .background(Color.clear.contentShape(Rectangle()))
             .contextMenu {
                 if let folderURL = currentFolderURL {
@@ -83,6 +65,11 @@ struct ContentArea: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear(perform: loadBackgroundImage)
+        .task {
+            await refreshPinnedItems()
+        }
+        .onChange(of: window.backgroundImagePath) { _, _ in loadBackgroundImage() }
         .onChange(of: tab.location) { _, location in
             if case .search(let query) = location {
                 let root = query.root ?? toolbarSearchModel?.root ?? FileManager.default.homeDirectoryForCurrentUser
@@ -101,32 +88,29 @@ struct ContentArea: View {
                 toolbarSearchModel = nil
             }
         }
-        .onDisappear { duplicateScanTask?.cancel() }
         .task(id: commentLookupKey) {
             await refreshPaneComments()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
             Task { await refreshPaneComments() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .rbwmFindDuplicates)) { _ in
-            scanForDuplicates()
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmStorePinnedItemsChanged)) { _ in
+            Task { await refreshPinnedItems() }
         }
-        .sheet(isPresented: $isDuplicateResultsPresented) {
-            if let duplicateScanResult, let duplicateScanRoot {
-                DuplicateResultsSheet(root: duplicateScanRoot, result: duplicateScanResult)
-            }
-        }
-        .alert("Duplicate Scan", isPresented: $isDuplicateErrorPresented) {
-            Button("OK", role: .cancel) {}
+        .alert("Pinned Items", isPresented: Binding(
+            get: { pinnedStoreError != nil },
+            set: { if !$0 { pinnedStoreError = nil } }
+        )) {
+            Button("OK", role: .cancel) { pinnedStoreError = nil }
         } message: {
-            Text(duplicateScanError ?? "The duplicate scan could not be completed.")
+            Text(pinnedStoreError ?? "")
         }
         .task(id: presentationKey) {
             let key = presentationKey
             let items = tab.items
-            let filters = tab.filters
+            let filters = tab.location == .pinned ? FilterSet() : tab.filters
             let activeGitStatus = FeatureFlags.gitEnabled ? gitStatus : nil
-            let activeCommentedNames = effectiveCommentedNames
+            let activeCommentedNames = tab.location == .pinned ? [] : effectiveCommentedNames
             let worker = Task.detached(priority: .utility) {
                 guard !Task.isCancelled else {
                     return PreparedItems(key: key, sorted: [], folders: [], files: [])
@@ -230,7 +214,7 @@ struct ContentArea: View {
             query.root
         case .smartFolder(let savedSearch):
             savedSearch.query.root
-        case .recents, .tag:
+        case .pinned, .recents:
             nil
         }
     }
@@ -252,31 +236,13 @@ struct ContentArea: View {
         }
     }
 
-    private func scanForDuplicates() {
-        guard case .folder(let root) = tab.location, !isDuplicateScanRunning else { return }
-        isDuplicateScanRunning = true
-        duplicateScanResult = nil
-        duplicateScanRoot = root
-        duplicateScanTask = Task {
-            defer {
-                isDuplicateScanRunning = false
-                duplicateScanTask = nil
-            }
-            do {
-                let result = try await DuplicateDetectionService().scan(
-                    in: root,
-                    includingHidden: window.showHidden
-                )
-                guard !Task.isCancelled else { return }
-                duplicateScanResult = result
-                isDuplicateResultsPresented = true
-            } catch is CancellationError {
-                // A cancelled scan leaves the current browser state untouched.
-            } catch {
-                guard !Task.isCancelled else { return }
-                duplicateScanError = error.localizedDescription
-                isDuplicateErrorPresented = true
-            }
+    @MainActor
+    private func refreshPinnedItems() async {
+        do {
+            let urls = try await PinnedStore.shared.pinnedURLs()
+            pinnedPaths = Set(urls.map { $0.standardizedFileURL.path })
+        } catch {
+            pinnedStoreError = error.localizedDescription
         }
     }
 
@@ -287,18 +253,55 @@ struct ContentArea: View {
         }
     }
 
+    private var contentTextScale: CGFloat {
+        (window.textSize / 12) * baseTextScale
+    }
+
+    @ViewBuilder
+    private var contentBackground: some View {
+        switch window.backgroundStyle {
+        case .default:
+            Color.clear
+        case .colour:
+            Color(hex: window.backgroundColor) ?? .white
+        case .picture:
+            if let backgroundImage {
+                Image(nsImage: backgroundImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color.clear
+            }
+        }
+    }
+
+    private func loadBackgroundImage() {
+        guard let path = window.backgroundImagePath else {
+            backgroundImage = nil
+            return
+        }
+        backgroundImage = NSImage(contentsOfFile: path)
+    }
+
     @ViewBuilder
     private var folderView: some View {
         if let preparedItems, preparedItems.key == presentationKey {
             let selection = Bindable(tab).selection
-            switch tab.viewMode {
+            switch tab.location == .pinned ? .grid : tab.viewMode {
             case .grid:
                 GridContentView(
                     folders: preparedItems.folders,
                     files: preparedItems.files,
+                    tabID: tab.id,
                     selection: selection,
                     cardSize: cardSize,
                     cornerStyle: window.cornerStyle,
+                    gridSpacing: window.gridSpacing,
+                    labelPosition: window.labelPosition,
+                    showItemInfo: window.showItemInfo,
+                    showIconPreview: window.showIconPreview,
+                    pinnedPaths: pinnedPaths,
+                    pinnedHomepageGroups: tab.location == .pinned,
                     folderURL: currentFolderURL,
                     onOpen: onOpen,
                     onAction: onAction,
@@ -308,9 +311,11 @@ struct ContentArea: View {
             case .list:
                 ListContentView(
                     items: preparedItems.sorted,
+                    tabID: tab.id,
                     selection: selection,
                     gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
                     cardSize: cardSize,
+                    pinnedPaths: pinnedPaths,
                     folderURL: currentFolderURL,
                     onOpen: onOpen,
                     onAction: onAction,
@@ -319,18 +324,21 @@ struct ContentArea: View {
             case .columns:
                 ColumnsContentView(
                     items: preparedItems.sorted,
+                    tabID: tab.id,
                     selection: selection,
                     onOpen: onOpen,
                     onAction: onAction,
                     cardSize: cardSize,
                     cornerStyle: window.cornerStyle,
+                    pinnedPaths: pinnedPaths,
                     folderURL: currentFolderURL,
                     onBackgroundAction: onBackgroundAction,
                     showHidden: window.showHidden,
                     sortKey: tab.sortKey,
                     sortAscending: tab.sortAscending,
                     filters: tab.filters,
-                    gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil
+                    gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
+                    backgroundStyle: window.backgroundStyle
                 )
             }
         } else {

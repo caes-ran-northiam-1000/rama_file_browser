@@ -16,7 +16,6 @@ enum FilterSetFiltering {
 
         // Resolve values that are constant for the whole listing once, not once per row.
         let dateContext = DateFilterContext(now: now)
-        let tagSearchTerms = filters.tags.map(TagService.finderName(for:))
 
         return items.filter { item in
             if !filters.types.isEmpty && !filters.types.contains(where: { matchesType(item, filter: $0) }) {
@@ -25,9 +24,6 @@ enum FilterSetFiltering {
             if let dateFilter = filters.date,
                !dateContext.matches(item.modified, filter: dateFilter) { return false }
             if let sizeFilter = filters.size, !matchesSize(item, filter: sizeFilter) { return false }
-            if !tagSearchTerms.isEmpty && !item.tagNames.contains(where: { tagName in
-                tagSearchTerms.contains { tagName.localizedCaseInsensitiveContains($0) }
-            }) { return false }
             if gitEnabled, !filters.git.isEmpty,
                !matchesGit(item, filters: filters.git, status: gitStatus) { return false }
             if commentsEnabled, let commentFilter = filters.comments {

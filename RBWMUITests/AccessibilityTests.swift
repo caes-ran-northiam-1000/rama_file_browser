@@ -33,24 +33,6 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(app.buttons["Quick Actions"].exists)
         XCTAssertTrue(app.buttons["Search files"].exists)
         XCTAssertTrue(app.buttons["Open folder in Terminal"].exists)
-        XCTAssertTrue(app.buttons["Find Duplicates"].exists)
-    }
-
-    func testDuplicateScanShowsReadOnlyResults() throws {
-        let app = XCUIApplication()
-        try launchInTemporaryFolder(app)
-
-        let folder = try XCTUnwrap(temporaryFolder)
-        let first = folder.appendingPathComponent("first.txt")
-        let second = folder.appendingPathComponent("second.txt")
-        try Data("same content".utf8).write(to: first)
-        try Data("same content".utf8).write(to: second)
-
-        app.buttons["Find Duplicates"].click()
-        XCTAssertTrue(app.staticTexts["Duplicate Files"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["2 identical files"].waitForExistence(timeout: 5))
-        XCTAssertEqual(try Data(contentsOf: first), Data("same content".utf8))
-        XCTAssertEqual(try Data(contentsOf: second), Data("same content".utf8))
     }
 
     func testTerminalFolderButtonHasExplicitAccessibleName() throws {

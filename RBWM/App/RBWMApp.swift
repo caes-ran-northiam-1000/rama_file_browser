@@ -40,6 +40,17 @@ struct RBWMApp: App {
             AppCommands()
         }
 
+        WindowGroup("Tab", for: DetachedTabWindow.self) { $target in
+            if let target {
+                DetachedTabWindowRoot(detachedWindow: target)
+            } else {
+                EmptyView()
+            }
+        }
+        .commands {
+            AppCommands()
+        }
+
         // Independent search windows
         WindowGroup("Search", for: SearchWindow.self) { $target in
             if let target {
@@ -112,6 +123,29 @@ private struct FolderWindowRoot: View {
             let startLocation = Location.folder(folderWindow.url)
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
             windowModel = WindowModel(initialTab: initialTab, sessionID: sessionID)
+        }
+    }
+}
+
+@MainActor
+private struct DetachedTabWindowRoot: View {
+    let detachedWindow: DetachedTabWindow
+
+    @State private var windowModel: WindowModel?
+
+    var body: some View {
+        Group {
+            if let windowModel {
+                MainView(window: windowModel)
+            } else {
+                ProgressView()
+                    .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
+            }
+        }
+        .task {
+            guard windowModel == nil else { return }
+            let tab = TabModel(snapshot: detachedWindow.snapshot)
+            windowModel = WindowModel(initialTab: tab, sessionID: detachedWindow.id.uuidString)
         }
     }
 }

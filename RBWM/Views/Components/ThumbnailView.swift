@@ -21,10 +21,7 @@ struct ThumbnailView: View {
                     .frame(width: size, height: size)
                     .accessibilityLabel("Preview of \(item.name)")
             } else {
-                FileGlyph(
-                    glyph: item.isDirectory ? FileGlyphMapping.folder : FileGlyphMapping.generic,
-                    size: size
-                )
+                SystemFileIcon(item: item, size: size)
             }
         }
         .task(id: requestID) {

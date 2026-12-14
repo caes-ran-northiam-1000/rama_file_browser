@@ -74,40 +74,6 @@ struct SearchService: Sendable {
         return all
     }
 
-    func search(
-        tag: String,
-        under root: URL = FileManager.default.homeDirectoryForCurrentUser,
-        showHidden: Bool = false,
-        limit: Int = SearchService.defaultLimit
-    ) async throws -> [FileItem] {
-        let worker = Task.detached(priority: .utility) {
-            let options: FileManager.DirectoryEnumerationOptions = showHidden
-                ? [.skipsPackageDescendants]
-                : [.skipsPackageDescendants, .skipsHiddenFiles]
-            let enumerator = FileManager.default.enumerator(
-                at: root,
-                includingPropertiesForKeys: FileSystemService.keys,
-                options: options
-            )
-            var matches: [FileItem] = []
-            while let url = enumerator?.nextObject() as? URL {
-                try Task.checkCancellation()
-                guard let item = try? FileItem(url: url) else { continue }
-                if item.tagNames.contains(where: { $0.localizedCaseInsensitiveContains(tag) }) {
-                    matches.append(item)
-                    // Same bound the streaming search applies, so a tag over a large home folder stays responsive.
-                    if matches.count >= limit { break }
-                }
-            }
-            return matches
-        }
-        return try await withTaskCancellationHandler {
-            try await worker.value
-        } onCancel: {
-            worker.cancel()
-        }
-    }
-
     // MARK: Worker
 
     private struct SearchContext {

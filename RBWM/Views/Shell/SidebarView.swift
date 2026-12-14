@@ -16,7 +16,13 @@ struct SidebarView: View {
     let onDropIntoFavorite: ([URL], URL) -> Void
 
     @Environment(\.rbwmTextScale) private var textScale
-    @State private var navigationExpanded = true
+    @Environment(\.rbwmFontFace) private var fontFace
+    @AppStorage("rbwm.sidebar.navigationExpanded") private var navigationExpanded = true
+    @AppStorage("rbwm.sidebar.devicesExpanded") private var devicesExpanded = true
+    @AppStorage("rbwm.sidebar.ramaExpanded") private var ramaExpanded = true
+    @AppStorage("rbwm.sidebar.favoritesExpanded") private var favoritesExpanded = true
+    @AppStorage("rbwm.sidebar.recentExpanded") private var recentExpanded = true
+    @AppStorage("rbwm.sidebar.smartFoldersExpanded") private var smartFoldersExpanded = true
     @State private var volumes: [SidebarVolume] = []
     @State private var favoriteNames: [URL: String] = [:]
     @State private var customFavorites: [URL] = []
@@ -28,12 +34,6 @@ struct SidebarView: View {
         let title: String
         let url: URL
         var id: URL { url }
-    }
-
-    private struct TagShortcut: Identifiable {
-        let alias: String
-        let color: TagColor
-        var id: String { alias }
     }
 
     /// Favorites from design part 2. Drag-to-add is specified in D22 to D26.
@@ -51,28 +51,16 @@ struct SidebarView: View {
         ]
     }()
 
-    /// Tag aliases from D7. Each one opens the standard Finder color.
-    private static let tags: [TagShortcut] = [
-        TagShortcut(alias: "Mercury", color: .mercury),
-        TagShortcut(alias: "Venus", color: .venus),
-        TagShortcut(alias: "Earth", color: .earth),
-        TagShortcut(alias: "Mars", color: .mars),
-        TagShortcut(alias: "Jupiter", color: .jupiter),
-        TagShortcut(alias: "Saturn", color: .saturn),
-        TagShortcut(alias: "Uranus", color: .uranus),
-        TagShortcut(alias: "Neptune", color: .neptune),
-        TagShortcut(alias: "Pluto", color: .pluto)
-    ]
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 Button { navigationExpanded.toggle() } label: {
                     HStack {
-                        Text("NAVIGATION").font(.caption2.weight(.semibold))
+                        Text("NAVIGATION")
+                            .font(MainFontCatalog.font(faceName: fontFace, size: 11, weight: .semibold))
                         Spacer()
                         Image(systemName: navigationExpanded ? "chevron.down" : "chevron.right")
-                            .font(.caption2)
+                            .font(MainFontCatalog.font(faceName: fontFace, size: 11))
                     }
                     .foregroundStyle(Color.textSecondary)
                     .padding(.horizontal, 8)
@@ -80,60 +68,65 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
 
                 if navigationExpanded {
-                    sectionTitle("Devices")
-                    ForEach(volumes) { volume in
-                        row(volume.name, symbol: "externaldrive", location: .folder(volume.url))
+                    sectionHeader("Devices", expanded: $devicesExpanded)
+                    if devicesExpanded {
+                        ForEach(volumes) { volume in
+                            row(volume.name, symbol: "externaldrive", location: .folder(volume.url))
+                        }
                     }
 
-                    Text("Favorites")
-                        .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
-                        .padding(.top, 10)
-                        .padding(.horizontal, 8)
+                    sectionHeader("Rama", expanded: $ramaExpanded)
+                    if ramaExpanded {
+                        row("Pin Me Homepage", symbol: "pin", location: .pinned)
+                    }
+
+                    sectionHeader("Favorites", expanded: $favoritesExpanded)
                         .dropDestination(for: URL.self) { urls, _ in
                             guard !urls.isEmpty else { return false }
                             Task { await addFavorites(urls) }
                             return true
                         }
-                    ForEach(Self.favorites) { shortcut in
-                        row(shortcut.title, symbol: "folder", location: .folder(shortcut.url))
-                    }
-                    ForEach(customFavorites, id: \.self) { favorite in
-                        row(favoriteNames[favorite] ?? favorite.lastPathComponent, symbol: "folder.badge.plus", location: .folder(favorite))
-                            .draggable(favorite)
-                            .dropDestination(for: URL.self) { urls, _ in
-                                guard let source = urls.first else { return false }
-                                if customFavorites.contains(source) {
-                                    Task { await moveFavorite(source, before: favorite) }
-                                } else {
-                                    onDropIntoFavorite(urls, favorite)
+                    if favoritesExpanded {
+                        ForEach(Self.favorites) { shortcut in
+                            row(shortcut.title, symbol: "folder", location: .folder(shortcut.url))
+                        }
+                        ForEach(customFavorites, id: \.self) { favorite in
+                            row(favoriteNames[favorite] ?? favorite.lastPathComponent, symbol: "folder.badge.plus", location: .folder(favorite))
+                                .draggable(favorite)
+                                .dropDestination(for: URL.self) { urls, _ in
+                                    guard let source = urls.first else { return false }
+                                    if customFavorites.contains(source) {
+                                        Task { await moveFavorite(source, before: favorite) }
+                                    } else {
+                                        onDropIntoFavorite(urls, favorite)
+                                    }
+                                    return true
                                 }
-                                return true
-                            }
-                            .contextMenu {
-                                Button("Remove from Favorites", role: .destructive) {
-                                    Task { await removeFavorite(favorite) }
+                                .contextMenu {
+                                    Button("Remove from Favorites", role: .destructive) {
+                                        Task { await removeFavorite(favorite) }
+                                    }
                                 }
-                            }
+                        }
                     }
 
-                    sectionTitle("Recent")
-                    row("Recent", symbol: "clock", location: .recents)
+                    sectionHeader("Recent", expanded: $recentExpanded)
+                    if recentExpanded {
+                        row("Recent", symbol: "clock", location: .recents)
+                    }
 
-                    sectionTitle("Smart Folders")
-                    ForEach(savedSearches) { savedSearch in
-                        row(savedSearch.name, symbol: "folder.badge.magnifyingglass", location: .smartFolder(savedSearch))
-                            .contextMenu {
-                                Button("Delete Smart Folder", role: .destructive) {
-                                    onDeleteSavedSearch(savedSearch)
+                    sectionHeader("Smart Folders", expanded: $smartFoldersExpanded)
+                    if smartFoldersExpanded {
+                        ForEach(savedSearches) { savedSearch in
+                            row(savedSearch.name, symbol: "folder.badge.magnifyingglass", location: .smartFolder(savedSearch))
+                                .contextMenu {
+                                    Button("Delete Smart Folder", role: .destructive) {
+                                        onDeleteSavedSearch(savedSearch)
+                                    }
                                 }
-                            }
+                        }
                     }
 
-                    sectionTitle("Tags")
-                    ForEach(Self.tags) { tag in
-                        row(tag.alias, symbol: "tag", location: .tag(TagService.finderName(for: tag.color)))
-                    }
                 }
             }
             .padding(8)
@@ -201,12 +194,24 @@ struct SidebarView: View {
         }
     }
 
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
+    private func sectionHeader(_ text: String, expanded: Binding<Bool>) -> some View {
+        Button {
+            expanded.wrappedValue.toggle()
+        } label: {
+            HStack {
+                Text(text)
+                    .font(MainFontCatalog.font(faceName: fontFace, size: 12))
+                Spacer()
+                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
+                    .font(MainFontCatalog.font(faceName: fontFace, size: 10))
+            }
             .foregroundStyle(Color.textSecondary)
-            .padding(.top, 10)
-            .padding(.horizontal, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
+        .padding(.top, 10)
+        .padding(.horizontal, 8)
     }
 
     private func row(_ title: String, symbol: String, location: Location) -> some View {
@@ -219,7 +224,11 @@ struct SidebarView: View {
                 Image(systemName: symbol)
             }
             Text(title)
-                .font(.system(size: 15.6 * textScale, weight: isCurrent ? .semibold : .regular))
+                .font(MainFontCatalog.font(
+                    faceName: fontFace,
+                    size: 15.6 * textScale,
+                    weight: isCurrent ? .semibold : .regular
+                ))
                 .foregroundStyle(Color.textPrimary)
             Spacer()
         }
@@ -228,7 +237,7 @@ struct SidebarView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             isCurrent ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            in: Capsule()
         )
         .onTapGesture { onSelect(location) }
         .onHover { hovered in

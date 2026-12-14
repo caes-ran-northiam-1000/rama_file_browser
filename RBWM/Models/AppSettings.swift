@@ -30,7 +30,6 @@ struct AppSettings: Codable, Equatable, Sendable {
     var iconStyle: IconStyle = .glyph
     var textSize: TextSize = .medium
     var showHidden = false
-    var tagNames: [TagColor: String] = [:]
     var quickActions: [QuickAction] = []
     var terminalAutoFollow = true
     var terminalAutoGitStatus = true

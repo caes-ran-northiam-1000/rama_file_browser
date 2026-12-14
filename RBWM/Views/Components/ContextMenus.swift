@@ -5,15 +5,22 @@ struct FileItemContextMenu: View {
     let item: FileItem
     let onAction: (FileItem, FileItemAction) -> Void
     let onQuickLook: ((FileItem) -> Void)?
+    var isPinned = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        Button(isPinned ? "Unpin" : "Pin me", systemImage: isPinned ? "pin.slash" : "pin") {
+            onAction(item, isPinned ? .unpin : .pin)
+        }
         if item.isDirectory {
             Button("Open in New Tab", systemImage: "plus.square.on.square") {
                 onAction(item, .openInNewTab)
             }
             Button("Open in New Window", systemImage: "square.split.2x1") {
                 openWindow(value: FolderWindow(url: item.url))
+            }
+            Button("Open in New Terminal", systemImage: "terminal") {
+                onAction(item, .openInTerminal)
             }
             Button("Add to Favorites", systemImage: "star") {
                 onAction(item, .addToFavorites)
@@ -41,23 +48,11 @@ struct FileItemContextMenu: View {
         ShareLink(item: item.url) {
             Label("Share…", systemImage: "square.and.arrow.up")
         }
-        Menu("Add Finder Tag") {
-            ForEach(TagColor.allCases, id: \.self) { color in
-                Button {
-                    onAction(item, .addTag(color))
-                } label: {
-                    Label {
-                        Text(TagService.finderName(for: color))
-                    } icon: {
-                        Circle().fill(color.swatch).frame(width: 10, height: 10)
-                    }
-                }
-            }
-        }
         Button("Quick Actions", systemImage: "bolt") { onAction(item, .quickActions) }
         Button("Reveal in Finder") { onAction(item, .reveal) }
         Button("Copy Path") { onAction(item, .copyPath) }
     }
+
 }
 
 struct FolderBackgroundContextMenu: View {

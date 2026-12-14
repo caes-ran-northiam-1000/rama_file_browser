@@ -6,6 +6,8 @@ struct SettingsView: View {
     @AppStorage("rbwm.cardSize") private var cardSize = CardSizePreset.medium.rawValue
     @AppStorage("rbwm.cornerStyle") private var cornerStyle = CornerStyle.medium.rawValue
     @AppStorage("rbwm.textSize") private var textSize = TextSize.medium.rawValue
+    @AppStorage("rbwm.mainFontFamily") private var mainFontFamily = MainFontCatalog.systemFamily
+    @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
     @AppStorage("rbwm.commentsDisplayName") private var commentsDisplayName = NSUserName()
     @AppStorage("rbwm.quickActionsJSON") private var quickActionsJSON = "[]"
@@ -34,8 +36,16 @@ struct SettingsView: View {
             }
             quickActionSettings
                 .tabItem { Label("Quick Actions", systemImage: "bolt") }
+            infoSettings
+                .tabItem { Label("Info", systemImage: "info.circle") }
         }
-        .onAppear(perform: loadQuickActions)
+        .environment(\.rbwmFontFace, mainFontFace)
+        .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
+        .onAppear {
+            loadQuickActions()
+            normalizeMainFontFace()
+        }
+        .onChange(of: mainFontFamily) { _, _ in normalizeMainFontFace() }
         .onChange(of: quickActions) { _, _ in saveQuickActions() }
         .padding(16)
         .frame(width: 560, height: 430)
@@ -56,6 +66,41 @@ struct SettingsView: View {
         .padding(16)
     }
 
+    private var infoSettings: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "folder.fill")
+                .font(.system(size: 42))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text("Rama File Browser")
+                .font(.title2.weight(.semibold))
+            Text("Version \(appVersion) (\(appBuild))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Divider()
+            VStack(alignment: .leading, spacing: 10) {
+                Text("A native, local-first macOS file browser.")
+                    .font(.headline)
+                Text("Browse and organize files with Grid, List and Columns views, search, filters, favorites and pinned items.")
+                Text("Your files stay in their original locations. Preferences and browser metadata are stored locally; the app does not run background telemetry.")
+                Text("Requires macOS 26 or later.")
+            }
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
+    }
+
+    private var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
+    }
+
     private var appearanceSettings: some View {
         Form {
             Picker("Icon size", selection: $cardSize) {
@@ -74,8 +119,37 @@ struct SettingsView: View {
                 Text("Medium").tag(TextSize.medium.rawValue)
                 Text("Large").tag(TextSize.large.rawValue)
             }
+            Picker("Main font", selection: $mainFontFamily) {
+                Text(MainFontCatalog.systemFamily).tag(MainFontCatalog.systemFamily)
+                ForEach(MainFontCatalog.availableFamilies, id: \.self) { family in
+                    Text(family).tag(family)
+                }
+            }
+            .accessibilityIdentifier("settings.mainFontFamily")
+            Picker("Font variant", selection: $mainFontFace) {
+                ForEach(MainFontCatalog.faces(for: mainFontFamily)) { face in
+                    Text(face.displayName).tag(face.postScriptName)
+                }
+            }
+            .accessibilityIdentifier("settings.mainFontFace")
+            Text("The quick brown fox jumps over the lazy dog")
+                .font(MainFontCatalog.font(faceName: mainFontFace, size: 14))
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
+    }
+
+    private func normalizeMainFontFace() {
+        let faces = MainFontCatalog.faces(for: mainFontFamily)
+        guard !faces.isEmpty else {
+            mainFontFamily = MainFontCatalog.systemFamily
+            mainFontFace = MainFontCatalog.systemRegularFace
+            return
+        }
+        guard !faces.contains(where: { $0.postScriptName == mainFontFace }) else { return }
+        mainFontFace = faces.first {
+            $0.displayName.localizedCaseInsensitiveContains("regular")
+        }?.postScriptName ?? faces[0].postScriptName
     }
 
     private var terminalSettings: some View {

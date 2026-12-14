@@ -20,17 +20,16 @@
 | M7 — Comments | Implemented in source; multi-process and user workflow verification required | Folder-local comments, replies, oldest-first display, owner-only edit/delete, rename migration, local persistence and advisory per-folder process lock. |
 | M8 — Menus and shortcuts | Implemented in source; manual shortcut verification required | Menu commands, centralized shortcut registry with uniqueness test, context menus, file-opening panel and Finder Services entry. |
 | M9 — Alternate views | Implemented in source; visual verification required | Grid, List, Columns, shared sorting, selection and context actions. |
-| M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/tag/comment filters; persisted Smart Folders and Recents. |
+| M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; hidden-file option; type/date/size/comment filters; persisted Smart Folders and Recents. |
 | M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with bounded text/details, search/type filter/formula-neutralized CSV export/clear and inspector. |
 | M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
-| M13 — Advanced file management | Implemented in source; macOS verification required | Read-only duplicate detector (size + streaming SHA-256), extended metadata inspector and expanded activity history. |
+| M13 — Advanced file management | Implemented in source; macOS verification required | Extended metadata inspector and expanded activity history. |
 | M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 Apple Silicon CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
 
 ## Safety characteristics
 
 - File removal uses the macOS Bin; there is no permanent-delete action in the browser.
 - Batch rename validates the preview, stages sources through temporary names and attempts rollback on failure.
-- Duplicate detection is informational and read-only. It does not delete, move, or rewrite duplicates.
 - Metadata inspection reads filesystem metadata and does not read the underlying document contents.
 - Git discard is limited to tracked working-tree changes. Untracked items are moved to the Bin after confirmation. git clean is never invoked.
 - Git Pull is fast-forward only.
@@ -55,4 +54,4 @@ The supplied notes refer to rbwm_file_browser_design.txt v1.1 and Coding Agent B
 
 ## Latest hardening pass (caes)
 
-The current hardening work adds bounded activity payloads and spreadsheet-safe CSV export; private Application Support permissions and safe persistence filename validation; atomic backup replacement; archive staging; duplicate-scan consistency checks; metadata fallback behavior; strict-lint fixes; safe rollback for cyclic batch renames; stale directory-watcher callback guards; a Spotlight empty-result fast path; and lower repeated work in filter and Git-status sort pipelines. Regression and opt-in performance tests cover these paths. These are source changes, not claims of a successful macOS build or test run.
+The current hardening work adds bounded activity payloads and spreadsheet-safe CSV export; private Application Support permissions and safe persistence filename validation; atomic backup replacement; archive staging; metadata fallback behavior; strict-lint fixes; safe rollback for cyclic batch renames; stale directory-watcher callback guards; a Spotlight empty-result fast path; and lower repeated work in filter and Git-status sort pipelines. Regression and opt-in performance tests cover these paths. These are source changes, not claims of a successful macOS build or test run.

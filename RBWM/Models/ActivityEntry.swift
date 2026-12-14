@@ -3,7 +3,7 @@ import Foundation
 /// One line in the activity log. ActivityLog retains at most 500 bounded entries.
 struct ActivityEntry: Identifiable, Codable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Codable, Sendable {
-        case open, copy, tag, comment, commit, createFolder, rename, duplicate, moveToBin, move, quickAction
+        case open, copy, comment, commit, createFolder, rename, duplicate, moveToBin, move, quickAction
     }
 
     let id: UUID
@@ -35,7 +35,6 @@ extension ActivityEntry.Kind {
         switch self {
         case .open: "Opened"
         case .copy: "Copied"
-        case .tag: "Tagged"
         case .comment: "Commented"
         case .commit: "Committed"
         case .createFolder: "Created folder"

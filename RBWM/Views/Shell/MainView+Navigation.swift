@@ -64,6 +64,151 @@ extension MainView {
         window.persistSession()
     }
 
+    func performBrowserCommand(_ command: BrowserCommand, in tab: TabModel) {
+        switch command {
+        case .navigate, .back, .forward, .openParent, .openSelected, .focusGoToFolder:
+            performNavigationCommand(command, in: tab)
+        case .toggleHidden, .toggleStatusBar, .toggleToolbar, .toggleTabBar, .viewOptions, .connectToServer:
+            performViewCommand(command, in: tab)
+        default:
+            performFileCommand(command, in: tab)
+        }
+    }
+
+    private func performNavigationCommand(_ command: BrowserCommand, in tab: TabModel) {
+        switch command {
+        case .navigate(let location):
+            if case .folder(let url) = location {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+                      isDirectory.boolValue else {
+                    showErrorMessage(String(localized: "That location is not an available folder."))
+                    return
+                }
+            }
+            tab.navigate(to: location)
+        case .back:
+            tab.goBack()
+        case .forward:
+            tab.goForward()
+        case .openParent:
+            tab.goUp()
+        case .openSelected:
+            for item in selectedItems(in: tab) { open(item, in: tab) }
+        case .focusGoToFolder:
+            NotificationCenter.default.post(name: .rbwmFocusGoToFolder, object: tab.id)
+        default:
+            break
+        }
+    }
+
+    private func performViewCommand(_ command: BrowserCommand, in tab: TabModel) {
+        switch command {
+        case .toggleHidden:
+            window.showHidden.toggle()
+            Task { await load(tab, recordRecent: false) }
+        case .toggleStatusBar:
+            window.showStatusBar.toggle()
+        case .toggleToolbar:
+            window.showToolbar.toggle()
+        case .toggleTabBar:
+            window.showTabBar.toggle()
+        case .viewOptions:
+            window.showViewOptions.toggle()
+        case .connectToServer:
+            isConnectServerPresented = true
+        default:
+            break
+        }
+    }
+
+    func performFileCommand(_ command: BrowserCommand, in tab: TabModel) {
+        switch command {
+        case .copy, .cut, .paste, .movePaste:
+            performClipboardCommand(command, in: tab)
+        case .duplicate, .moveToBin, .emptyTrash, .rename, .selectAll, .quickLook, .print, .showOriginal,
+             .newFolderWithSelection:
+            performSelectionCommand(command, in: tab)
+        default:
+            break
+        }
+    }
+
+    private func performClipboardCommand(_ command: BrowserCommand, in tab: TabModel) {
+        switch command {
+        case .copy:
+            copySelection(in: tab)
+        case .cut:
+            copySelection(in: tab, cut: true)
+        case .paste:
+            pasteSelection(in: tab)
+        case .movePaste:
+            pasteSelection(in: tab, moving: true)
+        default:
+            break
+        }
+    }
+
+    private func performSelectionCommand(_ command: BrowserCommand, in tab: TabModel) {
+        switch command {
+        case .duplicate:
+            duplicateSelection(in: tab)
+        case .moveToBin:
+            requestTrash(selectedItems(in: tab), in: tab)
+        case .emptyTrash:
+            isEmptyTrashConfirmationPresented = true
+        case .rename:
+            let items = selectedItems(in: tab)
+            guard items.count == 1, let item = items.first else {
+                showErrorMessage(String(localized: "Select one item to rename."))
+                return
+            }
+            beginRename(item, in: tab)
+        case .selectAll:
+            tab.selection = Set(tab.items.map(\.id))
+        case .quickLook:
+            guard let item = selectedItems(in: tab).first else { return }
+            NotificationCenter.default.post(
+                name: .rbwmQuickLookSelected,
+                object: QuickLookRequest(tabID: tab.id, url: item.url)
+            )
+        case .print:
+            printSelection(in: tab)
+        case .showOriginal:
+            showOriginalSelection(in: tab)
+        case .newFolderWithSelection:
+            guard case .folder(let folderURL) = tab.location else {
+                showErrorMessage(String(localized: "Create a folder while browsing a real folder."))
+                return
+            }
+            pendingFolderContentsURLs = selectedItems(in: tab).map(\.url)
+            beginCreateFolder(in: folderURL, tab: tab)
+        default:
+            break
+        }
+    }
+
+    func detachTab(_ id: TabModel.ID) {
+        guard let index = window.tabs.firstIndex(where: { $0.id == id }) else { return }
+        let tab = window.tabs[index]
+        openWindow(value: DetachedTabWindow(snapshot: tab.snapshot))
+
+        if window.tabs.count > 1 {
+            window.tabs.remove(at: index)
+            if window.selectedTabID == id {
+                window.selectedTabID = window.tabs[max(0, index - 1)].id
+            }
+        } else {
+            let replacement = TabModel(
+                location: .folder(FileManager.default.homeDirectoryForCurrentUser),
+                viewMode: tab.viewMode
+            )
+            window.tabs = [replacement]
+            window.selectedTabID = replacement.id
+        }
+        window.persistSession()
+    }
+
     func performSearch(
         _ text: String,
         scope: SearchScope,
@@ -148,11 +293,11 @@ extension MainView {
         switch location {
         case .folder(let url):
             return try await fileSystem.list(url, showHidden: window.showHidden)
+        case .pinned:
+            return await makeItems(try await PinnedStore.shared.pinnedURLs())
         case .recents:
             try await recentsStore.load()
             return await makeItems(try await recentsStore.resolvedURLs())
-        case .tag(let tagName):
-            return try await searchService.search(tag: tagName, showHidden: window.showHidden)
         case .search(let query):
             return try await searchService.search(query, showHidden: window.showHidden)
         case .smartFolder(let savedSearch):

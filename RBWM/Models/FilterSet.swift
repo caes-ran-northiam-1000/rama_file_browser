@@ -4,9 +4,6 @@ import Foundation
 enum TypeFilter: String, CaseIterable, Codable, Sendable { case documents, images, videos, audio, code, archives }
 enum DateFilter: Hashable, Codable, Sendable { case today, yesterday, pastWeek, pastMonth, custom(ClosedRange<Date>) }
 enum SizeFilter: Hashable, Codable, Sendable { case small, medium, large, custom(ClosedRange<Int64>) }
-enum TagColor: String, CaseIterable, Codable, Sendable {
-    case mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto
-}
 enum GitFilter: String, CaseIterable, Codable, Sendable {
     case modified, new, deleted, staged, committed
 
@@ -22,7 +19,6 @@ struct FilterSet: Hashable, Codable, Sendable {
     var types: Set<TypeFilter> = []
     var date: DateFilter?
     var size: SizeFilter?
-    var tags: Set<TagColor> = []
     var git: Set<GitFilter> = []
     var comments: CommentFilter?
 
@@ -33,7 +29,7 @@ struct FilterSet: Hashable, Codable, Sendable {
     /// Whether any filter would change the listing. Git and comment filters count only while their feature is on.
     /// Taking the flags as parameters lets tests check both states without changing the global flags.
     func hasNoActiveFilters(gitEnabled: Bool, commentsEnabled: Bool) -> Bool {
-        types.isEmpty && date == nil && size == nil && tags.isEmpty
+        types.isEmpty && date == nil && size == nil
             && (!gitEnabled || git.isEmpty)
             && (!commentsEnabled || comments == nil)
     }

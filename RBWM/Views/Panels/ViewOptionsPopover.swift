@@ -1,114 +1,143 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Appearance and visibility controls for the current window.
 /// Inspired by Finder's View Options with enhanced customization.
 struct ViewOptionsPopover: View {
     @Bindable var window: WindowModel
     @Bindable var tab: TabModel
+    @Environment(\.rbwmFontFace) private var fontFace
 
-    @State private var iconSizeValue: Double = 1.5
+    @State private var backgroundImageError: String?
+
+    private let panelWidth: CGFloat = 400
+    private let panelHeight: CGFloat = 560
+    private let panelRadius: CGFloat = 18
+    private let panelPadding: CGFloat = 6
+
+    private var panelShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: panelRadius, style: .continuous)
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // View Mode Section
-                Section(header: sectionHeader("View Mode")) {
-                    Picker("View Mode", selection: $tab.viewMode) {
-                        Label("Grid", systemImage: "square.grid.2x2").tag(ViewMode.grid)
-                        Label("List", systemImage: "list.bullet").tag(ViewMode.list)
-                        Label("Columns", systemImage: "rectangle.split.3x1").tag(ViewMode.columns)
-                    }
-                    .pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 10) {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(.secondary)
+                    Text("View Options")
+                        .font(MainFontCatalog.font(faceName: fontFace, size: 15, weight: .semibold))
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
 
-                Divider()
-
-                // Grouping and Sorting Section
-                Section(header: sectionHeader("Grouping and Sorting")) {
-                    Picker("Sort by", selection: $tab.sortKey) {
-                        ForEach(SortKey.allCases.filter { FeatureFlags.gitEnabled || $0 != .gitStatus }, id: \.self) { key in
-                            Text(sortKeyTitle(for: key)).tag(key)
+                sectionHeader("Layout")
+                row {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("View mode", systemImage: "square.grid.2x2")
+                            .font(MainFontCatalog.font(faceName: fontFace, size: 13, weight: .medium))
+                        Picker("View mode", selection: $tab.viewMode) {
+                            Label("Grid", systemImage: "square.grid.2x2").tag(ViewMode.grid)
+                            Label("List", systemImage: "list.bullet").tag(ViewMode.list)
+                            Label("Columns", systemImage: "rectangle.split.3x1").tag(ViewMode.columns)
                         }
+                        .pickerStyle(.segmented)
                     }
+                }
+                row {
+                    HStack {
+                        Label("Sort by", systemImage: "arrow.up.arrow.down")
+                        Spacer(minLength: 8)
+                        Picker("Sort by", selection: $tab.sortKey) {
+                            ForEach(SortKey.allCases.filter { FeatureFlags.gitEnabled || $0 != .gitStatus }, id: \.self) { key in
+                                Text(sortKeyTitle(for: key)).tag(key)
+                            }
+                        }
+                        .frame(width: 190)
+                    }
+                }
+                row {
                     Toggle("Ascending", isOn: $tab.sortAscending)
                 }
 
-                Divider()
-
-                // Icon and Grid Layout Section
-                Section(header: sectionHeader("Icon and Grid Layout")) {
+                sectionHeader("Grid and Text")
+                row {
                     HStack {
-                        Text("Icon size")
-                        Spacer()
-                        Picker("", selection: $window.cardSize) {
+                        Label("Icon size", systemImage: "square.grid.2x2")
+                        Spacer(minLength: 8)
+                        Picker("Icon size", selection: $window.cardSize) {
                             Text("Small").tag(CardSizePreset.small)
                             Text("Medium").tag(CardSizePreset.medium)
                             Text("Large").tag(CardSizePreset.large)
                         }
                         .pickerStyle(.segmented)
-                        .frame(width: 160)
+                        .frame(width: 190)
                     }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Grid spacing")
-                            Spacer()
-                            Text("\(Int(window.gridSpacing)) pt")
-                                .foregroundStyle(.secondary)
-                                .font(.system(.body, design: .monospaced))
-                        }
+                }
+                row {
+                    HStack(spacing: 10) {
+                        Text("Grid spacing")
                         Slider(value: $window.gridSpacing, in: 8...32, step: 4)
+                        Text("\(Int(window.gridSpacing)) pt")
+                            .foregroundStyle(.secondary)
+                            .font(.system(.body, design: .monospaced))
                     }
                 }
-
-                Divider()
-
-                // Text and Labeling Section
-                Section(header: sectionHeader("Text and Labeling")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Text size")
-                            Spacer()
-                            Text("\(Int(window.textSize)) pt")
-                                .foregroundStyle(.secondary)
-                                .font(.system(.body, design: .monospaced))
-                        }
+                row {
+                    HStack(spacing: 10) {
+                        Text("Text size")
                         Slider(value: $window.textSize, in: 10...24, step: 1)
+                        Text("\(Int(window.textSize)) pt")
+                            .foregroundStyle(.secondary)
+                            .font(.system(.body, design: .monospaced))
                     }
-
-                    Picker("Label position", selection: $window.labelPosition) {
-                        Label("Bottom", systemImage: "square").tag(LabelPosition.bottom)
-                        Label("Right", systemImage: "rectangle").tag(LabelPosition.right)
+                }
+                row {
+                    HStack {
+                        Label("Label position", systemImage: "text.alignleft")
+                        Spacer(minLength: 8)
+                        Picker("Label position", selection: $window.labelPosition) {
+                            Text("Bottom").tag(LabelPosition.bottom)
+                            Text("Right").tag(LabelPosition.right)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 190)
                     }
-                    .pickerStyle(.segmented)
                 }
 
-                Divider()
-
-                // Display Options Section
-                Section(header: sectionHeader("Display Options")) {
+                sectionHeader("Display")
+                row {
                     Toggle("Show item info", isOn: $window.showItemInfo)
+                }
+                row {
                     Toggle("Show icon preview", isOn: $window.showIconPreview)
+                        .disabled(!FeatureFlags.thumbnailsEnabled)
+                        .help(FeatureFlags.thumbnailsEnabled ? "Use Quick Look thumbnails for files in Grid view" : "Quick Look thumbnails are disabled")
+                }
+                row {
                     Toggle("Show hidden files", isOn: $window.showHidden)
+                }
+                row {
                     Toggle("Show path bar", isOn: $window.showPathBar)
                 }
 
-                Divider()
-
-                // Background Section
-                Section(header: sectionHeader("Background")) {
+                sectionHeader("Background")
+                row {
                     Picker("Background", selection: $window.backgroundStyle) {
                         Text("Default").tag(BackgroundStyle.`default`)
                         Text("Colour").tag(BackgroundStyle.colour)
                         Text("Picture").tag(BackgroundStyle.picture)
                     }
                     .pickerStyle(.segmented)
-
-                    if window.backgroundStyle == .colour {
+                }
+                if window.backgroundStyle == .colour {
+                    row {
                         HStack {
                             Text("Colour")
                             Spacer()
-                            ColorPicker("", selection: Binding(
+                            ColorPicker("Background colour", selection: Binding(
                                 get: { Color(hex: window.backgroundColor) ?? .white },
                                 set: { window.backgroundColor = $0.toHex() }
                             ))
@@ -116,30 +145,114 @@ struct ViewOptionsPopover: View {
                         }
                     }
                 }
-
-                Divider()
-
-                // Selection Highlight Section
-                Section(header: sectionHeader("Selection Highlight")) {
-                    Picker("Corner style", selection: $window.cornerStyle) {
-                        Text("8 / 12 pt").tag(CornerStyle.small)
-                        Text("12 / 16 pt").tag(CornerStyle.medium)
-                        Text("16 / 20 pt").tag(CornerStyle.large)
-                        Text("20 / 24 pt").tag(CornerStyle.extraLarge)
+                if window.backgroundStyle == .picture {
+                    row {
+                        HStack {
+                            Text(window.backgroundImagePath.map {
+                                URL(fileURLWithPath: $0).lastPathComponent
+                            } ?? "No image selected")
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Button("Choose Image", action: chooseBackgroundImage)
+                            if window.backgroundImagePath != nil {
+                                Button("Remove") {
+                                    window.backgroundImagePath = nil
+                                    window.backgroundStyle = .`default`
+                                }
+                            }
+                        }
                     }
-                    .pickerStyle(.segmented)
+                }
+
+                sectionHeader("Selection")
+                row {
+                    HStack {
+                        Label("Corner style", systemImage: "circle.dashed")
+                        Spacer(minLength: 8)
+                        Picker("Corner style", selection: $window.cornerStyle) {
+                            Text("Small").tag(CornerStyle.small)
+                            Text("Medium").tag(CornerStyle.medium)
+                            Text("Large").tag(CornerStyle.large)
+                            Text("Extra").tag(CornerStyle.extraLarge)
+                        }
+                        .pickerStyle(.segmented)
+                    }
                 }
             }
-            .padding(16)
+            .padding(8)
         }
-        .frame(width: 320, height: 500)
+        .frame(width: panelWidth - panelPadding * 2, height: panelHeight - panelPadding * 2)
+        .padding(panelPadding)
+        .background(Color(NSColor.windowBackgroundColor), in: panelShape)
+        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.3), lineWidth: 1))
+        .clipShape(panelShape)
+        .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 8)
+        .alert("Unable to Set Background Image", isPresented: Binding(
+            get: { backgroundImageError != nil },
+            set: { if !$0 { backgroundImageError = nil } }
+        )) {
+            Button("OK", role: .cancel) { backgroundImageError = nil }
+        } message: {
+            Text(backgroundImageError ?? "")
+        }
+    }
+
+    @MainActor
+    private func chooseBackgroundImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let source = panel.url else { return }
+
+        let accessed = source.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { source.stopAccessingSecurityScopedResource() }
+        }
+        guard NSImage(contentsOf: source) != nil else {
+            backgroundImageError = "The selected file could not be read as an image."
+            return
+        }
+
+        do {
+            let fileManager = FileManager.default
+            let applicationSupport = try fileManager.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            let backgroundDirectory = applicationSupport
+                .appendingPathComponent("Rama File Browser", isDirectory: true)
+                .appendingPathComponent("Backgrounds", isDirectory: true)
+            try fileManager.createDirectory(at: backgroundDirectory, withIntermediateDirectories: true)
+
+            var destination = backgroundDirectory.appendingPathComponent(UUID().uuidString)
+            if !source.pathExtension.isEmpty {
+                destination.appendPathExtension(source.pathExtension)
+            }
+            try fileManager.copyItem(at: source, to: destination)
+            window.backgroundImagePath = destination.path
+            window.backgroundStyle = .picture
+        } catch {
+            backgroundImageError = error.localizedDescription
+        }
     }
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(.headline, weight: .semibold))
-            .foregroundStyle(.primary)
-            .padding(.bottom, 4)
+            .font(MainFontCatalog.font(faceName: fontFace, size: 11, weight: .semibold))
+            .foregroundStyle(Color.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.top, 10)
+            .padding(.bottom, 3)
+    }
+
+    private func row<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ViewOptionsFormRow<Content> {
+            content()
+        }
     }
 
     private func sortKeyTitle(for key: SortKey) -> String {
@@ -148,9 +261,30 @@ struct ViewOptionsPopover: View {
         case .dateModified: "Date Modified"
         case .size: "Size"
         case .kind: "Kind"
-        case .tags: "Tags"
         case .gitStatus: "Git Status"
         }
+    }
+}
+
+private struct ViewOptionsFormRow<Content: View>: View {
+    let content: Content
+    @State private var isHovered = false
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isHovered ? Color.primary.opacity(0.09) : .clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
 
@@ -183,12 +317,12 @@ extension Color {
 
     func toHex() -> String {
         #if os(macOS)
-        let nsColor = NSColor(self)
+                let components = NSColor(self).usingColorSpace(.deviceRGB)?.cgColor.components
         #else
-        let nsColor = UIColor(self)
+                let components = UIColor(self).cgColor.components
         #endif
 
-        guard let components = nsColor.cgColor.components, components.count >= 3 else {
+                guard let components, components.count >= 3 else {
             return "#FFFFFF"
         }
 

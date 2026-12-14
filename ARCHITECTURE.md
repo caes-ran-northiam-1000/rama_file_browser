@@ -2,7 +2,7 @@
 
 ## Runtime shape
 
-RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritative; source folders are compiled directly, with no web frontend or runtime server. UI state is owned by observable Swift models on the main actor. Filesystem, search, metadata, duplicate hashing and persistence work run in services away from the UI.
+RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritative; source folders are compiled directly, with no web frontend or runtime server. UI state is owned by observable Swift models on the main actor. Filesystem, search, metadata and persistence work run in services away from the UI.
 
 ## Main boundaries
 
@@ -11,7 +11,6 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 | RBWM/Models | Plain data models, Codable session snapshots, filters, locations, activity and Smart Folder definitions. |
 | RBWM/Services/FileSystemService | Folder enumeration, FileItem construction and filesystem error mapping. |
 | RBWM/Services/FileOperations | Safe create, rename, transfer, Bin, compression, duplicate and undo primitives. |
-| RBWM/Services/DuplicateDetectionService | Read-only candidate grouping by size and streaming SHA-256 digest. |
 | RBWM/Services/FileMetadataService | Read-only extended metadata retrieval for the inspector. |
 | RBWM/Services/PersistenceStore | Atomic versioned JSON envelopes, legacy JSON decoding, backup and recovery notice. |
 | RBWM/Services/CommentsStore | Folder-local comments, actor serialization and advisory cross-process locking. |
@@ -19,7 +18,7 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 | RBWM/Services/SearchService and SavedSearchStore | Local search execution and persisted Smart Folder definitions. |
 | RBWM/Views/Shell | Window composition, selected-tab lifecycle, sidebar/inspector sizing and action routing. |
 | RBWM/Views/Content | Grid/List/Columns presentations over a tab's current snapshot. |
-| RBWM/Views/Panels | Comments, metadata, duplicate results, batch rename and activity history. |
+| RBWM/Views/Panels | Comments, metadata, batch rename and activity history. |
 
 ## Window and tab state
 
@@ -39,9 +38,7 @@ Store actors post narrowly named notifications after mutations. Each window obse
 - Transfer validation resolves source and destination symlinks before rejecting a directory transfer into its descendant.
 - Batch rename checks the entire preview, verifies collisions, stages sources under unique temporary names, then finalizes destinations. If staging or finalization fails, rollback first stages every surviving item away from the rename namespace and then restores original names, allowing swaps and longer cycles to recover without transient name collisions.
 - Undo restoration refuses to overwrite a new item occupying the original path.
-- Duplicate detection never modifies content and hashes in bounded chunks rather than loading whole files into memory. It checks file type, size and modification date before and after hashing and rejects files that visibly change during the scan.
 - Compression writes to a unique hidden staging archive and only moves it to the selected final name after successful completion; a destination that appears during compression is not replaced.
-- The duplicate scan omits package descendants and symbolic links; hidden files follow the current preference.
 - Metadata retrieval asks Foundation for resource values and file attributes but does not open document contents.
 
 These safeguards reduce accidental data loss; filesystem races and non-cooperating third-party writers cannot be eliminated completely.
@@ -61,7 +58,7 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 
 ## Search and large-folder work
 
-Global search distinguishes a successful empty Spotlight result from an unavailable Spotlight process. Only the unavailable/error case triggers the local home-directory fallback; an empty successful result returns immediately instead of starting an unnecessary full tree walk. Filtering computes calendar cutoffs and Finder tag labels once per listing. Git-status sort ranks are computed once per item before the comparator runs.
+Global search distinguishes a successful empty Spotlight result from an unavailable Spotlight process. Only the unavailable/error case triggers the local home-directory fallback; an empty successful result returns immediately instead of starting an unnecessary full tree walk. Filtering computes calendar cutoffs once per listing. Git-status sort ranks are computed once per item before the comparator runs.
 
 The performance suite measures 10k/50k directory listing, 10k/50k ordinary sorting, 50k Git-status sorting and 50k filtering. These are measurement tests, not hard-coded time budgets: hardware, storage, Spotlight indexing and runner load vary. Directory listings and presentation snapshots still materialize complete arrays.
 

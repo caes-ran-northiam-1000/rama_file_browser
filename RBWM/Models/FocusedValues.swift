@@ -25,6 +25,39 @@ struct WindowActions {
     var toggleTerminal: () -> Void
     var toggleQuickActions: () -> Void
     var toggleInfo: () -> Void
-    var findDuplicates: () -> Void
     var openFolder: () -> Void
+    var perform: (BrowserCommand) -> Void
+}
+
+enum BrowserCommand {
+    case navigate(Location)
+    case back
+    case forward
+    case openParent
+    case openSelected
+    case focusGoToFolder
+    case connectToServer
+    case toggleHidden
+    case toggleStatusBar
+    case toggleToolbar
+    case toggleTabBar
+    case viewOptions
+    case newFolderWithSelection
+    case copy
+    case cut
+    case paste
+    case movePaste
+    case duplicate
+    case moveToBin
+    case emptyTrash
+    case rename
+    case selectAll
+    case quickLook
+    case print
+    case showOriginal
+}
+
+struct QuickLookRequest {
+    let tabID: UUID
+    let url: URL
 }

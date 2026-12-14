@@ -2,6 +2,15 @@ import XCTest
 @testable import RBWM
 
 final class ActivityLogBoundaryTests: XCTestCase {
+    private struct LegacyEntry: Codable, Sendable {
+        let id = UUID()
+        let date = Date()
+        let kind: String
+        let text: String
+        let location: String? = nil
+        let details: String? = nil
+    }
+
     func testActivityTextAndDetailsAreBoundedBeforePersistence() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("rbwm-activity-bounds-\(UUID().uuidString)", isDirectory: true)
@@ -45,4 +54,23 @@ final class ActivityLogBoundaryTests: XCTestCase {
         XCTAssertEqual(loaded[0].details?.count, ActivityLog.maximumDetailsLength)
     }
 
+    func testLoadRemovesRetiredTagEventsFromHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-activity-retired-tags-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PersistenceStore(directory: directory)
+        try await store.save([
+            LegacyEntry(kind: "tag", text: "Old color tag"),
+            LegacyEntry(kind: "open", text: "Opened item")
+        ], to: "activity-log.json")
+
+        let log = ActivityLog(store: store)
+        try await log.load()
+
+        let entries = await log.entries
+        XCTAssertEqual(entries.map(\.text), ["Opened item"])
+        let stored = try await store.load([ActivityEntry].self, from: "activity-log.json")
+        let persisted = try XCTUnwrap(stored)
+        XCTAssertEqual(persisted.map(\.text), ["Opened item"])
+    }
 }

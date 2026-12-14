@@ -1,6 +1,6 @@
 # Changes: hardening pass
 
-Twenty changes across data safety, file operations, UI responsiveness, search, code health, and build.
+Nineteen changes across data safety, file operations, UI responsiveness, search, code health, and build.
 
 ## Data integrity
 1. **Backups never overwrite the last good copy.** Corrupt loads write a timestamped `.bak`, and the three newest are kept (`PersistenceStore`).
@@ -17,21 +17,20 @@ Twenty changes across data safety, file operations, UI responsiveness, search, c
 9. **Address bar check is off the main actor.** The existence check runs in a detached task (`BrowserToolbar`).
 10. **Opened URLs are classified off the main actor** (`MainView+Lifecycle.handleOpenURLs`).
 11. **Sidebar display names are computed once** when volumes and favorites load (`SidebarView`).
-14. **Visible entries are re-checked every two seconds** for in-place edits the directory watch cannot see. Folders over 2,000 entries are skipped (`DirectoryFingerprint`, `startDirectoryPolling`).
+13. **Visible entries are re-checked every two seconds** for in-place edits the directory watch cannot see. Folders over 2,000 entries are skipped (`DirectoryFingerprint`, `startDirectoryPolling`).
 
 ## Search
-12. **Tag search is bounded** by the same limit the streaming search uses.
-13. **Heavy folders are skipped in recursive search** (`.git`, `node_modules`, `.build`, `DerivedData`) unless the search term names the folder.
+12. **Heavy folders are skipped in recursive search** (`.git`, `node_modules`, `.build`, `DerivedData`) unless the search term names the folder.
 
 ## Code health and tests
-15. **Dead panels removed:** `GitPanel.swift` and `TerminalDrawer.swift`, along with their exclusions in `project.yml`.
-16. **Failures in persistence, comments, and cleanup are logged** with `os.Logger`. Best-effort reads in search and duplicate detection stay silent by design.
-17. **User-facing literals are localized,** and a SwiftLint rule blocks new bare literals in `showErrorMessage`, `statusMessage`, and `alertMessage`.
-18. **Feature flags are injectable.** `FilterSetFiltering.apply` and `FilterSet.hasNoActiveFilters` take the flags as parameters, so tests check both states explicitly.
+14. **Dead panels removed:** `GitPanel.swift` and `TerminalDrawer.swift`, along with their exclusions in `project.yml`.
+15. **Failures in persistence, comments, and cleanup are logged** with `os.Logger`. Best-effort reads in search stay silent by design.
+16. **User-facing literals are localized,** and a SwiftLint rule blocks new bare literals in `showErrorMessage`, `statusMessage`, and `alertMessage`.
+17. **Feature flags are injectable.** `FilterSetFiltering.apply` and `FilterSet.hasNoActiveFilters` take the flags as parameters, so tests check both states explicitly.
 
 ## Build and performance
-19. **Pre-build lint fails when SwiftLint is missing,** matching `ci.sh`.
-20. **Performance budgets fail the run.** Listing 10k and 50k items and sorting 10k items have time limits, overridable with `RBWM_PERF_MAX_*_SECONDS`. `benchmark.sh` runs this suite, so a regression fails it.
+18. **Pre-build lint fails when SwiftLint is missing,** matching `ci.sh`.
+19. **Performance budgets fail the run.** Listing 10k and 50k items and sorting 10k items have time limits, overridable with `RBWM_PERF_MAX_*_SECONDS`. `benchmark.sh` runs this suite, so a regression fails it.
 
 ## Behavior changes to review
 - **Comments on renamed or moved folders.** Comments follow the folder path, so moving or renaming a folder detaches its comments. Previously the file traveled with the folder. Plan a migration if this matters.

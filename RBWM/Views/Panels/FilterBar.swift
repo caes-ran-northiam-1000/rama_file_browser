@@ -3,6 +3,8 @@ import SwiftUI
 /// Compact filter controls. Multiple active filters are combined with AND.
 struct FilterBar: View {
     @Bindable var tab: TabModel
+    var showsGitFilters = FeatureFlags.gitEnabled
+    var showsCommentFilters = FeatureFlags.commentsEnabled
 
     var body: some View {
         HStack(spacing: 8) {
@@ -25,19 +27,14 @@ struct FilterBar: View {
                     Button("Medium (1–100 MB)") { tab.filters.size = .medium }
                     Button("Large (100 MB or more)") { tab.filters.size = .large }
                 }
-                Section("Tags") {
-                    ForEach(TagColor.allCases, id: \.self) { color in
-                        Toggle(color.rawValue.capitalized, isOn: tagBinding(for: color))
-                    }
-                }
-                if FeatureFlags.gitEnabled {
+                if showsGitFilters {
                     Section("Git status") {
                         ForEach(GitFilter.allCases, id: \.self) { filter in
                             Toggle(filter.displayName, isOn: gitBinding(for: filter))
                         }
                     }
                 }
-                if FeatureFlags.commentsEnabled {
+                if showsCommentFilters {
                     Section("Comments") {
                         Picker("Comment presence", selection: commentBinding) {
                             Text("Any").tag(CommentFilter?.none)
@@ -73,11 +70,10 @@ struct FilterBar: View {
         var values = tab.filters.types.map { $0.rawValue.capitalized }
         if let date = tab.filters.date { values.append(String(describing: date).capitalized) }
         if let size = tab.filters.size { values.append(String(describing: size).capitalized) }
-        values.append(contentsOf: tab.filters.tags.map { "Tag: \($0.rawValue)" })
-        if FeatureFlags.gitEnabled {
+        if showsGitFilters {
             values.append(contentsOf: tab.filters.git.map { "Git: \($0.rawValue)" })
         }
-        if FeatureFlags.commentsEnabled, let comments = tab.filters.comments {
+        if showsCommentFilters, let comments = tab.filters.comments {
             values.append("Comments: \(comments == .hasComments ? "yes" : "no")")
         }
         return values.joined(separator: " · ")
@@ -88,15 +84,6 @@ struct FilterBar: View {
             get: { tab.filters.types.contains(filter) },
             set: { enabled in
                 if enabled { tab.filters.types.insert(filter) } else { tab.filters.types.remove(filter) }
-            }
-        )
-    }
-
-    private func tagBinding(for color: TagColor) -> Binding<Bool> {
-        Binding(
-            get: { tab.filters.tags.contains(color) },
-            set: { enabled in
-                if enabled { tab.filters.tags.insert(color) } else { tab.filters.tags.remove(color) }
             }
         )
     }

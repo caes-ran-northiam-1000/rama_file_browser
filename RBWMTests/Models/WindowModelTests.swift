@@ -57,7 +57,7 @@ final class WindowModelTests: XCTestCase {
 
         let migratedData = try XCTUnwrap(defaults.data(forKey: key))
         let migrated = try XCTUnwrap(JSONSerialization.jsonObject(with: migratedData) as? [String: Any])
-        XCTAssertEqual(migrated["version"] as? Int, 4)
+        XCTAssertEqual(migrated["version"] as? Int, 5)
         XCTAssertNil(migrated["dualPaneEnabled"])
         XCTAssertNil(migrated["secondaryTabID"])
         XCTAssertNil(migrated["activePane"])

@@ -5,11 +5,6 @@ struct BrowserToolbar: View {
     @Bindable var tab: TabModel
     @Bindable var window: WindowModel
     let onSearch: (String, SearchScope, Bool) -> Void
-    let onSaveSearch: (String) -> Void
-    let onFindDuplicates: () -> Void
-    let onOpenFolderInTerminal: () -> Void
-    let duplicateScanRunning: Bool
-    let onNewFolder: () -> Void
     @Binding var toolbarSearchModel: SearchModel?
 
     @State private var searchText = ""
@@ -23,34 +18,48 @@ struct BrowserToolbar: View {
     @FocusState private var addressFocused: Bool
 
     var body: some View {
-        HStack(spacing: 9) {
-            addressBar
-            Spacer(minLength: 0)
-            if isSearchVisible {
-                searchControl
-                    .onAppear { searchFocused = true }
+        GeometryReader { geometry in
+            ZStack {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    searchButton
+                    Button {
+                        window.showingOptionsPanel.toggle()
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 20, weight: .regular))
+                            .foregroundStyle(Color.textPrimary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                            .rotationEffect(.degrees(90))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 8)
+                    .accessibilityLabel("More options")
+                }
+                .frame(maxWidth: .infinity)
+
+                if window.showPathBar {
+                    addressBar
+                        .frame(width: min(500, max(0, geometry.size.width * 0.3)))
+                }
             }
-            Button {
-                window.showingOptionsPanel.toggle()
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(Color.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .rotationEffect(.degrees(90))
-            }
-            .buttonStyle(.plain)
-            .padding(.trailing, 8)
-            .accessibilityLabel("More options")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(height: 56)
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
         .onReceive(NotificationCenter.default.publisher(for: .rbwmFocusSearch)) { _ in
             showSearch()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmFocusNaturalSearch)) { _ in
             showNaturalLanguageSearch()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmFocusGoToFolder)) { notification in
+            guard let requestedTabID = notification.object as? UUID, requestedTabID == tab.id else { return }
+            window.showPathBar = true
+            addressText = displayAddress
+            isEditingAddress = true
+            addressFocused = true
         }
         .onChange(of: tab.location) { _, location in
             updateSearchFields(for: location)
@@ -65,15 +74,18 @@ struct BrowserToolbar: View {
     }
 
     private var addressBar: some View {
-        HStack(spacing: 6) {
+        ZStack(alignment: .leading) {
             if addressError {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .font(.caption)
+                    .padding(.leading, 10)
             }
             if isEditingAddress {
                 TextField("Address", text: $addressText)
                     .textFieldStyle(.plain)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
                     .focused($addressFocused)
                     .onSubmit {
                         validateAndNavigate()
@@ -81,6 +93,11 @@ struct BrowserToolbar: View {
             } else {
                 Text(displayAddress)
                     .foregroundStyle(addressError ? .red : .textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
                     .onTapGesture {
                         isEditingAddress = true
                         addressFocused = true
@@ -91,7 +108,7 @@ struct BrowserToolbar: View {
         .padding(.vertical, 6)
         .background(
             addressError ? Color.red.opacity(0.1) : Color.cardBackground,
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            in: Capsule()
         )
         .onChange(of: addressFocused) { _, focused in
             if !focused {
@@ -105,10 +122,10 @@ struct BrowserToolbar: View {
         switch tab.location {
         case .folder(let url):
             return url.path
+        case .pinned:
+            return "/pinned"
         case .recents:
             return "/recents"
-        case .tag(let tagName):
-            return "/tag/\(tagName)"
         case .smartFolder(let savedSearch):
             return "/smartfolder/\(savedSearch.name)"
         case .search(let query):
@@ -148,8 +165,8 @@ struct BrowserToolbar: View {
                 if trimmed == "/recents" {
                     tab.navigate(to: .recents)
                     addressError = false
-                } else if trimmed.hasPrefix("/tag/") {
-                    tab.navigate(to: .tag(String(trimmed.dropFirst(5))))
+                } else if trimmed == "/pinned" {
+                    tab.navigate(to: .pinned)
                     addressError = false
                 } else {
                     addressError = true
@@ -240,6 +257,24 @@ struct BrowserToolbar: View {
         )
     }
 
+    private var searchButton: some View {
+        Button(action: showSearch) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $isSearchVisible, arrowEdge: .top) {
+            searchControl
+                .frame(width: 380)
+                .padding(12)
+                .onAppear { searchFocused = true }
+        }
+        .accessibilityLabel("Search files")
+        .help("Search files")
+    }
+
     private var searchOptionsMenuForModel: some View {
         Menu {
             Picker("Search scope", selection: Binding(
@@ -317,18 +352,6 @@ struct BrowserToolbar: View {
         }
     }
 
-    private var canScanForDuplicates: Bool {
-        if case .folder = tab.location { return true }
-        return false
-    }
-
-    private var canSaveCurrentSearch: Bool {
-        if case .search = tab.location {
-            return !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        return false
-    }
-
     private func updateSearchFields(for location: Location) {
         let query: SearchQuery
         switch location {
@@ -345,28 +368,12 @@ struct BrowserToolbar: View {
         naturalLanguageSearch = query.naturalLanguage
     }
 
-    private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(label)
-            .help(label)
-    }
-
-    private func panelToggle(_ symbol: String, label: String, panel: RightPanel) -> some View {
-        toolButton(symbol, label: label) {
-            window.rightPanel = window.rightPanel == panel ? nil : panel
-        }
-        .foregroundStyle(window.rightPanel == panel ? Color.textPrimary : Color.textSecondary)
-        .background(window.rightPanel == panel ? Color.cardSelected : Color.clear, in: Capsule())
-    }
-
     private static func title(for key: SortKey) -> String {
         switch key {
         case .name: "Name"
         case .dateModified: "Date Modified"
         case .size: "Size"
         case .kind: "Kind"
-        case .tags: "Tags"
         case .gitStatus: "Git Status"
         }
     }
@@ -379,11 +386,6 @@ struct BrowserToolbar: View {
         tab: tab,
         window: WindowModel(initialTab: tab),
         onSearch: { _, _, _ in },
-        onSaveSearch: { _ in },
-        onFindDuplicates: {},
-        onOpenFolderInTerminal: {},
-        duplicateScanRunning: false,
-        onNewFolder: {},
         toolbarSearchModel: .constant(nil)
     )
         .frame(width: 1200)

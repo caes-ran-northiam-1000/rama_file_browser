@@ -3,22 +3,35 @@ import SwiftUI
 /// Finder-like table view. Selecting rows supports multi-selection; double-click opens.
 struct ListContentView: View {
     let items: [FileItem]
+    var tabID: UUID = UUID()
     @Binding var selection: Set<FileItem.ID>
     var gitStatus: GitStatus?
     var cardSize: CardSizePreset = .medium
+    var pinnedPaths: Set<String> = []
     var folderURL: URL?
     var onOpen: (FileItem) -> Void = { _ in }
     var onAction: (FileItem, FileItemAction) -> Void = { _, _ in }
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
     @Environment(\.rbwmTextScale) private var textScale
+    @Environment(\.rbwmFontFace) private var fontFace
     @State private var quickLookURL: URL?
 
+    private var displayItems: [FileItem] {
+        let pinned = items.filter { pinnedPaths.contains($0.url.standardizedFileURL.path) }
+        let unpinned = items.filter { !pinnedPaths.contains($0.url.standardizedFileURL.path) }
+        return pinned + unpinned
+    }
+
     var body: some View {
-        Table(items, selection: $selection) {
+        Table(displayItems, selection: $selection) {
             TableColumn("Name") { item in
                 HStack(spacing: 7) {
                     SystemFileIcon(item: item, size: 16 * cardSize.scale)
                     Text(item.name).lineLimit(1).truncationMode(.middle)
+                    if pinnedPaths.contains(item.url.standardizedFileURL.path) {
+                        Image(systemName: "pin.fill")
+                            .foregroundStyle(Color.textSecondary)
+                    }
                 }
                 .draggable(item.url)
             }
@@ -33,19 +46,19 @@ struct ListContentView: View {
             .width(min: 80 * cardSize.scale)
             TableColumn("Kind") { item in Text(item.kind).lineLimit(1) }
                 .width(min: 100 * cardSize.scale)
-            TableColumn("Tags") { item in Text(item.tagNames.joined(separator: ", ")).lineLimit(1) }
-                .width(min: 100 * cardSize.scale)
             if FeatureFlags.gitEnabled {
                 TableColumn("Git") { item in
                     Text(Self.gitLabel(gitStatus?.entry(for: item.url)))
-                        .font(.system(size: 10 * textScale * cardSize.scale))
+                        .font(MainFontCatalog.font(faceName: fontFace, size: 10 * textScale * cardSize.scale))
                         .foregroundStyle(Self.gitColor(gitStatus?.entry(for: item.url)))
                 }
                 .width(min: 75 * cardSize.scale)
             }
         }
-        .font(.system(size: 12 * textScale * cardSize.scale))
+        .font(MainFontCatalog.font(faceName: fontFace, size: 12 * textScale * cardSize.scale))
         .tint(Color.cardSelected)
+        .scrollContentBackground(.hidden)
+        .background(Color.clear)
         .background {
             Color.clear
                 .contentShape(Rectangle())
@@ -55,20 +68,31 @@ struct ListContentView: View {
                 }
         }
         .contextMenu(forSelectionType: FileItem.ID.self) { ids in
-            if let item = items.first(where: { ids.contains($0.id) }) {
-                FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url })
+            if let item = displayItems.first(where: { ids.contains($0.id) }) {
+                FileItemContextMenu(
+                    item: item,
+                    onAction: onAction,
+                    onQuickLook: { quickLookURL = $0.url },
+                    isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path)
+                )
             } else if let folderURL {
                 FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
             }
         } primaryAction: { ids in
             for id in ids {
-                if let item = items.first(where: { $0.id == id }) { onOpen(item) }
+                if let item = displayItems.first(where: { $0.id == id }) { onOpen(item) }
             }
         }
-        .quickLookPreview($quickLookURL, in: items.map(\.url))
+        .quickLookPreview($quickLookURL, in: displayItems.map(\.url))
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmQuickLookSelected)) { notification in
+            guard let request = notification.object as? QuickLookRequest,
+                  request.tabID == tabID,
+                  displayItems.contains(where: { $0.url == request.url }) else { return }
+            quickLookURL = request.url
+        }
         .onKeyPress(.space) {
             guard !selection.isEmpty else { return .ignored }
-            if let selectedID = selection.first, let selectedItem = items.first(where: { $0.id == selectedID }) {
+            if let selectedID = selection.first, let selectedItem = displayItems.first(where: { $0.id == selectedID }) {
                 quickLookURL = selectedItem.url
                 return .handled
             }

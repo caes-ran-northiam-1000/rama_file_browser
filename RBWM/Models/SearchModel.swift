@@ -26,6 +26,7 @@ final class SearchModel {
     }
 
     private(set) var results: [FileItem] = []
+    var selection = Set<FileItem.ID>()
     private(set) var phase: Phase = .idle
     private(set) var isTruncated = false
     /// Bumped when the user presses Return so the search re-runs immediately.
@@ -157,6 +158,7 @@ final class SearchModel {
 
     private func clearResults() {
         results = []
+        selection.removeAll()
         seen = []
     }
 }

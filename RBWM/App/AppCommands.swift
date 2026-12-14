@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// App-wide commands. Commands that act on the focused window use FocusedValues instead of NotificationCenter.
@@ -11,6 +12,8 @@ struct AppCommands: Commands {
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut(ShortcutRegistry.newWindow.keyEquivalent, modifiers: ShortcutRegistry.newWindow.eventModifiers)
             Button("Open…") { windowActions?.openFolder() }
+                .disabled(windowActions == nil)
+            Button("Open Selected") { windowActions?.perform(.openSelected) }
                 .keyboardShortcut(ShortcutRegistry.open.keyEquivalent, modifiers: ShortcutRegistry.open.eventModifiers)
                 .disabled(windowActions == nil)
             Divider()
@@ -20,18 +23,62 @@ struct AppCommands: Commands {
             Button("New Folder…") { windowActions?.newFolder() }
                 .keyboardShortcut(ShortcutRegistry.newFolder.keyEquivalent, modifiers: ShortcutRegistry.newFolder.eventModifiers)
                 .disabled(windowActions == nil)
+            Button("New Folder with Selection…") { windowActions?.perform(.newFolderWithSelection) }
+                .keyboardShortcut(
+                    ShortcutRegistry.newFolderWithSelection.keyEquivalent,
+                    modifiers: ShortcutRegistry.newFolderWithSelection.eventModifiers
+                )
+                .disabled(windowActions == nil)
             Divider()
-            Button("Close Tab") { windowActions?.closeTab() }
+            Button("Close Window or Tab") { windowActions?.closeTab() }
                 .keyboardShortcut(ShortcutRegistry.closeTab.keyEquivalent, modifiers: ShortcutRegistry.closeTab.eventModifiers)
                 .disabled(windowActions == nil)
+            Button("Close All Windows") {
+                NSApp.windows.filter(\.isVisible).forEach { $0.performClose(nil) }
+            }
+            .keyboardShortcut(ShortcutRegistry.closeAllWindows.keyEquivalent, modifiers: ShortcutRegistry.closeAllWindows.eventModifiers)
             Button("Reopen Closed Tab") { windowActions?.reopenTab() }
-                .keyboardShortcut(ShortcutRegistry.reopenTab.keyEquivalent, modifiers: ShortcutRegistry.reopenTab.eventModifiers)
                 .disabled(windowActions == nil)
+            Divider()
+            Button("Copy") { windowActions?.perform(.copy) }
+                .keyboardShortcut(ShortcutRegistry.copy.keyEquivalent, modifiers: ShortcutRegistry.copy.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Cut") { windowActions?.perform(.cut) }
+                .keyboardShortcut(ShortcutRegistry.cut.keyEquivalent, modifiers: ShortcutRegistry.cut.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Paste") { windowActions?.perform(.paste) }
+                .keyboardShortcut(ShortcutRegistry.paste.keyEquivalent, modifiers: ShortcutRegistry.paste.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Move Clipboard Items Here") { windowActions?.perform(.movePaste) }
+                .keyboardShortcut(ShortcutRegistry.moveClipboard.keyEquivalent, modifiers: ShortcutRegistry.moveClipboard.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Duplicate") { windowActions?.perform(.duplicate) }
+                .keyboardShortcut(ShortcutRegistry.duplicate.keyEquivalent, modifiers: ShortcutRegistry.duplicate.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Move to Bin") { windowActions?.perform(.moveToBin) }
+                .keyboardShortcut(ShortcutRegistry.moveToBin.keyEquivalent, modifiers: ShortcutRegistry.moveToBin.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Empty Trash…") { windowActions?.perform(.emptyTrash) }
+                .keyboardShortcut(ShortcutRegistry.emptyTrash.keyEquivalent, modifiers: ShortcutRegistry.emptyTrash.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Show Original") { windowActions?.perform(.showOriginal) }
+                .keyboardShortcut(ShortcutRegistry.showOriginal.keyEquivalent, modifiers: ShortcutRegistry.showOriginal.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Rename") { windowActions?.perform(.rename) }
+                .keyboardShortcut(ShortcutRegistry.rename.keyEquivalent, modifiers: ShortcutRegistry.rename.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Select All") { windowActions?.perform(.selectAll) }
+                .keyboardShortcut(ShortcutRegistry.selectAll.keyEquivalent, modifiers: ShortcutRegistry.selectAll.eventModifiers)
+                .disabled(windowActions == nil)
+        }
+
+        CommandGroup(replacing: .appSettings) {
+            SettingsLink()
+                .keyboardShortcut(ShortcutRegistry.settings.keyEquivalent, modifiers: ShortcutRegistry.settings.eventModifiers)
         }
 
         CommandGroup(after: .undoRedo) {
             Button("Refresh") { windowActions?.refresh() }
-                .keyboardShortcut(ShortcutRegistry.refresh.keyEquivalent, modifiers: ShortcutRegistry.refresh.eventModifiers)
                 .disabled(windowActions == nil)
         }
 
@@ -42,7 +89,53 @@ struct AppCommands: Commands {
             Button("Enclosing Folder") { windowActions?.goUp() }
                 .keyboardShortcut(ShortcutRegistry.enclosingFolder.keyEquivalent, modifiers: ShortcutRegistry.enclosingFolder.eventModifiers)
                 .disabled(windowActions == nil)
+            Button("Open Selected") { windowActions?.perform(.openSelected) }
+                .keyboardShortcut(ShortcutRegistry.openSelected.keyEquivalent, modifiers: ShortcutRegistry.openSelected.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Back") { windowActions?.perform(.back) }
+                .keyboardShortcut(ShortcutRegistry.goBack.keyEquivalent, modifiers: ShortcutRegistry.goBack.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Forward") { windowActions?.perform(.forward) }
+                .keyboardShortcut(ShortcutRegistry.goForward.keyEquivalent, modifiers: ShortcutRegistry.goForward.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Go to Folder…") { windowActions?.perform(.focusGoToFolder) }
+                .keyboardShortcut(ShortcutRegistry.goToFolder.keyEquivalent, modifiers: ShortcutRegistry.goToFolder.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Connect to Server…") { windowActions?.perform(.connectToServer) }
+                .keyboardShortcut(ShortcutRegistry.connectServer.keyEquivalent, modifiers: ShortcutRegistry.connectServer.eventModifiers)
+                .disabled(windowActions == nil)
+            Divider()
             Button("Recents") { windowActions?.goRecents() }
+                .keyboardShortcut(ShortcutRegistry.recents.keyEquivalent, modifiers: ShortcutRegistry.recents.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Desktop") { windowActions?.perform(.navigate(.folder(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")))) }
+                .keyboardShortcut(ShortcutRegistry.desktop.keyEquivalent, modifiers: ShortcutRegistry.desktop.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Downloads") { windowActions?.perform(.navigate(.folder(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")))) }
+                .keyboardShortcut(ShortcutRegistry.downloads.keyEquivalent, modifiers: ShortcutRegistry.downloads.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Documents") { windowActions?.perform(.navigate(.folder(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents")))) }
+                .keyboardShortcut(ShortcutRegistry.documents.keyEquivalent, modifiers: ShortcutRegistry.documents.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Applications") { windowActions?.perform(.navigate(.folder(URL(fileURLWithPath: "/Applications")))) }
+                .keyboardShortcut(ShortcutRegistry.applications.keyEquivalent, modifiers: ShortcutRegistry.applications.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Utilities") { windowActions?.perform(.navigate(.folder(URL(fileURLWithPath: "/Applications/Utilities")))) }
+                .keyboardShortcut(ShortcutRegistry.utilities.keyEquivalent, modifiers: ShortcutRegistry.utilities.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("iCloud Drive") {
+                windowActions?.perform(.navigate(.folder(
+                    FileManager.default.homeDirectoryForCurrentUser
+                        .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+                )))
+            }
+                .keyboardShortcut(ShortcutRegistry.iCloudDrive.keyEquivalent, modifiers: ShortcutRegistry.iCloudDrive.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Computer") { windowActions?.perform(.navigate(.folder(URL(fileURLWithPath: "/")))) }
+                .keyboardShortcut(ShortcutRegistry.computer.keyEquivalent, modifiers: ShortcutRegistry.computer.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Network") { windowActions?.perform(.navigate(.folder(URL(fileURLWithPath: "/Network")))) }
+                .keyboardShortcut(ShortcutRegistry.network.keyEquivalent, modifiers: ShortcutRegistry.network.eventModifiers)
                 .disabled(windowActions == nil)
         }
 
@@ -58,6 +151,22 @@ struct AppCommands: Commands {
                 .keyboardShortcut(ShortcutRegistry.toggleSidebar.keyEquivalent, modifiers: ShortcutRegistry.toggleSidebar.eventModifiers)
                 .disabled(windowActions == nil)
             Button("Toggle Path Bar") { windowActions?.togglePathBar() }
+                .keyboardShortcut(ShortcutRegistry.togglePathBar.keyEquivalent, modifiers: ShortcutRegistry.togglePathBar.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Toggle Status Bar") { windowActions?.perform(.toggleStatusBar) }
+                .keyboardShortcut(ShortcutRegistry.toggleStatusBar.keyEquivalent, modifiers: ShortcutRegistry.toggleStatusBar.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Toggle Toolbar") { windowActions?.perform(.toggleToolbar) }
+                .keyboardShortcut(ShortcutRegistry.toggleToolbar.keyEquivalent, modifiers: ShortcutRegistry.toggleToolbar.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Toggle Tab Bar") { windowActions?.perform(.toggleTabBar) }
+                .keyboardShortcut(ShortcutRegistry.toggleTabBar.keyEquivalent, modifiers: ShortcutRegistry.toggleTabBar.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Toggle Hidden Files") { windowActions?.perform(.toggleHidden) }
+                .keyboardShortcut(ShortcutRegistry.toggleHidden.keyEquivalent, modifiers: ShortcutRegistry.toggleHidden.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("View Options…") { windowActions?.perform(.viewOptions) }
+                .keyboardShortcut(ShortcutRegistry.viewOptions.keyEquivalent, modifiers: ShortcutRegistry.viewOptions.eventModifiers)
                 .disabled(windowActions == nil)
             Divider()
             Button("Grid") { windowActions?.setViewMode(.grid) }
@@ -78,7 +187,6 @@ struct AppCommands: Commands {
                     .disabled(windowActions == nil)
             }
             Button("Quick Actions") { windowActions?.toggleQuickActions() }
-                .keyboardShortcut(ShortcutRegistry.quickActions.keyEquivalent, modifiers: ShortcutRegistry.quickActions.eventModifiers)
                 .disabled(windowActions == nil)
             Button("Search in New Window") {
                 openWindow(value: SearchWindow(root: searchRootURL ?? FileManager.default.homeDirectoryForCurrentUser))
@@ -87,9 +195,14 @@ struct AppCommands: Commands {
             Button("Search") { NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil) }
                 .keyboardShortcut(ShortcutRegistry.search.keyEquivalent, modifiers: ShortcutRegistry.search.eventModifiers)
             Button("Natural-Language Search") { NotificationCenter.default.post(name: .rbwmFocusNaturalSearch, object: nil) }
-                .keyboardShortcut(ShortcutRegistry.naturalSearch.keyEquivalent, modifiers: ShortcutRegistry.naturalSearch.eventModifiers)
             Button("Get Info") { windowActions?.toggleInfo() }
                 .keyboardShortcut(ShortcutRegistry.getInfo.keyEquivalent, modifiers: ShortcutRegistry.getInfo.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Quick Look") { windowActions?.perform(.quickLook) }
+                .keyboardShortcut(ShortcutRegistry.quickLook.keyEquivalent, modifiers: ShortcutRegistry.quickLook.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Print…") { windowActions?.perform(.print) }
+                .keyboardShortcut(ShortcutRegistry.print.keyEquivalent, modifiers: ShortcutRegistry.print.eventModifiers)
                 .disabled(windowActions == nil)
         }
     }
@@ -105,5 +218,6 @@ extension Notification.Name {
     // View-specific notifications (used by BrowserToolbar and other views)
     static let rbwmFocusSearch = Notification.Name("rbwm.command.focusSearch")
     static let rbwmFocusNaturalSearch = Notification.Name("rbwm.command.focusNaturalSearch")
-    static let rbwmFindDuplicates = Notification.Name("rbwm.command.findDuplicates")
+    static let rbwmFocusGoToFolder = Notification.Name("rbwm.command.focusGoToFolder")
+    static let rbwmQuickLookSelected = Notification.Name("rbwm.command.quickLookSelected")
 }

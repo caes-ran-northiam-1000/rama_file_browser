@@ -42,9 +42,6 @@ enum FileSort {
             return order(firstItem.size ?? 0, secondItem.size ?? 0)
         case .kind:
             return firstItem.kind.localizedStandardCompare(secondItem.kind)
-        case .tags:
-            // Items without tags sort first in ascending order. M9 may refine this.
-            return (firstItem.tagNames.first ?? "").localizedStandardCompare(secondItem.tagNames.first ?? "")
         case .gitStatus:
             guard let gitStatus, let gitRanks else {
                 return firstItem.name.localizedStandardCompare(secondItem.name)

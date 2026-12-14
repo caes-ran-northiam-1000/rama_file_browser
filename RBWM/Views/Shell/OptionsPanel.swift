@@ -13,11 +13,8 @@ struct OptionsPanel: View {
     let onHome: () -> Void
     let onRefresh: () -> Void
     let onNewFolder: () -> Void
-    let onFindDuplicates: () -> Void
     let onOpenFolderInTerminal: () -> Void
     let openSearch: () -> Void
-    let canScanForDuplicates: Bool
-    let duplicateScanRunning: Bool
     let canSaveCurrentSearch: Bool
     let onSaveSearch: (String) -> Void
 
@@ -73,19 +70,6 @@ struct OptionsPanel: View {
                 row("house", "Home", action: onHome)
                 row("arrow.clockwise", "Refresh", action: onRefresh)
                 row("folder.badge.plus", "New Folder", action: onNewFolder)
-                if canScanForDuplicates {
-                    Button {
-                        onFindDuplicates()
-                        isShowing = false
-                    } label: {
-                        PanelRowLabel(
-                            icon: duplicateScanRunning ? "hourglass" : "doc.on.doc",
-                            title: duplicateScanRunning ? "Scanning for Duplicates…" : "Find Duplicates"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(duplicateScanRunning)
-                }
                 row("terminal", "Open Folder in Terminal", action: onOpenFolderInTerminal)
                 row(window.showHidden ? "eye.slash" : "eye",
                     window.showHidden ? "Hide Hidden Files" : "Show Hidden Files") {
@@ -166,7 +150,6 @@ struct OptionsPanel: View {
         case .dateModified: "Date Modified"
         case .size: "Size"
         case .kind: "Kind"
-        case .tags: "Tags"
         case .gitStatus: "Git Status"
         }
     }
@@ -179,6 +162,7 @@ private struct PanelRowLabel: View {
     let title: String
     var showsChevron = false
 
+    @Environment(\.rbwmFontFace) private var fontFace
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
@@ -189,7 +173,7 @@ private struct PanelRowLabel: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
             Text(title)
-                .font(.system(size: 13))
+                .font(MainFontCatalog.font(faceName: fontFace, size: 13))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -232,11 +216,8 @@ private struct PanelDivider: View {
         onHome: {},
         onRefresh: {},
         onNewFolder: {},
-        onFindDuplicates: {},
         onOpenFolderInTerminal: {},
         openSearch: {},
-        canScanForDuplicates: true,
-        duplicateScanRunning: false,
         canSaveCurrentSearch: true,
         onSaveSearch: { _ in }
     )

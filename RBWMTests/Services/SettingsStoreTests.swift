@@ -28,7 +28,6 @@ final class SettingsStoreTests: XCTestCase {
         var changed = AppSettings()
         changed.cardSize = .large
         changed.showHidden = true
-        changed.tagNames = [.mars: "Urgent"]
 
         let first = SettingsStore(store: PersistenceStore(directory: directory))
         try await first.update(changed)
@@ -37,6 +36,33 @@ final class SettingsStoreTests: XCTestCase {
         try await second.load()
         let reloaded = await second.settings
         XCTAssertEqual(reloaded, changed)
+    }
+
+    func testLegacyTagAliasesAreIgnoredWhenLoadingSettings() async throws {
+        let legacySettings = """
+        {
+          "defaultViewMode": "grid",
+          "dateStyle": "absolute",
+          "cardSize": "medium",
+          "cornerStyle": "medium",
+          "iconStyle": "glyph",
+          "textSize": "medium",
+          "showHidden": false,
+          "tagNames": {"mars": "Urgent"},
+          "quickActions": [],
+          "terminalAutoFollow": true,
+          "terminalAutoGitStatus": true,
+          "gitPathOverride": null,
+          "commentsDisplayName": null
+        }
+        """
+        try Data(legacySettings.utf8).write(to: directory.appendingPathComponent("settings.json"))
+
+        let store = SettingsStore(store: PersistenceStore(directory: directory))
+        try await store.load()
+
+        let settings = await store.settings
+        XCTAssertEqual(settings, AppSettings())
     }
 
     func testCorruptSettingsFallBackWithNotice() async throws {

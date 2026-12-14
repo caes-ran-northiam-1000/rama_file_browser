@@ -137,7 +137,7 @@ final class WindowModelSessionTests: XCTestCase {
             sessionID: firstID
         )
         let restoredSecond = WindowModel(
-            initialTab: TabModel(location: .tag("Test"), viewMode: .grid),
+            initialTab: TabModel(location: .recents, viewMode: .grid),
             sessionID: secondID
         )
 
@@ -146,5 +146,27 @@ final class WindowModelSessionTests: XCTestCase {
         XCTAssertEqual(restoredSecond.tabs.count, 1)
         XCTAssertEqual(restoredFirst.tabs[0].location, .folder(URL(fileURLWithPath: "/tmp/first")))
         XCTAssertEqual(restoredSecond.tabs[0].location, .folder(URL(fileURLWithPath: "/tmp/second")))
+    }
+
+    func testRetiredTagLocationRestoresAsRecents() throws {
+        let data = Data(#"{"tag":{"_0":"Mars"}}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(Location.self, from: data), .recents)
+    }
+
+    func testSupportedLocationsRoundTripThroughCodable() throws {
+        let folder = URL(fileURLWithPath: "/tmp/location")
+        let query = SearchQuery(text: "report", scope: .recursive, root: folder, naturalLanguage: false)
+        let locations: [Location] = [
+            .folder(folder),
+            .pinned,
+            .recents,
+            .search(query),
+            .smartFolder(SavedSearch(name: "Reports", query: query))
+        ]
+
+        for location in locations {
+            let data = try JSONEncoder().encode(location)
+            XCTAssertEqual(try JSONDecoder().decode(Location.self, from: data), location)
+        }
     }
 }

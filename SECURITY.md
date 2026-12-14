@@ -17,7 +17,6 @@ Activity history is local and bounded to 500 entries. It stores action labels, t
 - Cross-volume moves copy first and then send the original to the macOS Bin; if the Bin step fails, both copies are preserved and the operation reports that state.
 - Batch rename stages source names and attempts rollback if finalization fails.
 - Archive creation writes to a unique staging path and only publishes the final archive after the archive tool succeeds.
-- Duplicate scanning is read-only and hashes regular files in bounded chunks. A file whose type, size or modification date changes during hashing is rejected for a fresh scan.
 - File deletion initiated by the browser uses the macOS Bin; the browser has no permanent-delete action.
 
 Filesystem state can change between validation and mutation. Foundation APIs and advisory locks cannot eliminate races with unrelated processes. RBWM reports operation failures rather than promising transactional guarantees the filesystem does not provide.

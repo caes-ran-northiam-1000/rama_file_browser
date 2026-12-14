@@ -6,4 +6,5 @@ extension Notification.Name {
     static let rbwmStoreActivityChanged = Notification.Name("rbwm.store.activityChanged")
     static let rbwmStoreSavedSearchesChanged = Notification.Name("rbwm.store.savedSearchesChanged")
     static let rbwmStoreSidebarFavoritesChanged = Notification.Name("rbwm.store.sidebarFavoritesChanged")
+    static let rbwmStorePinnedItemsChanged = Notification.Name("rbwm.store.pinnedItemsChanged")
 }

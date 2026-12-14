@@ -1,139 +1,126 @@
 import SwiftUI
 
-/// The tab strip and navigation controls above the sidebar.
+/// Navigation controls and browser tools in the top bar.
 struct TabBar: View {
-    let tabs: [TabModel]
-    let selectedID: TabModel.ID
-    let gitStatus: GitStatus?
-    let onSelect: (TabModel.ID) -> Void
+    let toolbar: BrowserToolbar
     let canGoBack: Bool
     let canGoForward: Bool
     let onBack: () -> Void
     let onForward: () -> Void
-    let onNew: () -> Void
-    let onClose: (TabModel.ID) -> Void
     let showSidebar: Bool
     let onToggleSidebar: () -> Void
-    @Environment(\.rbwmTextScale) private var textScale
-    @State private var hoveredTabID: TabModel.ID?
 
     var body: some View {
-        HStack(spacing: 2) {
-            Button(action: onToggleSidebar) {
-                Image(systemName: "sidebar.left")
-            }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 4)
-            .accessibilityLabel("Toggle sidebar")
-            .help("Toggle sidebar")
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-            }
-            .buttonStyle(.borderless)
-            .frame(width: 28, height: 28)
-            .contentShape(Rectangle())
-            .disabled(!canGoBack)
-            .accessibilityLabel("Back")
-            .help("Back")
-            Button(action: onForward) {
-                Image(systemName: "chevron.right")
-            }
-            .buttonStyle(.borderless)
-            .frame(width: 28, height: 28)
-            .contentShape(Rectangle())
-            .disabled(!canGoForward)
-            .accessibilityLabel("Forward")
-            .help("Forward")
-            ForEach(tabs) { tab in
-                tabButton(tab)
-            }
-            Button(action: onNew) {
-                Image(systemName: "plus")
-            }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 6)
-            .accessibilityLabel("New tab")
-            .help("New tab")
-            Spacer(minLength: 8)
-            if let gitStatus {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(gitColor(gitStatus.pillState))
-                        .frame(width: 7, height: 7)
-                    Text(gitStatus.branch ?? gitStatus.shortHead ?? "Detached HEAD")
-                        .font(.caption.weight(.medium))
-                        .lineLimit(1)
-                    if gitStatus.ahead > 0 { Text("↑\(gitStatus.ahead)").font(.caption2) }
-                    if gitStatus.behind > 0 { Text("↓\(gitStatus.behind)").font(.caption2) }
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                toolbar
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 2) {
+                    Button(action: onToggleSidebar) {
+                        Image(systemName: "sidebar.left")
+                            .foregroundStyle(showSidebar ? Color.textPrimary : Color.textSecondary)
+                            .frame(width: 30, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Toggle sidebar")
+                    .help("Toggle sidebar")
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(width: 26, height: 28)
+                    .contentShape(Rectangle())
+                    .disabled(!canGoBack)
+                    .accessibilityLabel("Back")
+                    .help("Back")
+                    Button(action: onForward) {
+                        Image(systemName: "chevron.right")
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(width: 26, height: 28)
+                    .contentShape(Rectangle())
+                    .disabled(!canGoForward)
+                    .accessibilityLabel("Forward")
+                    .help("Forward")
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color.cardBackground, in: Capsule())
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Git \(gitStatus.branch ?? "detached HEAD"), \(gitStatus.entries.count) changes")
+                .frame(width: min(110, max(96, geometry.size.width * 0.12)), alignment: .leading)
+                .padding(.leading, 8)
+                .zIndex(1)
             }
+            .padding(.horizontal, 8)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .frame(height: 60)
         .frame(maxWidth: .infinity)
     }
+}
 
-    private func gitColor(_ state: GitPillState) -> Color {
-        switch state {
-        case .clean: .green
-        case .changes: .orange
-        case .conflicts: .red
-        }
-    }
+struct BrowserTabStrip: View {
+    @Bindable var window: WindowModel
+    let onClose: (TabModel.ID) -> Void
 
-    private func tabButton(_ tab: TabModel) -> some View {
-        let isSelected = tab.id == selectedID
-        let isHovered = hoveredTabID == tab.id
-        return HStack(spacing: 6) {
-            Button { onClose(tab.id) } label: {
-                Image(systemName: "xmark").font(.caption2)
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(window.tabs) { tab in
+                    HStack(spacing: 8) {
+                        Button {
+                            window.selectTab(tab.id)
+                        } label: {
+                            Text(tab.location.displayName)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: 180, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            onClose(tab.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(window.tabs.count == 1)
+                        .accessibilityLabel("Close \(tab.location.displayName)")
+                    }
+                    .padding(.leading, 10)
+                    .padding(.trailing, 5)
+                    .frame(height: 30)
+                    .background(
+                        tab.id == window.selectedTabID ? Color.cardSelected : Color.cardBackground,
+                        in: Capsule()
+                    )
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close tab")
-            .opacity(isHovered ? 1 : 0)
-            Text(tab.location.displayName)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
         }
-        .font(.system(size: 12 * textScale))
-        .padding(.horizontal, 10)
-        .frame(minWidth: Metrics.tabMinWidth, maxWidth: 200, minHeight: Metrics.tabHeight)
-        .background(
-            isSelected ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
-        .contentShape(Rectangle())
-        .onHover { hovered in
-            hoveredTabID = hovered ? tab.id : (hoveredTabID == tab.id ? nil : hoveredTabID)
-        }
-        .onTapGesture { onSelect(tab.id) }
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .scrollIndicators(.hidden)
+        .frame(height: 40)
+        .background(Color.clear)
     }
 }
 
 #if DEBUG
 #Preview {
     let first = TabModel(location: PreviewFixtures.location, viewMode: .grid)
-    let second = TabModel(location: .recents, viewMode: .list)
+    let window = WindowModel(initialTab: first)
     return TabBar(
-        tabs: [first, second],
-        selectedID: first.id,
-        gitStatus: nil,
-        onSelect: { _ in },
+        toolbar: BrowserToolbar(
+            tab: first,
+            window: window,
+            onSearch: { _, _, _ in },
+            toolbarSearchModel: .constant(nil)
+        ),
         canGoBack: false,
-        canGoForward: true,
+        canGoForward: false,
         onBack: {},
         onForward: {},
-        onNew: {},
-        onClose: { _ in },
         showSidebar: true,
-        onToggleSidebar: {}
+        onToggleSidebar: {},
     )
     .frame(width: 600)
 }

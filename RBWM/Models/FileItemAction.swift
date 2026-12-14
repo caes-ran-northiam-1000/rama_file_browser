@@ -3,6 +3,7 @@ import Foundation
 enum FileItemAction {
     case open
     case openInNewTab
+    case openInTerminal
     case pasteIntoFolder
     case copy
     case compress
@@ -11,9 +12,9 @@ enum FileItemAction {
     case rename
     case duplicate
     case moveToBin
-    case removeTag(TagColor)
     case copyPath
     case reveal
-    case addTag(TagColor)
     case addToFavorites
+    case pin
+    case unpin
 }

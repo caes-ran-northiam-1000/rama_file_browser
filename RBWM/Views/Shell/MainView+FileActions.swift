@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+private enum BrowserPasteboardType {
+    static let cut = NSPasteboard.PasteboardType("com.rama.rbwm.cut")
+}
+
 /// File actions, reversible mutations and folder transfers.
 @MainActor
 extension MainView {
@@ -10,18 +14,32 @@ extension MainView {
         switch action {
         case .open, .openInNewTab:
             handleOpenAction(item, action: action, in: tab)
+        case .openInTerminal:
+            openInTerminal(at: item.url)
         case .pasteIntoFolder, .copy, .copyPath, .reveal:
             handleUtilityAction(item, action: action, in: tab)
         case .compress, .duplicate, .moveToBin, .rename:
             handleMutationAction(item, action: action, in: tab)
         case .getInfo, .quickActions:
             handleInspectorAction(item, action: action, in: tab)
-        case .addTag, .removeTag:
-            handleTagAction(item, action: action, in: tab)
         case .addToFavorites:
             Task {
                 do {
                     try await SidebarStore.shared.add(item.url)
+                } catch {
+                    showError(error)
+                }
+            }
+        case .pin, .unpin:
+            let shouldPin: Bool
+            if case .pin = action {
+                shouldPin = true
+            } else {
+                shouldPin = false
+            }
+            Task {
+                do {
+                    try await PinnedStore.shared.setPinned(item.url, isPinned: shouldPin)
                 } catch {
                     showError(error)
                 }
@@ -77,17 +95,6 @@ extension MainView {
         }
     }
 
-    private func handleTagAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
-        switch action {
-        case .addTag(let color):
-            updateTag(color, on: item.url, isApplied: false, in: tab)
-        case .removeTag(let color):
-            updateTag(color, on: item.url, isApplied: true, in: tab)
-        default:
-            break
-        }
-    }
-
     func handleBackgroundAction(_ action: FolderBackgroundAction, in folder: URL, tab: TabModel) {
         switch action {
         case .newFolder:
@@ -109,7 +116,7 @@ extension MainView {
         }
     }
 
-    private func beginRename(_ item: FileItem, in tab: TabModel) {
+    func beginRename(_ item: FileItem, in tab: TabModel) {
         renameTarget = item
         renameTabID = tab.id
         renameName = item.name
@@ -159,8 +166,13 @@ extension MainView {
         }
     }
 
-    private func requestTrash(_ item: FileItem, in tab: TabModel) {
-        pendingTrash = item
+    func requestTrash(_ item: FileItem, in tab: TabModel) {
+        requestTrash([item], in: tab)
+    }
+
+    func requestTrash(_ items: [FileItem], in tab: TabModel) {
+        guard !items.isEmpty else { return }
+        pendingTrash = items
         pendingTrashTabID = tab.id
         isTrashConfirmationPresented = true
     }
@@ -183,31 +195,122 @@ extension MainView {
         }
     }
 
-    func updateTag(_ color: TagColor, on url: URL, isApplied: Bool, in tab: TabModel) {
-        Task {
-            do {
-                try await Task.detached {
-                    if isApplied {
-                        try TagService().remove(color, from: url)
-                    } else {
-                        try TagService().add(color, to: url)
-                    }
-                }.value
-                let change = isApplied ? "removed" : "added"
-                recordActivity(.tag, "\(url.lastPathComponent): \(color.rawValue) \(change)")
-                postFolderContentsChanged(url.deletingLastPathComponent())
-                await load(tab, recordRecent: false)
-            } catch { showError(error) }
+    func copySelection(in tab: TabModel, cut: Bool = false) {
+        let urls = selectedItems(in: tab).map { $0.url as NSURL }
+        guard !urls.isEmpty else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        guard pasteboard.writeObjects(urls) else {
+            showErrorMessage(String(localized: "The selected items could not be copied to the clipboard."))
+            return
+        }
+        if cut {
+            pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut)
         }
     }
 
-    private func pasteItems(into folder: URL, in tab: TabModel) {
+    func pasteSelection(in tab: TabModel, moving: Bool = false) {
+        guard case .folder(let folder) = tab.location else {
+            showErrorMessage(String(localized: "Paste items while browsing a folder."))
+            return
+        }
+        pasteItems(into: folder, in: tab, moving: moving)
+    }
+
+    func duplicateSelection(in tab: TabModel) {
+        let items = selectedItems(in: tab)
+        guard !items.isEmpty else { return }
+        Task {
+            let didStart = await fileOperationCenter.runBatch(title: "Duplicating items", items: items.map(\.url)) { url in
+                let (_, undoOperation) = try await Task.detached {
+                    try FileOperations().duplicateUndoable(url)
+                }.value
+                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+            }
+            guard didStart else {
+                showErrorMessage(String(localized: "Another file operation is already running in this window."))
+                return
+            }
+            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+                showErrorMessage(message)
+                return
+            }
+            for item in items {
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                recordActivity(.duplicate, item.name, at: item.url)
+            }
+            await refreshTab(id: tab.id)
+        }
+    }
+
+    func printSelection(in tab: TabModel) {
+        let urls = selectedItems(in: tab).map(\.url)
+        guard !urls.isEmpty else { return }
+        guard let printService = NSSharingService(named: .print) else {
+            showErrorMessage(String(localized: "The macOS print service is unavailable."))
+            return
+        }
+        printService.perform(withItems: urls)
+    }
+
+    func showOriginalSelection(in tab: TabModel) {
+        guard let item = selectedItems(in: tab).first else { return }
+        do {
+            let original = try URL(resolvingAliasFileAt: item.url, options: [])
+            NSWorkspace.shared.activateFileViewerSelecting([original])
+        } catch {
+            showError(error)
+        }
+    }
+
+    func emptyTrash() {
+        guard let script = NSAppleScript(source: #"tell application "Finder" to empty trash"#) else {
+            showErrorMessage(String(localized: "The macOS Trash service could not be started."))
+            return
+        }
+        var errorInfo: NSDictionary?
+        guard script.executeAndReturnError(&errorInfo) != nil else {
+            let message = errorInfo?[NSAppleScript.errorMessage] as? String
+                ?? String(localized: "The macOS Trash could not be emptied.")
+            showErrorMessage(message)
+            return
+        }
+    }
+
+    func connectToServer() {
+        let address = serverAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        serverAddress = ""
+        guard !address.isEmpty else { return }
+        let addressWithScheme = address.contains("://") ? address : "smb://\(address)"
+        guard let components = URLComponents(string: addressWithScheme),
+              let scheme = components.scheme?.lowercased(),
+              ["afp", "ftp", "http", "https", "nfs", "smb"].contains(scheme),
+              components.host != nil,
+              let url = components.url else {
+            showErrorMessage(String(localized: "Enter a valid server address using SMB, AFP, NFS, FTP or HTTP."))
+            return
+        }
+        guard NSWorkspace.shared.open(url) else {
+            showErrorMessage(String(localized: "macOS could not open that server address."))
+            return
+        }
+    }
+
+    private func pasteItems(into folder: URL, in tab: TabModel, moving: Bool = false) {
         let urls = NSPasteboard.general.readObjects(
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
         ) as? [URL] ?? []
         guard !urls.isEmpty else {
             showErrorMessage(String(localized: "The clipboard does not contain any files to paste."))
+            return
+        }
+        let pasteboard = NSPasteboard.general
+        let shouldMove = moving || pasteboard.data(forType: BrowserPasteboardType.cut) != nil
+        if shouldMove {
+            transfer(urls, into: folder, in: tab) {
+                pasteboard.clearContents()
+            }
             return
         }
         Task {
@@ -259,13 +362,21 @@ extension MainView {
         }
         let name = newFolderName
         let targetTabID = pendingCreateTabID ?? selectedTab.id
+        let contentsURLs = pendingFolderContentsURLs
+        pendingFolderContentsURLs = []
         Task {
             do {
-                let (_, undoOperation) = try await Task.detached { try FileOperations().createFolderUndoable(named: name, in: parent) }.value
+                let (createdFolder, undoOperation) = try await Task.detached {
+                    try FileOperations().createFolderUndoable(named: name, in: parent)
+                }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 recordActivity(.createFolder, name)
                 postFolderContentsChanged(parent)
-                await refreshTab(id: targetTabID)
+                if let targetTab = window.tabs.first(where: { $0.id == targetTabID }), !contentsURLs.isEmpty {
+                    transfer(contentsURLs, into: createdFolder, in: targetTab)
+                } else {
+                    await refreshTab(id: targetTabID)
+                }
                 newFolderName = "Untitled Folder"
                 pendingCreateFolderURL = nil
                 pendingCreateTabID = nil
@@ -311,18 +422,7 @@ extension MainView {
     private func openInTerminal(at folder: URL) {
         Task {
             do {
-                let status = try await Task.detached {
-                    let process = Process()
-                    process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-                    process.arguments = ["-a", "Terminal", "--", folder.path]
-                    try process.run()
-                    process.waitUntilExit()
-                    return process.terminationStatus
-                }.value
-                guard status == 0 else {
-                    showErrorMessage(String(localized: "Terminal could not open this folder."))
-                    return
-                }
+                try await TerminalFolderLauncher().openFolder(at: folder)
             } catch { showError(error) }
         }
     }
@@ -375,24 +475,36 @@ extension MainView {
     }
 
     func trashItem() {
-        guard let item = pendingTrash else { return }
-        pendingTrash = nil
+        let items = pendingTrash
+        guard !items.isEmpty else { return }
+        pendingTrash = []
         isTrashConfirmationPresented = false
         let targetTabID = pendingTrashTabID ?? selectedTab.id
         pendingTrashTabID = nil
         Task {
-            do {
-                if let undoOperation = try await Task.detached(operation: { try FileOperations().trashUndoable(item.url) }).value {
+            var trashed: [URL] = []
+            let didStart = await fileOperationCenter.runBatch(title: "Moving items to Bin", items: items.map(\.url)) { url in
+                if let undoOperation = try await Task.detached(operation: { try FileOperations().trashUndoable(url) }).value {
                     FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 }
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                recordActivity(.moveToBin, item.name, at: item.url)
-                await refreshTab(id: targetTabID)
-            } catch { showError(error) }
+                trashed.append(url)
+            }
+            guard didStart else {
+                showErrorMessage(String(localized: "Another file operation is already running in this window."))
+                return
+            }
+            for url in trashed {
+                postFolderContentsChanged(url.deletingLastPathComponent())
+                recordActivity(.moveToBin, url.lastPathComponent, at: url)
+            }
+            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+                showErrorMessage(message)
+            }
+            await refreshTab(id: targetTabID)
         }
     }
 
-    func transfer(_ urls: [URL], into folder: URL, in tab: TabModel) {
+    func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (() -> Void)? = nil) {
         guard !urls.isEmpty else { return }
         Task {
             var moved: [URL] = []
@@ -413,6 +525,7 @@ extension MainView {
                 for url in moved { postFolderContentsChanged(url.deletingLastPathComponent()) }
                 await refreshTab(id: tab.id)
                 await refreshComments(for: folderURL(of: tab))
+                onSuccess?()
             }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)

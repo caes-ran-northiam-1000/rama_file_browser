@@ -4,11 +4,13 @@ import SwiftUI
 /// Miller-style column browser. Selection reveals folders; opening is a separate action.
 struct ColumnsContentView: View {
     let items: [FileItem]
+    var tabID: UUID = UUID()
     @Binding var selection: Set<FileItem.ID>
     var onOpen: (FileItem) -> Void = { _ in }
     var onAction: (FileItem, FileItemAction) -> Void = { _, _ in }
     var cardSize: CardSizePreset = .medium
     var cornerStyle: CornerStyle = .medium
+    var pinnedPaths: Set<String> = []
     var folderURL: URL?
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
     var showHidden = false
@@ -16,8 +18,10 @@ struct ColumnsContentView: View {
     var sortAscending = true
     var filters = FilterSet()
     var gitStatus: GitStatus?
+    var backgroundStyle: BackgroundStyle = .default
 
     @Environment(\.rbwmTextScale) private var textScale
+    @Environment(\.rbwmFontFace) private var fontFace
     @State private var columns: [[FileItem]] = []
     @State private var selectedURLs: [Int: URL] = [:]
     @State private var selectionAnchors: [Int: FileItem.ID] = [:]
@@ -29,16 +33,33 @@ struct ColumnsContentView: View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
+                    let displayColumn = itemsForDisplay(column)
+                    let pinnedColumn = displayColumn.filter {
+                        pinnedPaths.contains($0.url.standardizedFileURL.path)
+                    }
+                    let unpinnedColumn = displayColumn.filter {
+                        !pinnedPaths.contains($0.url.standardizedFileURL.path)
+                    }
                     ScrollView {
                         LazyVStack(spacing: 1) {
-                            ForEach(column) { item in
-                                columnRow(item, columnIndex: index, columnItems: column)
+                            if !pinnedColumn.isEmpty {
+                                sectionTitle("Pinned")
+                                ForEach(pinnedColumn) { item in
+                                    columnRow(item, columnIndex: index, columnItems: displayColumn)
+                                }
+                            }
+                            ForEach(unpinnedColumn) { item in
+                                columnRow(item, columnIndex: index, columnItems: displayColumn)
                             }
                         }
                         .padding(6)
                     }
                     .frame(width: 230 * cardSize.scale)
-                    .background(Color.cardBackground.opacity(index.isMultiple(of: 2) ? 0.25 : 0.45))
+                    .background(
+                        backgroundStyle == .default
+                            ? Color.cardBackground.opacity(index.isMultiple(of: 2) ? 0.25 : 0.45)
+                            : Color.clear
+                    )
                     .background {
                         Color.clear
                             .contentShape(Rectangle())
@@ -62,6 +83,12 @@ struct ColumnsContentView: View {
         .onChange(of: sortKey) { _, _ in resetColumns() }
         .onChange(of: sortAscending) { _, _ in resetColumns() }
         .quickLookPreview($quickLookURL, in: items.map(\.url))
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmQuickLookSelected)) { notification in
+            guard let request = notification.object as? QuickLookRequest,
+                  request.tabID == tabID,
+                  items.contains(where: { $0.url == request.url }) else { return }
+            quickLookURL = request.url
+        }
         .onKeyPress(.space) {
             guard !selection.isEmpty else { return .ignored }
             if let selectedID = selection.first, let selectedItem = items.first(where: { $0.id == selectedID }) {
@@ -95,33 +122,24 @@ struct ColumnsContentView: View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
         return Button {
-            select(item, in: columnItems, columnIndex: columnIndex)
-            if item.isDirectory {
-                Task {
-                    do {
-                        let children = try await fileSystem.list(item.url, showHidden: showHidden)
-                        let prepared = await prepareChildren(children, in: item.url)
-                        guard selectedURLs[columnIndex] == item.url else { return }
-                        columns = Array(columns.prefix(columnIndex + 1)) + [prepared]
-                    } catch {
-                        columns = Array(columns.prefix(columnIndex + 1))
-                    }
-                }
-            } else {
-                columns = Array(columns.prefix(columnIndex + 1))
-            }
+            selectAndNavigate(item, in: columnItems, columnIndex: columnIndex)
         } label: {
             HStack(spacing: 7) {
                 SystemFileIcon(item: item, size: 16 * cardSize.scale)
                 Text(item.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
+                if pinnedPaths.contains(item.url.standardizedFileURL.path) {
+                    Image(systemName: "pin.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 if item.isDirectory {
                     Image(systemName: "chevron.right")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
-            .font(.system(size: 12 * textScale * cardSize.scale))
+            .font(MainFontCatalog.font(faceName: fontFace, size: 12 * textScale * cardSize.scale))
             .padding(.horizontal, 8)
             .padding(.vertical, 6 * cardSize.scale)
             .background(
@@ -138,7 +156,50 @@ struct ColumnsContentView: View {
             hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
         }
         .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
-        .contextMenu { FileItemContextMenu(item: item, onAction: onAction, onQuickLook: { quickLookURL = $0.url }) }
+        .contextMenu { itemContextMenu(for: item) }
+    }
+
+    private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {
+        select(item, in: items, columnIndex: columnIndex)
+        guard item.isDirectory else {
+            columns = Array(columns.prefix(columnIndex + 1))
+            return
+        }
+        Task {
+            do {
+                let children = try await fileSystem.list(item.url, showHidden: showHidden)
+                let prepared = await prepareChildren(children, in: item.url)
+                guard selectedURLs[columnIndex] == item.url else { return }
+                columns = Array(columns.prefix(columnIndex + 1)) + [prepared]
+            } catch {
+                columns = Array(columns.prefix(columnIndex + 1))
+            }
+        }
+    }
+
+    private func itemContextMenu(for item: FileItem) -> some View {
+        FileItemContextMenu(
+            item: item,
+            onAction: onAction,
+            onQuickLook: { quickLookURL = $0.url },
+            isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path)
+        )
+    }
+
+    private func itemsForDisplay(_ items: [FileItem]) -> [FileItem] {
+        let pinned = items.filter { pinnedPaths.contains($0.url.standardizedFileURL.path) }
+        let unpinned = items.filter { !pinnedPaths.contains($0.url.standardizedFileURL.path) }
+        return pinned + unpinned
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(MainFontCatalog.font(faceName: fontFace, size: 11 * textScale))
+            .foregroundStyle(Color.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 3)
     }
 
     private func quickLookKeyPress(for item: FileItem) -> KeyPress.Result {

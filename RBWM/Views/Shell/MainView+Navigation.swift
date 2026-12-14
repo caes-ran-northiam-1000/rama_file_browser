@@ -158,34 +158,46 @@ extension MainView {
         case .emptyTrash:
             isEmptyTrashConfirmationPresented = true
         case .rename:
-            let items = selectedItems(in: tab)
-            guard items.count == 1, let item = items.first else {
-                showErrorMessage(String(localized: "Select one item to rename."))
-                return
-            }
-            beginRename(item, in: tab)
+            renameSelection(in: tab)
         case .selectAll:
             tab.selection = Set(tab.items.map(\.id))
         case .quickLook:
-            guard let item = selectedItems(in: tab).first else { return }
-            NotificationCenter.default.post(
-                name: .rbwmQuickLookSelected,
-                object: QuickLookRequest(tabID: tab.id, url: item.url)
-            )
+            quickLookSelection(in: tab)
         case .print:
             printSelection(in: tab)
         case .showOriginal:
             showOriginalSelection(in: tab)
         case .newFolderWithSelection:
-            guard case .folder(let folderURL) = tab.location else {
-                showErrorMessage(String(localized: "Create a folder while browsing a real folder."))
-                return
-            }
-            pendingFolderContentsURLs = selectedItems(in: tab).map(\.url)
-            beginCreateFolder(in: folderURL, tab: tab)
+            newFolderWithSelection(in: tab)
         default:
             break
         }
+    }
+
+    private func renameSelection(in tab: TabModel) {
+        let items = selectedItems(in: tab)
+        guard items.count == 1, let item = items.first else {
+            showErrorMessage(String(localized: "Select one item to rename."))
+            return
+        }
+        beginRename(item, in: tab)
+    }
+
+    private func quickLookSelection(in tab: TabModel) {
+        guard let item = selectedItems(in: tab).first else { return }
+        NotificationCenter.default.post(
+            name: .rbwmQuickLookSelected,
+            object: QuickLookRequest(tabID: tab.id, url: item.url)
+        )
+    }
+
+    private func newFolderWithSelection(in tab: TabModel) {
+        guard case .folder(let folderURL) = tab.location else {
+            showErrorMessage(String(localized: "Create a folder while browsing a real folder."))
+            return
+        }
+        pendingFolderContentsURLs = selectedItems(in: tab).map(\.url)
+        beginCreateFolder(in: folderURL, tab: tab)
     }
 
     func detachTab(_ id: TabModel.ID) {

@@ -41,7 +41,7 @@ final class WindowModel {
     var showToolbar: Bool = UserDefaults.standard.object(forKey: "rbwm.showToolbar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showToolbar, forKey: "rbwm.showToolbar") }
     }
-    var showTabBar: Bool = UserDefaults.standard.bool(forKey: "rbwm.showTabBar") {
+    var showTabBar: Bool = UserDefaults.standard.object(forKey: "rbwm.showTabBar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showTabBar, forKey: "rbwm.showTabBar") }
     }
     var showHidden = false { didSet { UserDefaults.standard.set(showHidden, forKey: "rbwm.showHidden") } }

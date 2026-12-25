@@ -207,12 +207,27 @@ struct SearchService: Sendable {
               fileSize <= contentSearchMaximumBytes else {
             return false
         }
-        guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
-              !data.contains(0),
-              let contents = String(data: data, encoding: .utf8) else {
-            return false
-        }
+        guard let contents = readUTF8Contents(from: url) else { return false }
         return matcher.matches(contents)
+    }
+
+    /// Reads at most the configured limit plus one byte, even if the file grows after the metadata check.
+    private static func readUTF8Contents(from url: URL) -> String? {
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            var data = Data()
+            while data.count <= contentSearchMaximumBytes {
+                let remaining = contentSearchMaximumBytes + 1 - data.count
+                let requestSize = min(64 * 1024, remaining)
+                guard let chunk = try handle.read(upToCount: requestSize), !chunk.isEmpty else { break }
+                data.append(chunk)
+            }
+            guard data.count <= contentSearchMaximumBytes, !data.contains(0) else { return nil }
+            return String(data: data, encoding: .utf8)
+        } catch {
+            return nil
+        }
     }
 
     /// Folders skipped during recursive search unless the search term names them.

@@ -6,6 +6,8 @@ Rama File Browser is a local macOS application. It has no remote application ser
 
 Preferences and window sessions are stored in UserDefaults. JSON stores are kept under ~/Library/Application Support/RBWM. The persistence service restricts store filenames to one path component, writes files atomically, sets the store directory to owner-only 0700 and data files to owner-only 0600, and keeps a .bak copy when stored data cannot be decoded or its schema is unsupported.
 
+Optional content search is off by default. Local folder scopes read only allow-listed UTF-8 text files and enforce a 2 MiB read bound even if a file grows during the read. This processing remains local. Whole-Mac content search queries macOS Spotlight's existing text index; RBWM does not upload file contents to a remote service.
+
 Comments are stored as versioned JSON under the private Application Support/RBWM/Comments directory, keyed by device, inode and birth time for the canonical folder. Advisory lock files live in a private Locks subdirectory and coordinate cooperating RBWM processes; they do not lock out unrelated applications or malicious writers. Legacy .rbwm-comments files inside browsed folders can be read for migration and are not deleted. New writes do not create files in browsed folders.
 
 Activity history is local and bounded to 500 entries. It stores action labels, timestamps, optional paths and short details, not file contents or comment text. Exports intentionally include path metadata. CSV cells are quoted and formula-like values are prefixed to reduce spreadsheet formula injection; users should still treat exported files as sensitive.

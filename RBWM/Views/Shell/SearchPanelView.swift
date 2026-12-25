@@ -183,7 +183,7 @@ struct SearchPanelView: View {
             .controlSize(.small)
             .accessibilityLabel("Search file contents")
             .accessibilityIdentifier("search.contents")
-            .help("Also search supported UTF-8 text files up to 2 MiB. Binary and larger files are skipped.")
+            .help("Local searches read allow-listed UTF-8 text files up to 2 MiB. This Mac uses Spotlight's existing text index.")
     }
 
     private var prompt: String {

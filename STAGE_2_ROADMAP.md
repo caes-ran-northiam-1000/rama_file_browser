@@ -28,7 +28,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 1. Incremental presentation model: batch enumeration now uses an awaited main-actor callback for back-pressure and coalesces UI snapshots; each published snapshot is still sorted/filtered as a whole. A future indexed presentation store should incrementally merge sort/filter results and virtualize all content views for very large directories.
 2. Adaptive filesystem observation: consolidate watcher notifications, polling fallback and app-originated operation notifications; tune polling for removable/network volumes and very large directories.
 3. Byte-level operation progress: add progress for large copies/archives and safe cancellation/cleanup checkpoints without interrupting atomic rename/rollback steps.
-4. Search: optional bounded content search is implemented for allow-listed UTF-8 text files up to 2 MiB; filename matching remains the fast/default mode. Include/exclude rules and relevance ranking remain future refinements.
+4. Search: optional bounded local content search is implemented for allow-listed UTF-8 text files up to 2 MiB; whole-Mac content search uses Spotlight's existing text index. Filename matching remains the fast/default mode. Include/exclude rules and relevance ranking remain future refinements.
 
 ### P2 — Optional integrations and distribution
 

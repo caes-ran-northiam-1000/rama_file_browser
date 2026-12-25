@@ -60,6 +60,26 @@ final class SavedSearchStoreTests: XCTestCase {
         XCTAssertTrue(restoredSearch?.query.searchContents == true)
     }
 
+    func testSavedSearchPersistsOptInContentSearchMode() async throws {
+        let store = SavedSearchStore(store: persistence)
+        let query = SearchQuery(
+            text: "migration",
+            scope: .recursive,
+            root: directory,
+            naturalLanguage: false,
+            searchContents: true
+        )
+        let saved = try await store.save(name: "Migration Notes", query: query, filters: FilterSet())
+
+        let restored = SavedSearchStore(store: persistence)
+        try await restored.load()
+        let restoredEntries = await restored.searches
+        let restoredSearch = restoredEntries.first { $0.id == saved.id }
+
+        XCTAssertEqual(restoredSearch?.query, query)
+        XCTAssertTrue(restoredSearch?.query.searchContents == true)
+    }
+
     func testSmartFolderLocationCodableRoundTrip() throws {
         let query = SearchQuery(text: "architecture", scope: .recursive, root: directory, naturalLanguage: false)
         let saved = SavedSearch(name: "Architecture", query: query, filters: FilterSet())

@@ -128,7 +128,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 ## M10 — Search and filters
 
 - [ ] Current-folder and recursive filename search return expected local results.
-- [ ] Optional content search matches supported UTF-8 text formats, remains off by default, skips binary/oversized files, and persists in saved searches.
+- [ ] Optional local content search matches allow-listed UTF-8 text files up to 2 MiB, remains off by default, and skips binary/oversized files.
+- [ ] Whole-Mac content search queries Spotlight's existing text index; saved Smart Folders preserve the content-search mode.
 - [ ] Hidden files follow the Show Hidden preference in browse and search.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
 - [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.

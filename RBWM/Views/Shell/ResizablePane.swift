@@ -11,6 +11,7 @@ struct ResizablePane<Content: View>: View {
     @Binding var width: CGFloat
     let range: ClosedRange<CGFloat>
     let handleEdge: PaneHandleEdge
+    @State private var isHoveringHandle = false
     private let content: () -> Content
 
     init(
@@ -39,10 +40,22 @@ struct ResizablePane<Content: View>: View {
         ZStack {
             Color.clear
             Divider().allowsHitTesting(false)
+            Capsule()
+                .fill(Color.secondary.opacity(isHoveringHandle ? 0.7 : 0.35))
+                .frame(width: 2, height: isHoveringHandle ? 34 : 18)
+                .allowsHitTesting(false)
             PaneResizeHandle(width: $width, range: range, edge: handleEdge)
         }
-        .frame(width: 6)
+        .frame(width: 10)
+        .background(isHoveringHandle ? Color.secondary.opacity(0.08) : Color.clear)
         .contentShape(Rectangle())
+        .onHover { isHoveringHandle = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Resize pane")
+        .accessibilityIdentifier("Resize pane")
+        .accessibilityHint("Drag left or right to resize the pane.")
+        .accessibilityValue("\(Int(width)) points")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

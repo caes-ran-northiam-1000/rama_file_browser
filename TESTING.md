@@ -93,12 +93,14 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M7 — Comments
 
-- [ ] Adding the first comment creates .rbwm-comments; viewing an empty panel does not.
+- [ ] Adding the first comment writes to the private Application Support comment store; viewing an empty panel does not create or modify data.
 - [ ] Replies display in a single level and oldest-first order.
 - [ ] Only the current author can edit/delete their top-level comments and replies.
 - [ ] Rename and batch rename migrate comments; undo migrates them back.
 - [ ] Multiple RBWM processes adding comments to the same folder do not lose updates.
 - [ ] Corrupt comments are not overwritten; Reveal in Finder is available.
+- [ ] Legacy in-folder .rbwm-comments data loads and is copied to the private store on the next write; the legacy file is preserved.
+- [ ] Renaming or moving a containing folder currently detaches comments, matching D8; verify no in-folder files are created by new writes.
 - [ ] Read-only folders can still be browsed with comments panel closed.
 
 ## M8 — Menus and shortcuts

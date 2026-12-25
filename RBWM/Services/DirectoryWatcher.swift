@@ -82,21 +82,39 @@ enum DirectoryFingerprint {
     static let entryLimit = 2_000
 
     static func compute(_ directory: URL, showHidden: Bool) async -> Int? {
-        await Task.detached(priority: .utility) { () -> Int? in
+        let worker = Task.detached(priority: .utility) { () -> Int? in
             let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
-            guard let urls = try? FileManager.default.contentsOfDirectory(
+            var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
+            if !showHidden { options.insert(.skipsHiddenFiles) }
+            guard let enumerator = FileManager.default.enumerator(
                 at: directory,
                 includingPropertiesForKeys: keys,
-                options: showHidden ? [] : [.skipsHiddenFiles]
-            ), urls.count <= entryLimit else { return nil }
+                options: options,
+                errorHandler: { _, _ in true }
+            ) else { return nil }
+
+            var urls: [URL] = []
+            while let url = enumerator.nextObject() as? URL {
+                guard !Task.isCancelled else { return nil }
+                urls.append(url)
+                guard urls.count <= entryLimit else { return nil }
+                enumerator.skipDescendants()
+            }
+
             var hasher = Hasher()
             for url in urls.sorted(by: { $0.path < $1.path }) {
+                guard !Task.isCancelled else { return nil }
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 hasher.combine(url.path)
                 hasher.combine(values?.contentModificationDate)
                 hasher.combine(values?.fileSize)
             }
             return hasher.finalize()
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 }

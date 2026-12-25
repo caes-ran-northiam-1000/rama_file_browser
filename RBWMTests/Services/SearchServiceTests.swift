@@ -103,4 +103,14 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertTrue(SearchService.parseSpotlightOutput(Data([0xFF, 0xFE])).isEmpty)
     }
 
+    func testStreamingSpotlightParserSkipsInvalidRecordsAndPreservesPartialSuffix() {
+        var buffer = Data([0xFF, 0x0A])
+        buffer.append(Data("/Users/example/valid.txt\n/Users/example/partial".utf8))
+
+        let lines = SearchService.extractCompleteSpotlightLines(from: &buffer)
+
+        XCTAssertEqual(lines, ["/Users/example/valid.txt"])
+        XCTAssertEqual(String(data: buffer, encoding: .utf8), "/Users/example/partial")
+    }
+
 }

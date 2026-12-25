@@ -160,4 +160,23 @@ final class SmokeTests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [shrinks], timeout: 5), .completed)
     }
+    func testTabStripCanSwitchAndCloseTabs() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let newTab = app.buttons["New tab"]
+        XCTAssertTrue(newTab.waitForExistence(timeout: 10))
+        newTab.click()
+
+        let openTabs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open."))
+        XCTAssertEqual(openTabs.count, 2)
+        openTabs.element(boundBy: 0).click()
+        XCTAssertEqual(openTabs.element(boundBy: 0).value as? String, "Selected")
+
+        let closeTabs = app.buttons.matching(identifier: "Close tab")
+        XCTAssertEqual(closeTabs.count, 2)
+        closeTabs.element(boundBy: 1).click()
+        XCTAssertEqual(openTabs.count, 1)
+    }
+
 }

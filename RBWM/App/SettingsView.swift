@@ -171,7 +171,7 @@ struct SettingsView: View {
         Form {
             TextField("Comments display name", text: $commentsDisplayName)
                 .textFieldStyle(.roundedBorder)
-            Text("Comments are stored locally with the folder they belong to.")
+            Text("Comments are stored in this Mac's private Application Support data and keyed to the folder path; they are not embedded in or synced with the folder.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

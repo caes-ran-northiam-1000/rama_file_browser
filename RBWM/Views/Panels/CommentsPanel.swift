@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Local, per-folder comments stored in .rbwm-comments (never written until a comment is posted).
+/// Per-folder comments stored in private Application Support data (never written until a comment is posted).
 struct CommentsPanel: View {
     let itemName: String?
     let folderURL: URL?
@@ -29,7 +29,7 @@ struct CommentsPanel: View {
                     .font(.callout)
                     .foregroundStyle(Color.textSecondary)
                 if let folderURL {
-                    Button("Reveal comments file in Finder") {
+                    Button("Reveal local comments data in Finder") {
                         Self.reveal(CommentsStore.shared.fileURL(in: folderURL))
                     }
                 }
@@ -45,7 +45,7 @@ struct CommentsPanel: View {
                     ContentUnavailableView(
                         "No comments yet",
                         systemImage: "bubble.left",
-                        description: Text("Add a note about this item. Comments stay local unless you commit the folder's .rbwm-comments file.")
+                        description: Text("Add a note about this item. Comments are stored locally on this Mac and are not synced with the folder.")
                     )
                 } else {
                     ScrollView {

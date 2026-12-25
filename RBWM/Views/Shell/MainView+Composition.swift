@@ -79,6 +79,7 @@ extension MainView {
                     onToggleSidebar: { window.showSidebar.toggle() }
                 )
             }
+            BrowserTabStrip(window: window, onNewTab: addTab, onClose: closeTab)
             HStack(spacing: 0) {
                 if window.showSidebar {
                     ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {

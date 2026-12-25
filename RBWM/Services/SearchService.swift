@@ -259,11 +259,7 @@ struct SearchService: Sendable {
             if chunk.isEmpty { break }
             buffer.append(chunk)
 
-            var lineStart = buffer.startIndex
-            while let newline = buffer[lineStart...].firstIndex(of: 0x0A) {
-                let lineData = buffer[lineStart..<newline]
-                guard let path = String(bytes: lineData, encoding: .utf8) else { continue }
-                lineStart = buffer.index(after: newline)
+            for path in Self.extractCompleteSpotlightLines(from: &buffer) {
                 guard isWanted(path: path, showHidden: showHidden),
                       let item = try? FileItem(url: URL(fileURLWithPath: path)) else { continue }
                 batcher.add(item)
@@ -274,7 +270,6 @@ struct SearchService: Sendable {
                     break reading
                 }
             }
-            buffer.removeSubrange(buffer.startIndex..<lineStart)
 
             try Task.checkCancellation()
             batcher.flushIfDue()
@@ -287,6 +282,25 @@ struct SearchService: Sendable {
     }
 
     // MARK: Compatibility helpers (kept because they are internal API)
+    /// Removes complete newline-delimited records from a streaming Spotlight buffer.
+    /// Invalid UTF-8 records are skipped but always consumed, so malformed filenames cannot stall the reader.
+    static func extractCompleteSpotlightLines(from buffer: inout Data) -> [String] {
+        var lines: [String] = []
+        var lineStart = buffer.startIndex
+        while lineStart < buffer.endIndex,
+              let newline = buffer[lineStart...].firstIndex(of: 0x0A) {
+            let lineData = buffer[lineStart..<newline]
+            lineStart = buffer.index(after: newline)
+            if let line = String(data: lineData, encoding: .utf8) {
+                lines.append(line)
+            }
+        }
+        if lineStart > buffer.startIndex {
+            buffer.removeSubrange(buffer.startIndex..<lineStart)
+        }
+        return lines
+    }
+
 
     static func resolveGlobalResults(
         from spotlight: SpotlightSearchResult,
@@ -305,9 +319,13 @@ struct SearchService: Sendable {
     /// Converts newline-delimited `mdfind` output into file URLs.
     /// Invalid UTF-8, blank lines and non-absolute paths are ignored safely.
     static func parseSpotlightOutput(_ data: Data) -> [URL] {
-        guard let output = String(bytes: data, encoding: .utf8) else { return [] }
-        return output.split(whereSeparator: \.isNewline).compactMap { line in
-            let path = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
+        var remaining = data
+        var lines = extractCompleteSpotlightLines(from: &remaining)
+        if !remaining.isEmpty, let finalLine = String(data: remaining, encoding: .utf8) {
+            lines.append(finalLine)
+        }
+        return lines.compactMap { line in
+            let path = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard path.hasPrefix("/") else { return nil }
             return URL(fileURLWithPath: path)
         }

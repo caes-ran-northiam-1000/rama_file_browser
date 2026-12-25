@@ -11,7 +11,7 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 - Rich Get Info metadata: type/UTI, logical and allocated size, creation/modification/access dates, owner/group, POSIX permissions, volume, inode/link count, read/write/execute access and symbolic-link destination when available.
 - Debounced folder watching for changes made outside RBWM.
 - Local search in the current folder, recursively, and through Spotlight; type/date/size/comment filters; persistent Smart Folders preserve query and filter settings.
-- Local folder comments with replies, owner-only edit/delete, cross-process file locking and rename migration.
+- Per-folder item comments with replies, owner-only edit/delete, cross-process file locking and item-rename migration. Comment data is held in a private per-Mac Application Support store, not written into browsed folders.
 - Activity history with up to 500 local events, search/type filters, CSV export and explicit clear action.
 - Open the active folder in macOS Terminal from the top toolbar using the system `open` application.
 - Custom Quick Actions, operation progress/cancellation, Finder Services and URL/file opening.
@@ -46,7 +46,7 @@ swiftlint lint --strict
 
 The CI script regenerates RBWM.xcodeproj from project.yml, validates the plist and shell scripts, runs ShellCheck and strict SwiftLint, enables code coverage, and builds/tests the shared RBWM scheme, including unit and UI tests. Set RESULT_BUNDLE=/path/to/results.xcresult to preserve an Xcode result bundle.
 
-The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon. A separate opt-in performance job creates 10,000- and 50,000-file fixtures and records listing/sort measurements:
+The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon for pushes to main and further_development and pull requests to main. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -62,7 +62,7 @@ RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no
 
 - Preferences and per-window sessions are stored in UserDefaults. Session schema v5 persists ordinary tab state and migrates earlier single- and dual-pane sessions.
 - Recents, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
-- Comments remain in each containing folder's .rbwm-comments file. An advisory lock under Application Support serializes cooperating RBWM processes without creating lock files in browsed folders.
+- Comments are stored as versioned JSON under ~/Library/Application Support/RBWM/Comments, keyed by the canonical folder path. A private advisory lock under Application Support serializes cooperating RBWM processes; no comment or lock files are created in browsed folders. Legacy .rbwm-comments files are read for migration and are never deleted.
 - Metadata inspection reads filesystem metadata only; it does not read document content.
 - File content remains in its original location unless the user explicitly moves, copies, renames or sends it to the Bin.
 - Activity history stores bounded action labels, paths and optional short details, not file contents or comment text. Legacy values are bounded on load as well. CSV export quotes fields and prefixes formula-like text to reduce spreadsheet formula injection; exported paths still reveal local filesystem information. It is local and can be cleared by the user.
@@ -76,7 +76,7 @@ The toolbar and folder context-menu Terminal actions open Terminal.app at the ac
 - Batch rename validates every target before mutation, stages items through unique temporary names to support swaps, and attempts rollback on failure. Associated comments are migrated as one locked transaction and participate in undo.
 - Compression is staged under a unique temporary name and finalized only after the archive tool succeeds; it does not overwrite a destination created during compression.
 - Some metadata fields (notably access date, volume, inode and ownership) are filesystem-dependent and may be unavailable on network, removable, APFS snapshots or permission-restricted volumes.
-- Comments are keyed by item name within a folder. Renames re-key comments and participate in undo. Moving an item outside its original folder intentionally leaves the original folder's comments as an orphan, matching the recorded D8 policy. Git sharing is opt-in by the user's own commit of .rbwm-comments; RBWM does not share automatically.
+- Comments are keyed by canonical folder path and item name in a private store on this Mac. Renaming or batch-renaming an item within the same folder migrates its comment key and participates in undo. Renaming or moving the containing folder changes its canonical path and currently detaches its previous comments; folder-identity migration is a planned refinement. Comments do not sync or travel with Git. Legacy .rbwm-comments files are migration inputs only.
 - Global search uses macOS Spotlight (mdfind). A successful zero-result query remains empty; the app falls back to a local home-directory walk only when Spotlight cannot run or returns an error. Spotlight's `-interpret` behavior still needs manual validation on the target macOS installation.
 - The design reference rbwm_file_browser_design.txt v1.1 and Coding Agent Brief v3 were referenced by original notes but were not included in the supplied project. Exact pixel-level design comparison therefore remains a manual task once those references are available.
 

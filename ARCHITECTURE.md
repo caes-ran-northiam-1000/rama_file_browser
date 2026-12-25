@@ -13,7 +13,7 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 | RBWM/Services/FileOperations | Safe create, rename, transfer, Bin, compression, duplicate and undo primitives. |
 | RBWM/Services/FileMetadataService | Read-only extended metadata retrieval for the inspector. |
 | RBWM/Services/PersistenceStore | Atomic versioned JSON envelopes, legacy JSON decoding, backup and recovery notice. |
-| RBWM/Services/CommentsStore | Folder-local comments, actor serialization and advisory cross-process locking. |
+| RBWM/Services/CommentsStore | Per-folder comment JSON in private Application Support, actor serialization and advisory cross-process locking. |
 | RBWM/Services/FileOperationCenter | Sequential multi-item operation lifecycle, progress and cancellation between filesystem primitives. |
 | RBWM/Services/SearchService and SavedSearchStore | Local search execution and persisted Smart Folder definitions. |
 | RBWM/Views/Shell | Window composition, selected-tab lifecycle, sidebar/inspector sizing and action routing. |
@@ -24,13 +24,13 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 
 A WindowModel represents one SwiftUI scene. It owns an ordered collection of ordinary tabs, one selected tab ID, recently closed tabs and window-level presentation preferences. Each TabModel owns its own location, navigation history, selection, view mode, sort order and filters. Multiple folders are handled through independent tabs and windows; split-pane browsing and its associated focus/assignment state are intentionally absent.
 
-Session schema v4 stores the ordinary tab collection and selected tab. Migration from v1-v3 keeps all stored tabs in the tab strip and discards obsolete split-pane assignments. The selected tab owns the active directory load and the window's directory watcher. Sidebar and inspector widths remain independently resizable; these are not additional browser panes.
+Session schema v5 stores the ordinary tab collection and selected tab. Migration from v1-v4 keeps all stored tabs in the tab strip and discards obsolete split-pane assignments. The selected tab owns the active directory load and the window's directory watcher. Sidebar and inspector widths remain independently resizable; these are not additional browser panes.
 
 ## Persistence and change propagation
 
 Application Support stores share one PersistenceStore actor and window-independent actor stores. JSON files are written atomically inside an envelope with schemaVersion and payload. Existing unwrapped JSON is treated as legacy schema 0; the current ISO-8601 date strategy is preserved. The store accepts only single-component filenames, uses a private 0700 directory and 0600 data files, and backs corrupt or unsupported data up atomically as .bak before returning a recovery notice.
 
-Store actors post narrowly named notifications after mutations. Each window observes these notifications and reloads only the visible presentation that depends on the changed store. Comments are separate: their data stays in the containing folder and a deterministic folder key under Application Support obtains a POSIX advisory lock for cooperating processes.
+Store actors post narrowly named notifications after mutations. Each window observes these notifications and reloads only the visible presentation that depends on the changed store. Comments are separate: versioned JSON lives under Application Support/RBWM/Comments and is keyed by a stable digest of the canonical folder path. A private Locks subdirectory obtains a POSIX advisory lock for cooperating processes. Legacy in-folder .rbwm-comments files are read for migration and preserved, but new comment writes never touch browsed folders.
 
 ## Filesystem safety
 

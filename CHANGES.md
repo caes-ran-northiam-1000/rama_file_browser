@@ -1,5 +1,15 @@
 # Changes: hardening pass
 
+## Stage 1 — Core reliability and workflow
+
+- Fixed the Spotlight streaming parser so malformed UTF-8 filename records are consumed and skipped instead of leaving the reader's byte cursor stationary.
+- Changed active-folder fingerprint polling to lazily enumerate only the first 2,001 direct children before abandoning polling for larger folders; the worker now honors cancellation.
+- Restored a discoverable, labelled pane resize handle and its pointer affordance.
+- Reintroduced a compact tab strip with visible selection, close and new-tab controls; the tab/session model is now reachable from the main window.
+- Added regression coverage for malformed Spotlight output, the large-folder polling cutoff and tab switching/closing.
+- Enabled push CI on further_development. The 10k/50k performance job is explicitly opt-in through workflow_dispatch.
+- Reconciled comments documentation with the implementation: new comments live in the private per-Mac Application Support store; legacy .rbwm-comments files are migration-only inputs.
+
 Nineteen changes across data safety, file operations, UI responsiveness, search, code health, and build.
 
 ## Data integrity

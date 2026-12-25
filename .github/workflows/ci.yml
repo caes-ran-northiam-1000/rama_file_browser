@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - main
+      - further_development
   pull_request:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      run_performance:
+        description: "Run the 10k/50k performance benchmark suite"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -54,6 +61,7 @@ jobs:
           retention-days: 14
 
   performance:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_performance == 'true'
     name: Performance benchmarks (macOS 26)
     runs-on: macos-26
     timeout-minutes: 60

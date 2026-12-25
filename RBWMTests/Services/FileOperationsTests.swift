@@ -126,6 +126,20 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
     }
 
+    func testCopyConflictNeverRemovesTheExistingDestination() throws {
+        let source = try makeFile("source.txt", content: "original source")
+        let destination = try makeFile("occupied.txt", content: "user data")
+
+        XCTAssertThrowsError(try FileOperations.copyItemSafely(source, to: destination)) {
+            XCTAssertEqual($0 as? FileOperationError, .nameInUse("occupied.txt"))
+        }
+
+        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "original source")
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "user data")
+        let remainingNames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(Set(remainingNames), Set(["source.txt", "occupied.txt"]))
+    }
+
     func testMoveOnSameVolumeRemovesOriginal() throws {
         let source = try makeFile("move-me.txt")
         let destinationFolder = root.appendingPathComponent("dest", isDirectory: true)

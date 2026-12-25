@@ -226,10 +226,8 @@ struct FileOperations: Sendable {
         let proposed = extensionName.isEmpty ? "\(baseName) copy" : "\(baseName) copy.\(extensionName)"
         let name = uniqueName(proposed, existing: existing)
         let destination = parent.appendingPathComponent(name)
-        do {
-            try FileManager.default.copyItem(at: url, to: destination)
-            return destination
-        } catch { throw FileOperationError.failed(error.localizedDescription) }
+        try Self.copyItemSafely(url, to: destination)
+        return destination
     }
 
     func compress(_ url: URL) throws -> URL {
@@ -239,8 +237,21 @@ struct FileOperations: Sendable {
         let baseName = isDirectory ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
         let archiveName = uniqueName("\(baseName).zip", existing: existing)
         let destination = parent.appendingPathComponent(archiveName)
-        let staging = parent.appendingPathComponent(".rbwm-archive-\(UUID().uuidString).zip")
-        defer { Self.discard(staging) }
+        let stagingDirectory = parent.appendingPathComponent(
+            ".rbwm-archive-stage-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        do {
+            try FileManager.default.createDirectory(
+                at: stagingDirectory,
+                withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            throw FileOperationError.failed(error.localizedDescription)
+        }
+        defer { Self.discard(stagingDirectory) }
+        let staging = stagingDirectory.appendingPathComponent("archive.zip")
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -307,15 +318,9 @@ struct FileOperations: Sendable {
         let destination = folder.appendingPathComponent(name)
         let sameVolume = try Self.isSameVolume(url, folder)
         if copy || !sameVolume {
-            do {
-                try FileManager.default.copyItem(at: url, to: destination)
-            } catch {
-                Self.discard(destination)
-                throw FileOperationError.failed(url.lastPathComponent)
-            }
+            try Self.copyItemSafely(url, to: destination, verify: !copy)
             if copy { return destination }
-            // Remove the original only after the copy has been checked against it.
-            try Self.verifyCopy(source: url, destination: destination)
+            // Preserve both copies if the original cannot be sent to the Bin.
             do {
                 _ = try trash(url)
             } catch {
@@ -655,7 +660,6 @@ extension FileOperations {
         let destination = try Self.uniqueDestination(for: url, in: folder)
         try Self.copyItemSafely(url, to: destination)
         guard let identity = Self.identity(of: destination) else {
-            Self.discard(destination)
             throw FileOperationError.failed("The copied item could not be identified safely.")
         }
         let operation = Self.createdItemUndoCommand(
@@ -679,19 +683,13 @@ extension FileOperations {
 
     private func moveAcrossVolumesUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
         let destination = try Self.uniqueDestination(for: url, in: folder)
-        try Self.copyItemSafely(url, to: destination)
-        do {
-            try Self.verifyCopy(source: url, destination: destination)
-        } catch {
-            Self.discard(destination)
-            throw error
-        }
+        try Self.copyItemSafely(url, to: destination, verify: true)
 
         let originalBinURL: URL?
         do {
             originalBinURL = try trash(url)
         } catch {
-            Self.discard(destination)
+            // Preserve both copies if the source cannot be moved to the Bin.
             throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
         }
 
@@ -753,13 +751,33 @@ extension FileOperations {
         return folder.appendingPathComponent(name)
     }
 
-    private static func copyItemSafely(_ source: URL, to destination: URL) throws {
+    /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
+    /// A destination created by another process is never removed when publication loses a race.
+    static func copyItemSafely(_ source: URL, to destination: URL, verify: Bool = false) throws {
+        let stagingDirectory = destination.deletingLastPathComponent()
+            .appendingPathComponent(".rbwm-copy-stage-\(UUID().uuidString)", isDirectory: true)
         do {
-            try FileManager.default.copyItem(at: source, to: destination)
+            try FileManager.default.createDirectory(
+                at: stagingDirectory,
+                withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700]
+            )
         } catch {
-            discard(destination)
             throw FileOperationError.failed(error.localizedDescription)
         }
+        // Ownership is established only after createDirectory succeeds.
+        defer { discard(stagingDirectory) }
+
+        let stagedItem = stagingDirectory.appendingPathComponent(source.lastPathComponent)
+        do {
+            try FileManager.default.copyItem(at: source, to: stagedItem)
+        } catch {
+            throw FileOperationError.failed(error.localizedDescription)
+        }
+        if verify {
+            try verifyCopy(source: source, destination: stagedItem)
+        }
+        try moveWithoutReplacing(stagedItem, to: destination)
     }
 
     func renameUndoable(_ url: URL, to newName: String) throws -> (URL, UndoableOperation) {

@@ -61,7 +61,7 @@ struct GitService: Sendable {
         let root = URL(fileURLWithPath: String(rootPath), isDirectory: true)
         let statusResult = try execute(
             gitURL,
-            arguments: ["status", "--porcelain=v2", "--branch", "--untracked-files=all"],
+            arguments: ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"],
             directory: root
         )
         guard statusResult.status == 0 else {
@@ -99,12 +99,27 @@ struct GitService: Sendable {
         unpushedPaths: Set<String> = []
     ) -> GitStatus {
         var parsed = ParsedStatus()
-        for line in output.split(whereSeparator: \.isNewline).map(String.init) {
-            if line.hasPrefix("# branch.") {
-                updateBranchMetadata(line, parsed: &parsed)
-            } else if let entry = parseEntry(line, unpushedPaths: unpushedPaths) {
+        let isNULTerminated = output.contains("\0")
+        let records = isNULTerminated
+            ? output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
+            : output.split(whereSeparator: \.isNewline).map(String.init)
+        var index = 0
+        while index < records.count {
+            let record = records[index]
+            if record.hasPrefix("# branch.") {
+                updateBranchMetadata(record, parsed: &parsed)
+            } else if let entry = parseEntry(
+                record,
+                unpushedPaths: unpushedPaths,
+                isNULTerminated: isNULTerminated
+            ) {
                 parsed.entries.append(entry)
+                // Porcelain v2 -z stores a rename's source path in the next NUL record.
+                if isNULTerminated && record.hasPrefix("2 ") {
+                    index += 1
+                }
             }
+            index += 1
         }
         return GitStatus(
             root: root,
@@ -136,7 +151,11 @@ struct GitService: Sendable {
         }
     }
 
-    private static func parseEntry(_ line: String, unpushedPaths: Set<String>) -> GitEntry? {
+    private static func parseEntry(
+        _ line: String,
+        unpushedPaths: Set<String>,
+        isNULTerminated: Bool = false
+    ) -> GitEntry? {
         if line.hasPrefix("? ") {
             return GitEntry(
                 path: String(line.dropFirst(2)), index: nil, worktree: .added,
@@ -150,13 +169,9 @@ struct GitService: Sendable {
         guard fields.count > 2 else { return nil }
         let statusPair = String(fields[1])
         let rawPath = String(fields.last ?? "")
-        let path = marker == "2"
+        let path = marker == "2" && !isNULTerminated
             ? String(rawPath.split(separator: "\t", maxSplits: 1).first ?? "")
             : rawPath
-        let indexCode = statusPair.first ?? "."
-        let worktreeCode = statusPair.count > 1
-            ? statusPair[statusPair.index(after: statusPair.startIndex)]
-            : "."
         return GitEntry(
             path: path,
             index: change(for: indexCode),

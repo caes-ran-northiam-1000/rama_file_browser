@@ -60,6 +60,23 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(status.entries.first?.index, .renamed)
     }
 
+    func testNULPorcelainPreservesNewlineAndTabCharactersInPaths() {
+        let output = [
+            "# branch.head main",
+            "? report\nfinal.txt",
+            "2 R. N... 100644 100644 100644 aaa bbb R100 renamed\twith tab.txt",
+            "old name.txt"
+        ].joined(separator: "\0")
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus(output, root: root)
+
+        XCTAssertEqual(status.branch, "main")
+        XCTAssertTrue(status.entries.contains { $0.path == "report\nfinal.txt" && $0.isUntracked })
+        XCTAssertTrue(status.entries.contains { $0.path == "renamed\twith tab.txt" && $0.index == .renamed })
+        XCTAssertEqual(status.entries.count, 2)
+    }
+
+
     func testPorcelainParserMarksUnpushedPathsWhenProvided() {
         let output = """
         # branch.head main

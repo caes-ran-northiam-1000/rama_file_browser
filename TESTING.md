@@ -43,6 +43,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 ## M1 — Window and browsing
 
 - [ ] Home, Desktop, Documents, Downloads and mounted volumes browse correctly.
+- [ ] Large folders show an initial page while enumeration continues; cancelling navigation stops further batch publication.
+- [ ] Direct-child batch enumeration respects hidden-file preferences and never descends into child folders or package contents.
 - [ ] Back, Forward, Up, Home, Open and Recents navigation behave correctly.
 - [ ] Sidebar collapse and pane resizing preserve usable content width.
 - [ ] Permission/unreadable and missing-folder states explain the problem.

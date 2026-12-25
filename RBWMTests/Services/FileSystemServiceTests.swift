@@ -89,4 +89,51 @@ final class FileSystemServiceTests: XCTestCase {
         }
     }
 
+    func testBatchedListingPreservesDirectChildrenAndBatchBounds() async throws {
+        for index in 0..<7 {
+            try "item".write(
+                to: root.appendingPathComponent("batch-\\(index).txt"),
+                atomically: true,
+                encoding: .utf8
+            )
+        }
+        let nested = root.appendingPathComponent("subfolder", isDirectory: true)
+        try "nested".write(
+            to: nested.appendingPathComponent("nested-only.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        var batches: [[FileItem]] = []
+        for try await batch in service.listBatches(root, showHidden: false, batchSize: 2) {
+            batches.append(batch)
+        }
+
+        XCTAssertGreaterThan(batches.count, 1)
+        XCTAssertTrue(batches.allSatisfy { !$0.isEmpty && $0.count <= 2 })
+        let names = batches.flatMap { $0.map(\\.name) }
+        XCTAssertEqual(names.count, Set(names).count)
+        XCTAssertTrue(names.contains("visible.txt"))
+        XCTAssertTrue(names.contains("subfolder"))
+        XCTAssertFalse(names.contains("nested-only.txt"))
+        XCTAssertFalse(names.contains(".hidden"))
+    }
+
+    func testBatchedListingStopsWhenConsumerCancels() async throws {
+        for index in 0..<20 {
+            try "item".write(
+                to: root.appendingPathComponent("cancel-\\(index).txt"),
+                atomically: true,
+                encoding: .utf8
+            )
+        }
+
+        var delivered = 0
+        for try await batch in service.listBatches(root, showHidden: false, batchSize: 1) {
+            delivered += batch.count
+            if delivered >= 3 { break }
+        }
+        XCTAssertEqual(delivered, 3)
+    }
+
 }

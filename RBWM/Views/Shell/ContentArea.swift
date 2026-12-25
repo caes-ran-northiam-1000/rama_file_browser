@@ -151,9 +151,16 @@ struct ContentArea: View {
     @ViewBuilder
     private var stateView: some View {
         switch tab.loadState {
-        case .idle, .loading:
+        case .idle:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        case .loading:
+            if tab.items.isEmpty {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                folderView
+            }
         case .failed(let message):
             EmptyStateView(
                 title: String(localized: "state.unavailable.title", defaultValue: "Can't show this location"),

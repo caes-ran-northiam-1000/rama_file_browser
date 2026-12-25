@@ -10,6 +10,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 - Tabs and sessions: schema v6 records full recently-closed tab snapshots, including navigation state, view/sort/filter, selection and scroll anchor. Tabs can be reordered from their context menu, and closed tabs can be reopened from the strip.
 - Gallery: implemented as a fourth view with a selected-item preview, metadata, lazy filmstrip thumbnails, Quick Look, keyboard stepping, context actions and folder drop support. It is available in menus/settings and on Command-4.
 - Batch and directory behavior: partial clipboard moves preserve failed items for retry; successful subsets are refreshed and recorded. Directory listing uses a cancellable lazy enumerator and no longer retains a second full URL array. Git status refresh now follows filesystem changes and executable setting changes.
+- Progressive browsing: direct-folder enumeration now emits bounded batches from a cancellable lazy enumerator. The active tab publishes an initial page and coalesced follow-up snapshots while enumeration continues; content views can display partial results before the full folder scan completes. The existing full snapshot remains the source of truth after loading finishes.
 
 ## Remaining engineering work
 
@@ -23,7 +24,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 
 ### P1 — Scale and observation
 
-1. Progressive directory presentation: the enumerator is cancellable and avoids the intermediate URL array, but TabModel and content presentations still hold a complete FileItem array and sorted/filtered snapshots. Convert listing to bounded batches and design a UI update strategy that does not re-sort the whole accumulated set after every batch.
+1. Incremental presentation model: batch streaming now shows partial results, but each published snapshot is still sorted/filtered as a whole. A future indexed presentation store should incrementally merge sort/filter results and virtualize all content views for very large directories.
 2. Adaptive filesystem observation: consolidate watcher notifications, polling fallback and app-originated operation notifications; tune polling for removable/network volumes and very large directories.
 3. Byte-level operation progress: add progress for large copies/archives and safe cancellation/cleanup checkpoints without interrupting atomic rename/rollback steps.
 4. Search: consider opt-in content search, include/exclude scopes and ranking. Preserve filename-only local search as the fast/default mode.

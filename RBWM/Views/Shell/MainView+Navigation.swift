@@ -268,7 +268,30 @@ extension MainView {
         let requestedLocation = tab.location
         tab.loadState = .loading
         do {
-            let items = try await items(for: requestedLocation)
+            let items: [FileItem]
+            if case .folder(let directory) = requestedLocation {
+                var accumulated: [FileItem] = []
+                let clock = ContinuousClock()
+                var lastPublishedAt = clock.now
+                var hasPublishedInitialBatch = false
+
+                for try await batch in fileSystem.listBatches(directory, showHidden: window.showHidden) {
+                    try Task.checkCancellation()
+                    guard tab.location == requestedLocation else { return }
+                    accumulated.append(contentsOf: batch)
+                    let now = clock.now
+                    let shouldPublish = !hasPublishedInitialBatch
+                        || lastPublishedAt.duration(to: now) >= .milliseconds(350)
+                    if shouldPublish {
+                        tab.items = accumulated
+                        hasPublishedInitialBatch = true
+                        lastPublishedAt = now
+                    }
+                }
+                items = accumulated
+            } else {
+                items = try await items(for: requestedLocation)
+            }
             guard !Task.isCancelled, tab.location == requestedLocation else { return }
             if !tab.selection.isEmpty {
                 let itemIDs = await Task.detached(priority: .utility) {

@@ -237,6 +237,23 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
     }
 
+    func testUndoRefusesToRemoveACreatedFileWhoseModificationDateChanged() async throws {
+        let (file, operation) = try operations.createTextFileUndoable(in: root)
+        let changedDate = Date().addingTimeInterval(120)
+        try FileManager.default.setAttributes([.modificationDate: changedDate], ofItemAtPath: file.path)
+
+        do {
+            _ = try await operation.undo()
+            XCTFail("Undo must not remove a file whose metadata changed after creation.")
+        } catch {
+            XCTAssertEqual(
+                error as? FileOperationError,
+                .failed("Untitled.txt changed after it was created, so undo was skipped.")
+            )
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testCreateFileNeverOverwritesAnExistingFile() throws {
         let file = try makeFile("protected.txt")
         XCTAssertThrowsError(try operations.createFile(named: "protected.txt", in: root)) {

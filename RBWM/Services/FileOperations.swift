@@ -412,7 +412,15 @@ struct FileOperations: Sendable {
         var info = stat()
         guard lstat(url.path, &info) == 0 else { return nil }
         let birth = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_birthtimespec.tv_nsec)
-        return FileIdentity(device: info.st_dev, inode: info.st_ino, birthNanoseconds: birth)
+        let modification = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_mtimespec.tv_nsec)
+        return FileIdentity(
+            device: info.st_dev,
+            inode: info.st_ino,
+            birthNanoseconds: birth,
+            modificationNanoseconds: modification,
+            size: info.st_size
+        )
     }
 
     /// Trashes an item created by an operation, but only while it is still that same item.
@@ -465,6 +473,8 @@ struct FileIdentity: Equatable, Sendable {
     let device: dev_t
     let inode: ino_t
     let birthNanoseconds: Int64
+    let modificationNanoseconds: Int64
+    let size: off_t
 }
 
 struct UndoableOperation: Sendable {
@@ -663,7 +673,7 @@ extension FileOperations {
         let destination = try Self.uniqueDestination(for: url, in: folder)
         try Self.copyItemSafely(url, to: destination)
         guard let identity = Self.identity(of: destination) else {
-            throw FileOperationError.failed("The copied item could not be identified safely.")
+            throw FileOperationError.failed("The copy was created, but could not be identified safely. The original and copy were both kept.")
         }
         let operation = Self.createdItemUndoCommand(
             label: "Copy",
@@ -685,8 +695,17 @@ extension FileOperations {
     }
 
     private func moveAcrossVolumesUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
+        guard let originalIdentity = Self.identity(of: url) else {
+            throw FileOperationError.failed("The original could not be identified safely, so the move was not completed.")
+        }
         let destination = try Self.uniqueDestination(for: url, in: folder)
         try Self.copyItemSafely(url, to: destination, verify: true)
+        guard Self.identity(of: url) == originalIdentity else {
+            throw FileOperationError.failed("The original changed during the copy. Both the original and copy were kept.")
+        }
+        guard let copyIdentity = Self.identity(of: destination) else {
+            throw FileOperationError.failed("The copy was created, but could not be identified safely. The original was kept.")
+        }
 
         let originalBinURL: URL?
         do {
@@ -696,7 +715,6 @@ extension FileOperations {
             throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
         }
 
-        let copyIdentity = Self.identity(of: destination)
         let operation = Self.crossVolumeMoveUndoCommand(
             originalURL: url,
             destinationURL: destination,

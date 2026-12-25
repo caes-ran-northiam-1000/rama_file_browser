@@ -11,7 +11,12 @@ struct GitPanel: View {
     @State private var isBusy = false
     @State private var pendingTrackedDiscard: GitEntry?
     @State private var pendingUntrackedTrash: GitEntry?
+    @Environment(\.undoManager) private var undoManager
     private let service = GitService()
+
+    private var gitOverridePath: String? {
+        UserDefaults.standard.string(forKey: "rbwm.gitPathOverride")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -55,12 +60,12 @@ struct GitPanel: View {
                             }
                             Spacer(minLength: 4)
                             if entry.isUntracked || entry.worktree != nil {
-                                Button("Stage") { Task { _ = await perform { try await service.stage(entry.path, in: status.root) } } }
+                                Button("Stage") { Task { _ = await perform { try await service.stage(entry.path, in: status.root, overridePath: gitOverridePath) } } }
                                     .buttonStyle(.borderless)
                                     .disabled(isBusy)
                             }
                             if entry.index != nil {
-                                Button("Unstage") { Task { _ = await perform { try await service.unstage(entry.path, in: status.root) } } }
+                                Button("Unstage") { Task { _ = await perform { try await service.unstage(entry.path, in: status.root, overridePath: gitOverridePath) } } }
                                     .buttonStyle(.borderless)
                                     .disabled(isBusy)
                             }
@@ -95,7 +100,7 @@ struct GitPanel: View {
                     .textFieldStyle(.roundedBorder)
                 Button("Commit staged changes") {
                     Task {
-                        if await perform({ try await service.commit(commitMessage, in: status.root) }) {
+                        if await perform({ try await service.commit(commitMessage, in: status.root, overridePath: gitOverridePath) }) {
                             commitMessage = ""
                         }
                     }
@@ -103,9 +108,9 @@ struct GitPanel: View {
                 .disabled(commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                           || !status.entries.contains(where: { $0.index != nil }) || isBusy)
                 HStack {
-                    Button("Pull --ff-only") { Task { _ = await perform { try await service.pullFastForward(in: status.root) } } }
+                    Button("Pull --ff-only") { Task { _ = await perform { try await service.pullFastForward(in: status.root, overridePath: gitOverridePath) } } }
                         .disabled(status.upstream == nil || isBusy)
-                    Button("Push") { Task { _ = await perform { try await service.push(in: status.root) } } }
+                    Button("Push") { Task { _ = await perform { try await service.push(in: status.root, overridePath: gitOverridePath) } } }
                         .disabled(status.upstream == nil || status.ahead == 0 || isBusy)
                 }
             } else if let errorMessage {
@@ -130,7 +135,7 @@ struct GitPanel: View {
             Button("Discard Working-Copy Changes", role: .destructive) {
                 guard let entry = pendingTrackedDiscard, let status else { return }
                 pendingTrackedDiscard = nil
-                Task { _ = await perform { try await service.discardTrackedChanges(entry.path, in: status.root) } }
+                Task { _ = await perform { try await service.discardTrackedChanges(entry.path, in: status.root, overridePath: gitOverridePath) } }
             }
             Button("Cancel", role: .cancel) { pendingTrackedDiscard = nil }
         } message: {
@@ -150,7 +155,16 @@ struct GitPanel: View {
                 let url = status.root.appendingPathComponent(entry.path)
                 Task {
                     do {
-                        _ = try await Task.detached { try FileOperations().trash(url) }.value
+                        let undo = try await Task.detached {
+                            try FileOperations().trashUndoable(url)
+                        }.value
+                        if let undo {
+                            FileUndoCoordinator.shared.register(undo, with: undoManager)
+                        }
+                        NotificationCenter.default.post(
+                            name: .rbwmFolderContentsChanged,
+                            object: status.root
+                        )
                         await refresh()
                     } catch {
                         errorMessage = error.localizedDescription
@@ -170,7 +184,7 @@ struct GitPanel: View {
     private func refresh() async {
         guard let folderURL else { status = nil; return }
         do {
-            status = try await service.status(for: folderURL, overridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride"))
+            status = try await service.status(for: folderURL, overridePath: gitOverridePath)
             errorMessage = status == nil ? "This folder is not inside a Git repository." : nil
             NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
         } catch {

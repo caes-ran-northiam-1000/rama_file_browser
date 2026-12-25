@@ -127,7 +127,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M10 — Search and filters
 
-- [ ] Current-folder and recursive search return the expected local results.
+- [ ] Current-folder and recursive filename search return expected local results.
+- [ ] Optional content search matches supported UTF-8 text formats, remains off by default, skips binary/oversized files, and persists in saved searches.
 - [ ] Hidden files follow the Show Hidden preference in browse and search.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
 - [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.

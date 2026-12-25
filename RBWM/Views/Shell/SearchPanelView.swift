@@ -132,6 +132,7 @@ struct SearchPanelView: View {
 
             HStack(spacing: 8) {
                 scopePicker
+                contentSearchToggle
                 Spacer()
                 if model.phase == .searching {
                     ProgressView().controlSize(.small)
@@ -148,6 +149,7 @@ struct SearchPanelView: View {
     private var statusBar: some View {
         HStack(spacing: 8) {
             scopePicker
+            contentSearchToggle
             if model.phase == .searching {
                 ProgressView().controlSize(.small)
             }
@@ -174,6 +176,14 @@ struct SearchPanelView: View {
         .accessibilityLabel("Search scope")
         .accessibilityIdentifier("search.scope")
         .help("Choose whether to search this folder, its subfolders, or this Mac.")
+    }
+
+    private var contentSearchToggle: some View {
+        Toggle("Contents", isOn: $model.searchContents)
+            .controlSize(.small)
+            .accessibilityLabel("Search file contents")
+            .accessibilityIdentifier("search.contents")
+            .help("Also search supported UTF-8 text files up to 2 MiB. Binary and larger files are skipped.")
     }
 
     private var prompt: String {

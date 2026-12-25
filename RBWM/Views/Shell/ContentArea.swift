@@ -80,10 +80,12 @@ struct ContentArea: View {
                     model.query = query.text
                     model.scope = query.scope
                     model.naturalLanguage = query.naturalLanguage
+                    model.searchContents = query.searchContents
                 } else {
                     let model = SearchModel(root: root, query: query.text)
                     model.scope = query.scope
                     model.naturalLanguage = query.naturalLanguage
+                    model.searchContents = query.searchContents
                     toolbarSearchModel = model
                 }
             } else {

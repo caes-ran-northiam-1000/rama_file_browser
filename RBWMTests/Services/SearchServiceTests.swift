@@ -41,8 +41,68 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertNotEqual(globalKey, folderKey)
         XCTAssertTrue(model.isGlobal)
 
+        let beforeContentToggle = model.runKey(showHidden: false)
+        model.searchContents = true
+        XCTAssertNotEqual(model.runKey(showHidden: false), beforeContentToggle)
+        model.searchContents = false
+
         model.isGlobal = false
         XCTAssertEqual(model.scope, .recursive)
+    }
+
+    func testContentSearchIsOptInAndFindsSupportedUTF8TextFiles() async throws {
+        let matching = root.appendingPathComponent("content-only.md")
+        try "the plum archive is stored here".write(to: matching, atomically: true, encoding: .utf8)
+
+        let filenameOnly = SearchQuery(
+            text: "plum",
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false
+        )
+        let contentQuery = SearchQuery(
+            text: "plum",
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false,
+            searchContents: true
+        )
+
+        let defaultResults = try await service.search(filenameOnly)
+        let contentResults = try await service.search(contentQuery)
+
+        XCTAssertFalse(defaultResults.contains { $0.url == matching })
+        XCTAssertTrue(contentResults.contains { $0.url == matching })
+    }
+
+    func testContentSearchSkipsBinaryAndOversizedFiles() async throws {
+        let binary = root.appendingPathComponent("binary.txt")
+        try Data([0x6E, 0x65, 0x65, 0x64, 0x6C, 0x65, 0x00, 0x41]).write(to: binary)
+
+        let oversized = root.appendingPathComponent("oversized.txt")
+        var oversizedData = Data("needle".utf8)
+        oversizedData.append(Data(repeating: 0x61, count: 2_097_152))
+        try oversizedData.write(to: oversized)
+
+        let query = SearchQuery(
+            text: "needle",
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false,
+            searchContents: true
+        )
+        let results = try await service.search(query)
+
+        XCTAssertFalse(results.contains { $0.url == binary })
+        XCTAssertFalse(results.contains { $0.url == oversized })
+    }
+
+    func testLegacySearchQueryDecodingDefaultsContentSearchToOff() throws {
+        let data = Data(#"{"text":"name","scope":"recursive","naturalLanguage":false}"#.utf8)
+        let query = try JSONDecoder().decode(SearchQuery.self, from: data)
+
+        XCTAssertFalse(query.searchContents)
+        XCTAssertNil(query.root)
     }
 
     func testRecursiveSearchReturnsNestedMatches() async throws {

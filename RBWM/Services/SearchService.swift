@@ -4,8 +4,8 @@ import Foundation
 ///
 /// Results are streamed in batches so a UI can show them while the search is still running, and
 /// every search stops promptly when the consuming task is cancelled (the walk is aborted and any
-/// `mdfind` child process is terminated). Matching is on the file name only: every whitespace
-/// separated term must appear in the name, ignoring case and diacritics.
+/// `mdfind` child process is terminated). Filename matching is the default; optional content search
+/// reads only known UTF-8 text formats up to the configured size limit.
 struct SearchService: Sendable {
     enum Event: Sendable {
         /// A batch of new matches.
@@ -31,6 +31,7 @@ struct SearchService: Sendable {
         let root = query.root ?? FileManager.default.homeDirectoryForCurrentUser
         let scope = query.scope
         let naturalLanguage = query.naturalLanguage
+        let searchContents = query.searchContents
 
         return AsyncThrowingStream<Event, Error> { continuation in
             guard let matcher = SearchMatcher(text) else {
@@ -46,6 +47,7 @@ struct SearchService: Sendable {
                         matcher: matcher,
                         root: root,
                         naturalLanguage: naturalLanguage,
+                        searchContents: searchContents,
                         showHidden: showHidden,
                         limit: limit,
                         cancellation: cancellation,
@@ -82,6 +84,7 @@ struct SearchService: Sendable {
         let matcher: SearchMatcher
         let root: URL
         let naturalLanguage: Bool
+        let searchContents: Bool
         let showHidden: Bool
         let limit: Int
         let cancellation: SearchProcessCancellation
@@ -97,6 +100,7 @@ struct SearchService: Sendable {
             truncated = try listFolder(
                 root: context.root,
                 matcher: context.matcher,
+                searchContents: context.searchContents,
                 showHidden: context.showHidden,
                 limit: context.limit,
                 batcher: &batcher
@@ -105,15 +109,16 @@ struct SearchService: Sendable {
             truncated = try walk(
                 root: context.root,
                 matcher: context.matcher,
+                searchContents: context.searchContents,
                 showHidden: context.showHidden,
                 limit: context.limit,
                 batcher: &batcher
             )
         case .global:
             // Natural-language queries are handed to Spotlight as-is, unless they could be read as an option.
-            let arguments = context.naturalLanguage && !context.text.hasPrefix("-")
+            let arguments = context.naturalLanguage && !context.searchContents && !context.text.hasPrefix("-")
                 ? ["-interpret", context.text]
-                : [spotlightPredicate(for: context.matcher)]
+                : [spotlightPredicate(for: context.matcher, searchContents: context.searchContents)]
             let outcome = try spotlight(
                 arguments: arguments,
                 showHidden: context.showHidden,
@@ -129,6 +134,7 @@ struct SearchService: Sendable {
                 truncated = try walk(
                     root: FileManager.default.homeDirectoryForCurrentUser,
                     matcher: context.matcher,
+                    searchContents: context.searchContents,
                     showHidden: context.showHidden,
                     limit: context.limit,
                     batcher: &batcher
@@ -142,7 +148,12 @@ struct SearchService: Sendable {
 
     /// Non-recursive: direct children of `root`. Returns true if the limit was hit.
     private static func listFolder(
-        root: URL, matcher: SearchMatcher, showHidden: Bool, limit: Int, batcher: inout SearchBatcher
+        root: URL,
+        matcher: SearchMatcher,
+        searchContents: Bool,
+        showHidden: Bool,
+        limit: Int,
+        batcher: inout SearchBatcher
     ) throws -> Bool {
         let options: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
         let urls = try FileManager.default.contentsOfDirectory(
@@ -150,11 +161,55 @@ struct SearchService: Sendable {
         )
         for url in urls {
             try Task.checkCancellation()
-            guard matcher.matches(url.lastPathComponent), let item = try? FileItem(url: url) else { continue }
+            guard matches(url, matcher: matcher, searchContents: searchContents),
+                  let item = try? FileItem(url: url) else { continue }
             batcher.add(item)
             if batcher.total >= limit { return true }
         }
         return false
+    }
+
+    /// Supported text formats are allow-listed; binary and oversized files are never loaded.
+    private static let contentSearchMaximumBytes = 2 * 1024 * 1024
+    private static let searchableTextExtensions: Set<String> = [
+        "txt", "md", "markdown", "rst", "csv", "tsv", "json", "jsonl", "yaml", "yml",
+        "toml", "xml", "html", "htm", "css", "js", "jsx", "mjs", "cjs", "ts", "tsx",
+        "swift", "m", "mm", "h", "c", "cc", "cpp", "hpp", "py", "rb", "go", "rs",
+        "java", "kt", "kts", "sh", "zsh", "bash", "sql", "r", "jl", "log", "conf",
+        "ini", "cfg", "plist", "gradle", "properties", "ipynb", "gitignore", "gitattributes"
+    ]
+    private static let searchableTextNames: Set<String> = [
+        "readme", "license", "makefile", "dockerfile", "gemfile", "procfile",
+        ".gitignore", ".gitattributes", ".editorconfig", ".env"
+    ]
+
+    private static func matches(
+        _ url: URL,
+        matcher: SearchMatcher,
+        searchContents: Bool
+    ) -> Bool {
+        matcher.matches(url.lastPathComponent)
+            || (searchContents && matchesTextContent(url, matcher: matcher))
+    }
+
+    private static func matchesTextContent(_ url: URL, matcher: SearchMatcher) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        let ext = url.pathExtension.lowercased()
+        guard searchableTextNames.contains(name) || searchableTextExtensions.contains(ext) else {
+            return false
+        }
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize <= contentSearchMaximumBytes else {
+            return false
+        }
+        guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+              !data.contains(0),
+              let contents = String(data: data, encoding: .utf8) else {
+            return false
+        }
+        return matcher.matches(contents)
     }
 
     /// Folders skipped during recursive search unless the search term names them.
@@ -163,7 +218,12 @@ struct SearchService: Sendable {
     /// Recursive walk. Names are matched from the URL, and a `FileItem` (which reads about ten
     /// resource keys) is only built for actual matches. Returns true if the limit was hit.
     private static func walk(
-        root: URL, matcher: SearchMatcher, showHidden: Bool, limit: Int, batcher: inout SearchBatcher
+        root: URL,
+        matcher: SearchMatcher,
+        searchContents: Bool,
+        showHidden: Bool,
+        limit: Int,
+        batcher: inout SearchBatcher
     ) throws -> Bool {
         var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
         if !showHidden { options.insert(.skipsHiddenFiles) }
@@ -181,7 +241,8 @@ struct SearchService: Sendable {
             if visited % 256 == 0 { batcher.flushIfDue() }
 
             let name = url.lastPathComponent
-            if matcher.matches(name), let item = try? FileItem(url: url) {
+            if matches(url, matcher: matcher, searchContents: searchContents),
+               let item = try? FileItem(url: url) {
                 batcher.add(item)
                 if batcher.total >= limit { return true }
             }
@@ -202,15 +263,24 @@ struct SearchService: Sendable {
     }
 
     /// `kMDItemFSName == "*term*"cd && ...` where `c` = case-insensitive, `d` = diacritic-insensitive.
-    private static func spotlightPredicate(for matcher: SearchMatcher) -> String {
-        matcher.terms
-            .map { term in
-                let escaped = term
-                    .replacingOccurrences(of: "\\", with: "\\\\")
-                    .replacingOccurrences(of: "\"", with: "\\\"")
-                return "kMDItemFSName == \"*\(escaped)*\"cd"
-            }
-            .joined(separator: " && ")
+    private static func spotlightPredicate(
+        for matcher: SearchMatcher,
+        searchContents: Bool
+    ) -> String {
+        let filenameQuery = spotlightTermPredicates(matcher.terms, attribute: "kMDItemFSName")
+        guard searchContents else { return filenameQuery }
+        let contentQuery = spotlightTermPredicates(matcher.terms, attribute: "kMDItemTextContent")
+        return "(\(filenameQuery)) || (\(contentQuery))"
+    }
+
+    private static func spotlightTermPredicates(_ terms: [String], attribute: String) -> String {
+        terms.map { term in
+            let escaped = term
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\(attribute) == \"*\(escaped)*\"cd"
+        }
+        .joined(separator: " && ")
     }
 
     private static let packageMarkers = [

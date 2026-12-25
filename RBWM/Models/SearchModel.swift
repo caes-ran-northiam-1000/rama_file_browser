@@ -20,6 +20,7 @@ final class SearchModel {
     var query: String
     var scope: SearchScope = .recursive
     var naturalLanguage = false
+    var searchContents = false
     var isGlobal: Bool {
         get { scope == .global }
         set { scope = newValue ? .global : .recursive }
@@ -41,6 +42,7 @@ final class SearchModel {
         let text: String
         let scope: SearchScope
         let naturalLanguage: Bool
+        let searchContents: Bool
         let showHidden: Bool
         let submitCount: Int
     }
@@ -55,6 +57,7 @@ final class SearchModel {
             text: query.trimmingCharacters(in: .whitespacesAndNewlines),
             scope: scope,
             naturalLanguage: naturalLanguage,
+            searchContents: searchContents,
             showHidden: showHidden,
             submitCount: submitCount
         )
@@ -87,7 +90,8 @@ final class SearchModel {
             text: text,
             scope: scope,
             root: root,
-            naturalLanguage: scope == .global && naturalLanguage
+            naturalLanguage: scope == .global && naturalLanguage,
+            searchContents: searchContents
         )
 
         await processSearch(

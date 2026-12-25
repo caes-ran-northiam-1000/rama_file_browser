@@ -235,28 +235,41 @@ struct FileOperations: Sendable {
         let existing = Set(try FileManager.default.contentsOfDirectory(atPath: parent.path))
         let isDirectory = try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
         let baseName = isDirectory ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
-        let archiveName = uniqueName("\(baseName).zip", existing: existing)
-        let destination = parent.appendingPathComponent(archiveName)
-        let stagingDirectory = parent.appendingPathComponent(
-            ".rbwm-archive-stage-\(UUID().uuidString)",
-            isDirectory: true
-        )
+        let destination = parent.appendingPathComponent(uniqueName("\(baseName).zip", existing: existing))
+        let stagingDirectory = try Self.makeStagingDirectory(in: parent, prefix: ".rbwm-archive-stage-")
+        defer { Self.discard(stagingDirectory) }
+
+        let staging = stagingDirectory.appendingPathComponent("archive.zip")
+        try Self.createArchive(from: url, at: staging, keepParent: isDirectory)
+        do {
+            try Self.moveWithoutReplacing(staging, to: destination)
+        } catch {
+            throw FileOperationError.failed(
+                "The archive was created, but could not be safely placed: \(error.localizedDescription)"
+            )
+        }
+        return destination
+    }
+
+    private static func makeStagingDirectory(in parent: URL, prefix: String) throws -> URL {
+        let directory = parent.appendingPathComponent("\(prefix)\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(
-                at: stagingDirectory,
+                at: directory,
                 withIntermediateDirectories: false,
                 attributes: [.posixPermissions: 0o700]
             )
         } catch {
             throw FileOperationError.failed(error.localizedDescription)
         }
-        defer { Self.discard(stagingDirectory) }
-        let staging = stagingDirectory.appendingPathComponent("archive.zip")
+        return directory
+    }
 
+    private static func createArchive(from url: URL, at staging: URL, keepParent: Bool) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         process.arguments = ["-c", "-k", "--sequesterRsrc"]
-            + (isDirectory ? ["--keepParent"] : [])
+            + (keepParent ? ["--keepParent"] : [])
             + [url.path, staging.path]
         let errorPipe = Pipe()
         process.standardError = errorPipe
@@ -274,16 +287,6 @@ struct FileOperations: Sendable {
                 message.flatMap { $0.isEmpty ? nil : $0 } ?? "The archive could not be created."
             )
         }
-
-        do {
-            // Finalization fails rather than replacing a destination created during compression.
-            try Self.moveWithoutReplacing(staging, to: destination)
-        } catch {
-            throw FileOperationError.failed(
-                "The archive was created, but could not be safely placed: \(error.localizedDescription)"
-            )
-        }
-        return destination
     }
 
     func trash(_ url: URL) throws -> URL? {
@@ -754,18 +757,10 @@ extension FileOperations {
     /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
     /// A destination created by another process is never removed when publication loses a race.
     static func copyItemSafely(_ source: URL, to destination: URL, verify: Bool = false) throws {
-        let stagingDirectory = destination.deletingLastPathComponent()
-            .appendingPathComponent(".rbwm-copy-stage-\(UUID().uuidString)", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(
-                at: stagingDirectory,
-                withIntermediateDirectories: false,
-                attributes: [.posixPermissions: 0o700]
-            )
-        } catch {
-            throw FileOperationError.failed(error.localizedDescription)
-        }
-        // Ownership is established only after createDirectory succeeds.
+        let stagingDirectory = try makeStagingDirectory(
+            in: destination.deletingLastPathComponent(),
+            prefix: ".rbwm-copy-stage-"
+        )
         defer { discard(stagingDirectory) }
 
         let stagedItem = stagingDirectory.appendingPathComponent(source.lastPathComponent)

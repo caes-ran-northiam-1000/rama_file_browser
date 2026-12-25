@@ -82,18 +82,22 @@ extension MainView {
         }
     }
 
+    private func navigate(to location: Location, in tab: TabModel) {
+        if case .folder(let url) = location {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue else {
+                showErrorMessage(String(localized: "That location is not an available folder."))
+                return
+            }
+        }
+        tab.navigate(to: location)
+    }
+
     private func performNavigationCommand(_ command: BrowserCommand, in tab: TabModel) {
         switch command {
         case .navigate(let location):
-            if case .folder(let url) = location {
-                var isDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-                      isDirectory.boolValue else {
-                    showErrorMessage(String(localized: "That location is not an available folder."))
-                    return
-                }
-            }
-            tab.navigate(to: location)
+            navigate(to: location, in: tab)
         case .back:
             tab.goBack()
         case .forward:

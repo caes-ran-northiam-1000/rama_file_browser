@@ -3,7 +3,7 @@ import SwiftUI
 /// Shows a one-line notice when saved data was reset (brief §14). Hidden when there is no notice.
 struct StoreNoticeBanner: View {
     let message: String?
-    var onExportRecovery: (() -> Void)? = nil
+    var onExportRecovery: (() -> Void)?
     @State private var dismissed = false
 
     var body: some View {

@@ -7,7 +7,7 @@ struct BrowserToolbar: View {
     @Bindable var window: WindowModel
     let onSearch: (String, SearchScope, Bool) -> Void
     @Binding var toolbarSearchModel: SearchModel?
-    var gitStatus: GitStatus? = nil
+    var gitStatus: GitStatus?
 
     @State private var searchText = ""
     @State private var searchScope: SearchScope = .recursive

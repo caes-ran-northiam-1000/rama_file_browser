@@ -129,8 +129,8 @@ final class WindowModelTests: XCTestCase {
     }
 
     func testAdjacentTabSelectionWrapsAndPersists() {
-        let sessionID = "tab-cycle-\\(UUID().uuidString)"
-        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+        let sessionID = "tab-cycle-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
         let window = makeWindow(sessionID: sessionID)
         let first = window.activeTab
         let second = TabModel(location: .recents, viewMode: .list)
@@ -148,9 +148,9 @@ final class WindowModelTests: XCTestCase {
     }
 
     func testCorruptSessionPayloadIsPreservedAndReported() {
-        let sessionID = "corrupt-session-\\(UUID().uuidString)"
-        let key = "rbwm.windowSession.\\(sessionID)"
-        let recoveryKey = "rbwm.windowSession.recovery.\\(sessionID)"
+        let sessionID = "corrupt-session-\(UUID().uuidString)"
+        let key = "rbwm.windowSession.\(sessionID)"
+        let recoveryKey = "rbwm.windowSession.recovery.\(sessionID)"
         let damaged = Data("not a valid session".utf8)
         defer {
             UserDefaults.standard.removeObject(forKey: key)
@@ -170,9 +170,9 @@ final class WindowModelTests: XCTestCase {
     }
 
     func testFutureSessionSchemaIsBackedUpBeforeFallback() throws {
-        let sessionID = "future-session-\\(UUID().uuidString)"
-        let key = "rbwm.windowSession.\\(sessionID)"
-        let recoveryKey = "rbwm.windowSession.recovery.\\(sessionID)"
+        let sessionID = "future-session-\(UUID().uuidString)"
+        let key = "rbwm.windowSession.\(sessionID)"
+        let recoveryKey = "rbwm.windowSession.recovery.\(sessionID)"
         defer {
             UserDefaults.standard.removeObject(forKey: key)
             UserDefaults.standard.removeObject(forKey: recoveryKey)

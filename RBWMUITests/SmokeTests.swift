@@ -262,7 +262,7 @@ final class SmokeTests: XCTestCase {
 
     func testSmartFolderCanBeSavedFromSearchOptions() throws {
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-smart-folder-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("rbwm-smart-folder-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try "needle".write(
             to: folder.appendingPathComponent("needle.txt"),

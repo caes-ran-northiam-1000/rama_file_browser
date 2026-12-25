@@ -108,7 +108,7 @@ final class FileSystemServiceTests: XCTestCase {
     func testBatchedListingPreservesDirectChildrenAndBatchBounds() async throws {
         for index in 0..<7 {
             try "item".write(
-                to: root.appendingPathComponent("batch-\\(index).txt"),
+                to: root.appendingPathComponent("batch-\(index).txt"),
                 atomically: true,
                 encoding: .utf8
             )
@@ -128,7 +128,7 @@ final class FileSystemServiceTests: XCTestCase {
         let batches = await collector.snapshot()
         XCTAssertGreaterThan(batches.count, 1)
         XCTAssertTrue(batches.allSatisfy { !$0.isEmpty && $0.count <= 2 })
-        let names = batches.flatMap { $0.map(\\.name) }
+        let names = batches.flatMap { $0.map(\.name) }
         XCTAssertEqual(names.count, Set(names).count)
         XCTAssertTrue(names.contains("visible.txt"))
         XCTAssertTrue(names.contains("subfolder"))
@@ -139,7 +139,7 @@ final class FileSystemServiceTests: XCTestCase {
     func testBatchedListingStopsWhenConsumerRequestsCancellation() async throws {
         for index in 0..<20 {
             try "item".write(
-                to: root.appendingPathComponent("cancel-\\(index).txt"),
+                to: root.appendingPathComponent("cancel-\(index).txt"),
                 atomically: true,
                 encoding: .utf8
             )

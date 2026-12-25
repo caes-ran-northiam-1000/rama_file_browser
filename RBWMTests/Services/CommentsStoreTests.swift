@@ -255,7 +255,7 @@ final class CommentsStoreTests: XCTestCase {
 
     func testCommentsFollowSameVolumeFolderRename() async throws {
         let parent = folder.deletingLastPathComponent()
-        let renamed = parent.appendingPathComponent("rbwm-comments-renamed-\\(UUID().uuidString)", isDirectory: true)
+        let renamed = parent.appendingPathComponent("rbwm-comments-renamed-\(UUID().uuidString)", isDirectory: true)
         try await store.addComment(makeComment("Folder note"), toItemNamed: "inside.txt", in: folder)
         let originalStoreURL = store.fileURL(in: folder)
 

@@ -81,7 +81,7 @@ struct FileSystemService: FileAccessProvider {
             do {
                 items.append(try FileItem(url: url))
             } catch {
-                logger.debug("Skipped item that could not be read: \\(url.lastPathComponent, privacy: .private)")
+                logger.debug("Skipped item that could not be read: \(url.lastPathComponent, privacy: .private)")
             }
         }
         if let rootEnumerationError {
@@ -108,7 +108,7 @@ struct FileSystemService: FileAccessProvider {
             do {
                 batch.append(try FileItem(url: url))
             } catch {
-                logger.debug("Skipped item that could not be read: \\(url.lastPathComponent, privacy: .private)")
+                logger.debug("Skipped item that could not be read: \(url.lastPathComponent, privacy: .private)")
             }
             if batch.count >= batchSize {
                 try await emit(batch)

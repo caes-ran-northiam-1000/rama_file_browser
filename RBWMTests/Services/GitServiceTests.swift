@@ -10,6 +10,35 @@ final class GitServiceTests: XCTestCase {
             .appendingPathComponent("Fixtures", isDirectory: true)
     }
 
+    private func makeRepository() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-git-paths-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try runGit(["init", "--quiet", "--initial-branch=main"], in: folder)
+        try runGit(["config", "user.name", "RBWM Test"], in: folder)
+        try runGit(["config", "user.email", "rbwm-tests@example.invalid"], in: folder)
+        return folder
+    }
+
+    private func runGit(_ arguments: [String], in folder: URL) throws {
+        guard let gitURL = GitService.locateGit() else { throw GitServiceError.gitNotFound }
+        let process = Process()
+        process.executableURL = gitURL
+        process.arguments = arguments
+        process.currentDirectoryURL = folder
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw NSError(
+                domain: "GitServiceTests",
+                code: Int(process.terminationStatus),
+                userInfo: [NSLocalizedDescriptionKey: "git \(arguments.first ?? "command") failed."]
+            )
+        }
+    }
+
     func testMissingOverrideFallsThroughToSearchOrder() {
         let found = GitService.locateGit(overridePath: "/definitely/not/here/git")
         XCTAssertNotEqual(found?.path, "/definitely/not/here/git")
@@ -27,6 +56,41 @@ final class GitServiceTests: XCTestCase {
         for name in names {
             XCTAssertTrue(FileManager.default.fileExists(atPath: Self.fixturesURL.appendingPathComponent(name).path), name)
         }
+    }
+
+    func testLiveGitStatusStageAndRenamePreserveSpecialFilenames() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let initial = root.appendingPathComponent("initial.txt")
+        try Data("tracked content\n".utf8).write(to: initial)
+        try runGit(["add", "--", "initial.txt"], in: root)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
+
+        let newlineName = "report\nfinal.txt"
+        let tabName = "column\tname.txt"
+        try Data("new file\n".utf8).write(to: root.appendingPathComponent(newlineName))
+        try Data("tab file\n".utf8).write(to: root.appendingPathComponent(tabName))
+
+        let service = GitService()
+        guard let initialStatus = try await service.status(for: root) else {
+            XCTFail("The temporary repository should be detected.")
+            return
+        }
+        XCTAssertTrue(initialStatus.entries.contains { $0.path == newlineName && $0.isUntracked })
+        XCTAssertTrue(initialStatus.entries.contains { $0.path == tabName && $0.isUntracked })
+
+        try await service.stage(newlineName, in: root)
+        try runGit(["mv", "--", "initial.txt", "renamed\ninitial.txt"], in: root)
+
+        guard let stagedStatus = try await service.status(for: root) else {
+            XCTFail("The temporary repository should still be detected.")
+            return
+        }
+        XCTAssertTrue(stagedStatus.entries.contains { $0.path == newlineName && $0.index == .added })
+        XCTAssertTrue(stagedStatus.entries.contains { $0.path == tabName && $0.isUntracked })
+        XCTAssertTrue(stagedStatus.entries.contains { $0.path == "renamed\ninitial.txt" && $0.index == .renamed })
+        XCTAssertFalse(stagedStatus.entries.contains { $0.path == "initial.txt" })
     }
 
     func testPorcelainV2ParserReadsBranchCountsAndFileStatuses() {

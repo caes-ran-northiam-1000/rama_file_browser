@@ -104,25 +104,32 @@ struct SearchService: Sendable {
             showHidden: context.showHidden,
             limit: context.limit
         )
-        var truncated = false
+        let truncated = try runScope(context, options: searchOptions, batcher: &batcher)
+        batcher.finish()
+        if truncated { context.emit(.truncated) }
+    }
 
+    private static func runScope(
+        _ context: SearchContext,
+        options: SearchOptions,
+        batcher: inout SearchBatcher
+    ) throws -> Bool {
         switch context.scope {
         case .currentFolder:
-            truncated = try listFolder(
+            return try listFolder(
                 root: context.root,
                 matcher: context.matcher,
-                searchOptions: searchOptions,
+                searchOptions: options,
                 batcher: &batcher
             )
         case .recursive:
-            truncated = try walk(
+            return try walk(
                 root: context.root,
                 matcher: context.matcher,
-                searchOptions: searchOptions,
+                searchOptions: options,
                 batcher: &batcher
             )
         case .global:
-            // Natural-language queries are handed to Spotlight as-is, unless they could be read as an option.
             let arguments = context.naturalLanguage && !context.searchContents && !context.text.hasPrefix("-")
                 ? ["-interpret", context.text]
                 : [spotlightPredicate(for: context.matcher, searchContents: context.searchContents)]
@@ -135,20 +142,16 @@ struct SearchService: Sendable {
             )
             switch outcome {
             case .completed(let wasTruncated):
-                truncated = wasTruncated
+                return wasTruncated
             case .unavailable:
-                // Spotlight could not run at all: fall back to walking the home folder.
-                truncated = try walk(
+                return try walk(
                     root: FileManager.default.homeDirectoryForCurrentUser,
                     matcher: context.matcher,
-                    searchOptions: searchOptions,
+                    searchOptions: options,
                     batcher: &batcher
                 )
             }
         }
-
-        batcher.finish()
-        if truncated { context.emit(.truncated) }
     }
 
     /// Non-recursive: direct children of `root`. Returns true if the limit was hit.
@@ -314,6 +317,11 @@ struct SearchService: Sendable {
 
     /// Runs `mdfind` and turns its output into items as it arrives. The child is terminated as
     /// soon as the limit is reached or the task is cancelled.
+    private struct SpotlightReadResult {
+        let produced: Int
+        let truncated: Bool
+    }
+
     private static func spotlight(
         arguments: [String],
         showHidden: Bool,
@@ -335,13 +343,34 @@ struct SearchService: Sendable {
             if process.isRunning { process.terminate() }
         }
 
-        let reader = output.fileHandleForReading
+        let result = try readSpotlightOutput(
+            process: process,
+            reader: output.fileHandleForReading,
+            showHidden: showHidden,
+            limit: limit,
+            batcher: &batcher
+        )
+        process.waitUntilExit()
+        try Task.checkCancellation()
+        if !result.truncated, result.produced == 0, process.terminationStatus != 0 {
+            return .unavailable
+        }
+        return .completed(truncated: result.truncated)
+    }
+
+    private static func readSpotlightOutput(
+        process: Process,
+        reader: FileHandle,
+        showHidden: Bool,
+        limit: Int,
+        batcher: inout SearchBatcher
+    ) throws -> SpotlightReadResult {
         var buffer = Data()
         var produced = 0
         var truncated = false
 
         reading: while true {
-            let chunk = reader.availableData // blocks; returns empty at EOF or when the child is terminated
+            let chunk = reader.availableData
             if chunk.isEmpty { break }
             buffer.append(chunk)
 
@@ -360,11 +389,7 @@ struct SearchService: Sendable {
             try Task.checkCancellation()
             batcher.flushIfDue()
         }
-
-        process.waitUntilExit()
-        try Task.checkCancellation()
-        if !truncated, produced == 0, process.terminationStatus != 0 { return .unavailable }
-        return .completed(truncated: truncated)
+        return SpotlightReadResult(produced: produced, truncated: truncated)
     }
 
     // MARK: Compatibility helpers (kept because they are internal API)

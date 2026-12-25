@@ -39,6 +39,60 @@ final class GitServiceTests: XCTestCase {
         }
     }
 
+    private func gitOutput(_ arguments: [String], in folder: URL) throws -> String {
+        guard let gitURL = GitService.locateGit() else { throw GitServiceError.gitNotFound }
+        let process = Process()
+        process.executableURL = gitURL
+        process.arguments = arguments
+        process.currentDirectoryURL = folder
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw NSError(
+                domain: "GitServiceTests",
+                code: Int(process.terminationStatus),
+                userInfo: [NSLocalizedDescriptionKey: "git \(arguments.first ?? "command") failed."]
+            )
+        }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+    }
+
+    private func writeFile(_ name: String, content: String, in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data(content.utf8).write(to: url)
+        return url
+    }
+
+    private func makePublishedRemote() throws -> (local: URL, peer: URL, remote: URL) {
+        let local = try makeRepository()
+        let suffix = UUID().uuidString
+        let remote = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-git-remote-\(suffix).git", isDirectory: true)
+        let peer = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-git-peer-\(suffix)", isDirectory: true)
+
+        try runGit(["init", "--quiet", "--bare", "--initial-branch=main", remote.path], in: local)
+        _ = try writeFile("initial.txt", content: "base\n", in: local)
+        try runGit(["add", "--", "initial.txt"], in: local)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: local)
+        try runGit(["remote", "add", "origin", remote.path], in: local)
+        try runGit(["push", "--quiet", "-u", "origin", "main"], in: local)
+        try runGit(["clone", "--quiet", remote.path, peer.path], in: local)
+        try runGit(["config", "user.name", "RBWM Test"], in: peer)
+        try runGit(["config", "user.email", "rbwm-tests@example.invalid"], in: peer)
+        return (local, peer, remote)
+    }
+
+    private func removeRemotePair(_ pair: (local: URL, peer: URL, remote: URL)) {
+        try? FileManager.default.removeItem(at: pair.local)
+        try? FileManager.default.removeItem(at: pair.peer)
+        try? FileManager.default.removeItem(at: pair.remote)
+    }
+
     func testMissingOverrideFallsThroughToSearchOrder() {
         let found = GitService.locateGit(overridePath: "/definitely/not/here/git")
         XCTAssertNotEqual(found?.path, "/definitely/not/here/git")
@@ -96,6 +150,80 @@ final class GitServiceTests: XCTestCase {
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == tabName && $0.isUntracked })
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == "renamed\ninitial.txt" && $0.index == .renamed })
         XCTAssertFalse(stagedStatus.entries.contains { $0.path == "initial.txt" })
+    }
+
+    func testStageUnstageAndTrackedDiscardPreserveTheIndex() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = try writeFile("tracked.txt", content: "base\n", in: root)
+        try runGit(["add", "--", "tracked.txt"], in: root)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
+
+        let service = GitService()
+        try Data("staged version\n".utf8).write(to: file)
+        try await service.stage("tracked.txt", in: root)
+        try Data("unstaged version\n".utf8).write(to: file)
+        try await service.discardTrackedChanges("tracked.txt", in: root)
+        XCTAssertEqual(try Data(contentsOf: file), Data("staged version\n".utf8))
+
+        let stagedStatus = try await service.status(for: root)
+        XCTAssertEqual(stagedStatus?.entries.first?.index, .modified)
+        XCTAssertNil(stagedStatus?.entries.first?.worktree)
+
+        try await service.unstage("tracked.txt", in: root)
+        let unstagedStatus = try await service.status(for: root)
+        XCTAssertNil(unstagedStatus?.entries.first?.index)
+        XCTAssertEqual(unstagedStatus?.entries.first?.worktree, .modified)
+    }
+
+    func testGitServiceFastForwardPullAndPushUseLocalRemote() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        try writeFile("peer.txt", content: "from peer\n", in: pair.peer)
+        try runGit(["add", "--", "peer.txt"], in: pair.peer)
+        try runGit(["commit", "--quiet", "-m", "Peer update"], in: pair.peer)
+        try runGit(["push", "--quiet"], in: pair.peer)
+
+        let service = GitService()
+        try await service.pullFastForward(in: pair.local)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pair.local.appendingPathComponent("peer.txt").path))
+
+        try writeFile("local.txt", content: "from local\n", in: pair.local)
+        try await service.stage("local.txt", in: pair.local)
+        try await service.commit("Local update", in: pair.local)
+        try await service.push(in: pair.local)
+
+        let localHead = try gitOutput(["rev-parse", "HEAD"], in: pair.local)
+        let remoteHead = try gitOutput(["--git-dir", pair.remote.path, "rev-parse", "refs/heads/main"], in: pair.local)
+        XCTAssertEqual(localHead, remoteHead)
+        let finalStatus = try await service.status(for: pair.local)
+        XCTAssertEqual(finalStatus?.ahead, 0)
+        XCTAssertEqual(finalStatus?.behind, 0)
+        XCTAssertTrue(finalStatus?.entries.isEmpty == true)
+    }
+
+    func testGitServiceRejectsNonFastForwardPullWithoutChangingLocalHead() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        try writeFile("local-only.txt", content: "local\n", in: pair.local)
+        try runGit(["add", "--", "local-only.txt"], in: pair.local)
+        try runGit(["commit", "--quiet", "-m", "Local divergence"], in: pair.local)
+        let localHead = try gitOutput(["rev-parse", "HEAD"], in: pair.local)
+
+        try writeFile("peer-only.txt", content: "peer\n", in: pair.peer)
+        try runGit(["add", "--", "peer-only.txt"], in: pair.peer)
+        try runGit(["commit", "--quiet", "-m", "Remote divergence"], in: pair.peer)
+        try runGit(["push", "--quiet"], in: pair.peer)
+
+        do {
+            try await GitService().pullFastForward(in: pair.local)
+            XCTFail("A divergent pull must not create a merge or reset local work.")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.localizedCaseInsensitiveContains("fast-forward"))
+        }
+        XCTAssertEqual(try gitOutput(["rev-parse", "HEAD"], in: pair.local), localHead)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pair.local.appendingPathComponent("local-only.txt").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pair.local.appendingPathComponent("peer-only.txt").path))
     }
 
     func testPorcelainV2ParserReadsBranchCountsAndFileStatuses() {

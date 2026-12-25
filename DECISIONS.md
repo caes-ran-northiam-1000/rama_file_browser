@@ -8,7 +8,7 @@ D3  Git indicator: pill at the trailing end of the tab bar (branch, ahead/behind
 D4  Keyboard shortcuts are centralized in ShortcutRegistry. Tests assert that no combinations collide. Menu items consume the same registry values.
 D5  Grid uses separate Folders and Files sections.
 D6  Card size presets 1.0x / 1.5x / 2.0x. Corner presets 8 / 12 / 16 / 20; folders are +4 pt.
-D8  Comments are local to this Mac in private Application Support JSON, keyed by canonical folder path and item name. Item renames/batch renames migrate keys and are undo-aware. Renaming or moving the containing folder changes its key and currently detaches its comments; stable folder identity/migration is deferred. Comments are not synced or shared through Git. Legacy .rbwm-comments files are read for migration only and are never deleted.
+D8  Comments are local to this Mac in private Application Support JSON, keyed by filesystem folder identity and item name. Item renames/batch renames migrate keys and are undo-aware. Renaming or moving the containing folder changes its key and currently detaches its comments; stable folder identity/migration is deferred. Comments are not synced or shared through Git. Legacy .rbwm-comments files are read for migration only and are never deleted.
 D9  Toolbar glyphs are sidebar toggle, View Options and Settings. SF Symbols: sidebar.left, slider.horizontal.3, gearshape.
 D10 NAVIGATION is a collapsible sidebar header row.
 D12 Text scaling is an in-app Text Size preference, applied through the rbwmTextScale environment value.

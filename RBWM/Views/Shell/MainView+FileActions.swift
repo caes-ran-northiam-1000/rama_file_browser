@@ -17,6 +17,21 @@ private func commentsRenameUndoCommand(
     }
 }
 
+private func folderCommentsTransferUndoCommand(
+    store: CommentsStore,
+    from sourceStoreURL: URL,
+    to destinationStoreURL: URL
+) -> UndoableOperation {
+    UndoableOperation(label: "Move") {
+        try await store.moveFolderStore(from: destinationStoreURL, to: sourceStoreURL)
+        return folderCommentsTransferUndoCommand(
+            store: store,
+            from: destinationStoreURL,
+            to: sourceStoreURL
+        )
+    }
+}
+
 /// File actions, reversible mutations and folder transfers.
 @MainActor
 extension MainView {
@@ -536,9 +551,47 @@ extension MainView {
         Task {
             var moved: [URL] = []
             let didStart = await fileOperationCenter.runBatch(title: "Moving items", items: urls) { url in
-                let (_, undoOperation) = try await Task.detached {
+                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map {
+                    ($0.isDirectory ?? false) && !($0.isPackage ?? false)
+                } ?? false
+                let sourceCommentsURL: URL?
+                if isFolder, FeatureFlags.commentsEnabled {
+                    // Migrate any older path-keyed private record before the physical folder moves.
+                    _ = try await commentsIndex.load(in: url)
+                    sourceCommentsURL = commentsIndex.fileURL(in: url)
+                } else {
+                    sourceCommentsURL = nil
+                }
+
+                let (destination, fileUndo) = try await Task.detached {
                     try FileOperations().transferUndoable(url, into: folder, copy: false)
                 }.value
+
+                var undoOperation = fileUndo
+                if let sourceCommentsURL {
+                    let destinationCommentsURL = commentsIndex.fileURL(in: destination)
+                    if sourceCommentsURL != destinationCommentsURL {
+                        do {
+                            try await commentsIndex.moveFolderStore(
+                                from: sourceCommentsURL,
+                                to: destinationCommentsURL
+                            )
+                        } catch {
+                            _ = try? await fileUndo.undo()
+                            throw error
+                        }
+                        let commentsUndo = folderCommentsTransferUndoCommand(
+                            store: commentsIndex,
+                            from: sourceCommentsURL,
+                            to: destinationCommentsURL
+                        )
+                        undoOperation = UndoableOperation.grouped(
+                            label: fileUndo.label,
+                            operations: [fileUndo, commentsUndo]
+                        )
+                    }
+                }
+
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
                 moved.append(url)
             }

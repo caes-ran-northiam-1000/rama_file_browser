@@ -204,4 +204,49 @@ final class CommentsStoreTests: XCTestCase {
         let file = try await store.load(in: folder)
         XCTAssertEqual(file.items["README.md"]?.first?.authorId, "john_doe")
     }
+    func testFolderStoreCanRelocateToANewFilesystemIdentityAndBack() async throws {
+        let destinationFolder = folder.deletingLastPathComponent()
+            .appendingPathComponent("rbwm-comments-destination-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: destinationFolder) }
+
+        try await store.addComment(makeComment("Move with folder"), toItemNamed: "inside.txt", in: folder)
+        let sourceStoreURL = store.fileURL(in: folder)
+        let destinationStoreURL = store.fileURL(in: destinationFolder)
+        XCTAssertNotEqual(sourceStoreURL, destinationStoreURL)
+
+        try await store.moveFolderStore(from: sourceStoreURL, to: destinationStoreURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sourceStoreURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destinationStoreURL.path))
+        XCTAssertEqual(try await store.load(in: destinationFolder).items["inside.txt"]?.first?.text, "Move with folder")
+
+        try await store.moveFolderStore(from: destinationStoreURL, to: sourceStoreURL)
+        XCTAssertEqual(try await store.load(in: folder).items["inside.txt"]?.first?.text, "Move with folder")
+    }
+
+    func testFolderStoreRelocationRefusesToOverwriteAnotherRecord() async throws {
+        let destinationFolder = folder.deletingLastPathComponent()
+            .appendingPathComponent("rbwm-comments-collision-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: destinationFolder) }
+
+        try await store.addComment(makeComment("Source"), toItemNamed: "a.txt", in: folder)
+        try await store.addComment(makeComment("Destination"), toItemNamed: "b.txt", in: destinationFolder)
+
+        do {
+            try await store.moveFolderStore(
+                from: store.fileURL(in: folder),
+                to: store.fileURL(in: destinationFolder)
+            )
+            XCTFail("A distinct destination comments record must never be overwritten.")
+        } catch let error as CommentsError {
+            guard case .relocationConflict = error else {
+                XCTFail("Unexpected error: \(error)")
+                return
+            }
+        }
+        XCTAssertEqual(try await store.load(in: folder).items["a.txt"]?.first?.text, "Source")
+        XCTAssertEqual(try await store.load(in: destinationFolder).items["b.txt"]?.first?.text, "Destination")
+    }
+
 }

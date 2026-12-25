@@ -251,44 +251,6 @@ struct FileOperations: Sendable {
         return destination
     }
 
-    private static func makeStagingDirectory(in parent: URL, prefix: String) throws -> URL {
-        let directory = parent.appendingPathComponent("\(prefix)\(UUID().uuidString)", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(
-                at: directory,
-                withIntermediateDirectories: false,
-                attributes: [.posixPermissions: 0o700]
-            )
-        } catch {
-            throw FileOperationError.failed(error.localizedDescription)
-        }
-        return directory
-    }
-
-    private static func createArchive(from url: URL, at staging: URL, keepParent: Bool) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-c", "-k", "--sequesterRsrc"]
-            + (keepParent ? ["--keepParent"] : [])
-            + [url.path, staging.path]
-        let errorPipe = Pipe()
-        process.standardError = errorPipe
-        process.standardOutput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            throw FileOperationError.failed(error.localizedDescription)
-        }
-        let details = errorPipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let message = String(data: details, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw FileOperationError.failed(
-                message.flatMap { $0.isEmpty ? nil : $0 } ?? "The archive could not be created."
-            )
-        }
-    }
-
     func trash(_ url: URL) throws -> URL? {
         var resulting: NSURL?
         do {
@@ -775,7 +737,7 @@ extension FileOperations {
     /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
     /// A destination created by another process is never removed when publication loses a race.
     static func copyItemSafely(_ source: URL, to destination: URL, verify: Bool = false) throws {
-        let stagingDirectory = try makeStagingDirectory(
+        let stagingDirectory = try Self.makeStagingDirectory(
             in: destination.deletingLastPathComponent(),
             prefix: ".rbwm-copy-stage-"
         )

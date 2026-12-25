@@ -27,6 +27,24 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertEqual(results.map(\.name), ["readme.txt"])
     }
 
+    @MainActor
+    func testSearchScopeChangesAreReflectedInTheRunKey() {
+        let model = SearchModel(root: root, query: "readme")
+        let recursiveKey = model.runKey(showHidden: false)
+
+        model.scope = .currentFolder
+        let folderKey = model.runKey(showHidden: false)
+        XCTAssertNotEqual(folderKey, recursiveKey)
+
+        model.scope = .global
+        let globalKey = model.runKey(showHidden: false)
+        XCTAssertNotEqual(globalKey, folderKey)
+        XCTAssertTrue(model.isGlobal)
+
+        model.isGlobal = false
+        XCTAssertEqual(model.scope, .recursive)
+    }
+
     func testRecursiveSearchReturnsNestedMatches() async throws {
         let query = SearchQuery(text: "readme", scope: .recursive, root: root, naturalLanguage: false)
         let results = try await service.search(query)

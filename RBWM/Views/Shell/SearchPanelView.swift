@@ -131,13 +131,7 @@ struct SearchPanelView: View {
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
             HStack(spacing: 8) {
-                Toggle("Global", isOn: Binding(
-                    get: { model.isGlobal },
-                    set: { model.isGlobal = $0 }
-                ))
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    .help("Search this whole Mac with Spotlight instead of only this folder")
+                scopePicker
                 Spacer()
                 if model.phase == .searching {
                     ProgressView().controlSize(.small)
@@ -153,6 +147,7 @@ struct SearchPanelView: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
+            scopePicker
             if model.phase == .searching {
                 ProgressView().controlSize(.small)
             }
@@ -161,12 +156,24 @@ struct SearchPanelView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
-            Text(model.isGlobal ? "This Mac" : displayName(model.root))
-                .font(MainFontCatalog.font(faceName: mainFontFace, size: 12))
-                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private var scopePicker: some View {
+        Picker("Search scope", selection: $model.scope) {
+            Text("This Folder").tag(SearchScope.currentFolder)
+            Text("Subfolders").tag(SearchScope.recursive)
+            Text("This Mac").tag(SearchScope.global)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(width: 258)
+        .accessibilityLabel("Search scope")
+        .accessibilityIdentifier("search.scope")
+        .help("Choose whether to search this folder, its subfolders, or this Mac.")
     }
 
     private var prompt: String {

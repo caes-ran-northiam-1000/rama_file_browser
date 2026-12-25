@@ -118,9 +118,7 @@ struct SearchService: Sendable {
             truncated = try walk(
                 root: context.root,
                 matcher: context.matcher,
-                searchContents: context.searchContents,
-                showHidden: context.showHidden,
-                limit: context.limit,
+                searchOptions: searchOptions,
                 batcher: &batcher
             )
         case .global:

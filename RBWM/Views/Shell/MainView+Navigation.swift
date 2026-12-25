@@ -304,7 +304,7 @@ extension MainView {
     ) async -> Bool {
         guard !tab.selection.isEmpty else { return true }
         let itemIDs = await Task.detached(priority: .utility) {
-            Set(items.map(\\.url))
+            Set(items.map(\.url))
         }.value
         guard !Task.isCancelled, tab.location == requestedLocation else { return false }
         tab.selection.formIntersection(itemIDs)

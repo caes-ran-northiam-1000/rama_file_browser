@@ -97,6 +97,26 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertFalse(results.contains { $0.url == oversized })
     }
 
+    func testContentSearchDoesNotFollowFileSymlinksOutsideTheSearchRoot() async throws {
+        let outside = root.deletingLastPathComponent()
+            .appendingPathComponent("rbwm-outside-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: outside) }
+        try "external secretneedle value".write(to: outside, atomically: true, encoding: .utf8)
+
+        let link = root.appendingPathComponent("linked.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let query = SearchQuery(
+            text: "secretneedle",
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false,
+            searchContents: true
+        )
+
+        let results = try await service.search(query)
+        XCTAssertFalse(results.contains { $0.url == link })
+    }
+
     func testLegacySearchQueryDecodingDefaultsContentSearchToOff() throws {
         let data = Data(#"{"text":"name","scope":"recursive","naturalLanguage":false}"#.utf8)
         let query = try JSONDecoder().decode(SearchQuery.self, from: data)

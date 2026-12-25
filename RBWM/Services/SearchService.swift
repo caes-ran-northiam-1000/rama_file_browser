@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Local search. Folder searches walk the directory tree; global searches use Spotlight (`mdfind`).
@@ -204,21 +205,28 @@ struct SearchService: Sendable {
         guard searchableTextNames.contains(name) || searchableTextExtensions.contains(ext) else {
             return false
         }
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true,
-              let fileSize = values.fileSize,
-              fileSize <= contentSearchMaximumBytes else {
-            return false
-        }
         guard let contents = readUTF8Contents(from: url) else { return false }
         return matcher.matches(contents)
     }
 
-    /// Reads at most the configured limit plus one byte, even if the file grows after the metadata check.
+    /// Opens a regular file without following symlinks and reads at most the limit plus one byte.
     private static func readUTF8Contents(from url: URL) -> String? {
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+
+        var metadata = stat()
+        guard fstat(descriptor, &metadata) == 0,
+              metadata.st_mode & S_IFMT == S_IFREG,
+              metadata.st_size >= 0,
+              metadata.st_size <= off_t(contentSearchMaximumBytes) else {
+            return nil
+        }
+
         do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
             var data = Data()
             while data.count <= contentSearchMaximumBytes {
                 let remaining = contentSearchMaximumBytes + 1 - data.count

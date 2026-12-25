@@ -26,7 +26,8 @@ final class ShortcutRegistryTests: XCTestCase {
         XCTAssertFalse(ShortcutRegistry.all.contains {
             $0.combination == "command+option+a"
         })
-        XCTAssertFalse(ShortcutRegistry.all.contains {
+        XCTAssertEqual(ShortcutRegistry.gallery.combination, "command+4")
+        XCTAssertTrue(ShortcutRegistry.all.contains {
             $0.combination == "command+4"
         })
     }

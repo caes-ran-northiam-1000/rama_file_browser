@@ -17,7 +17,7 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 | RBWM/Services/FileOperationCenter | Sequential multi-item operation lifecycle, progress and cancellation between filesystem primitives. |
 | RBWM/Services/SearchService and SavedSearchStore | Local search execution and persisted Smart Folder definitions. |
 | RBWM/Views/Shell | Window composition, selected-tab lifecycle, sidebar/inspector sizing and action routing. |
-| RBWM/Views/Content | Grid/List/Columns presentations over a tab's current snapshot. |
+| RBWM/Views/Content | Grid/List/Columns/Gallery presentations over a tab's current snapshot. |
 | RBWM/Views/Panels | Comments, metadata, batch rename and activity history. |
 
 ## Window and tab state

@@ -181,7 +181,7 @@ struct SettingsView: View {
             Text("Leave the Git path blank to use macOS developer tools or a standard Homebrew installation.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Comments are stored in this Mac's private Application Support data and keyed to the folder path; they are not embedded in or synced with the folder.")
+            Text("Comments are stored in this Mac's private Application Support data and follow the folder's filesystem identity; they are not embedded in or synced with the folder.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

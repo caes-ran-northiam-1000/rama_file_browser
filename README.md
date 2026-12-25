@@ -6,7 +6,7 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 
 - Multi-tab browser with back/forward/up navigation, per-tab view/sort/filter state and session restoration.
 - Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents and Smart Folders.
-- Grid, List and Columns views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls.
+- Grid, List, Columns and Gallery views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls.
 - File operations: create folder/file, rename, preview-first batch rename, duplicate, copy/move, Finder Bin, name-collision handling, staged rename rollback and native UndoManager integration.
 - Rich Get Info metadata: type/UTI, logical and allocated size, creation/modification/access dates, owner/group, POSIX permissions, volume, inode/link count, read/write/execute access and symbolic-link destination when available.
 - Debounced folder watching for changes made outside RBWM.
@@ -82,11 +82,11 @@ The toolbar and folder context-menu Terminal actions open Terminal.app at the ac
 
 ## Keyboard shortcuts
 
-RBWM supports Finder-style shortcuts for windows and tabs, file actions, navigation, and the available browser views. `⌘W` closes the active tab, or the window when it is the last tab; `⌥⌘W` closes all visible windows. `⌘Y` and Space open Quick Look for the selected item. `⌘1`, `⌘2` and `⌘3` switch between Grid, List and Columns; Gallery is not supported.
+RBWM supports Finder-style shortcuts for windows and tabs, file actions, navigation, and the available browser views. `⌘W` closes the active tab, or the window when it is the last tab; `⌥⌘W` closes all visible windows. `⌘Y` and Space open Quick Look for the selected item. `⌘1` through `⌘4` switch between Grid, List, Columns and Gallery.
 
 Other supported shortcuts include `⌘N` new window, `⌘T` new tab, `⌘,` settings, `⌘O` open selection, `⌘I` Get Info, `⌘P` print, `⌘F` search, `⌘C`/`⌘X`/`⌘V` copy/cut/paste, `⌥⌘V` move clipboard items here, `⌘D` duplicate, `⌘⌫` move to Bin, `⇧⌘⌫` empty Trash after confirmation, `⇧⌘N` new folder, `⌃⌘N` create a folder containing the selected items, Return rename, `⌘A` select all, and `⇧⌘.` toggle hidden files. Navigation includes `⌘↑` parent, `⌘↓` open selection, `⌘[`/`⌘]` back/forward, `⇧⌘G` Go to Folder, `⌘K` Connect to Server, `⇧⌘H` Home, and Finder's Desktop, Downloads, Documents, Applications, Utilities, iCloud Drive, Recents, Network and Computer shortcuts. `⌘R` shows the original of a selected macOS alias. View controls include `⌥⌘S` sidebar, `⌥⌘P` path bar, `⌘/` status bar, `⌘J` view options and `⌥⌘T` toolbar.
 
-The app retains Finder's native Undo/Redo commands. Unsupported actions such as Gallery view and Finder color tags are not assigned shortcuts.
+The app retains Finder's native Undo/Redo commands. Finder color tags are not currently supported.
 
 ## Release engineering
 

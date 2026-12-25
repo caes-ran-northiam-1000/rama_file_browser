@@ -172,6 +172,9 @@ struct AppCommands: Commands {
             Button("Columns") { windowActions?.setViewMode(.columns) }
                 .keyboardShortcut(ShortcutRegistry.columns.keyEquivalent, modifiers: ShortcutRegistry.columns.eventModifiers)
                 .disabled(windowActions == nil)
+            Button("Gallery") { windowActions?.setViewMode(.gallery) }
+                .keyboardShortcut(ShortcutRegistry.gallery.keyEquivalent, modifiers: ShortcutRegistry.gallery.eventModifiers)
+                .disabled(windowActions == nil)
         }
 
         CommandMenu("Tools") {

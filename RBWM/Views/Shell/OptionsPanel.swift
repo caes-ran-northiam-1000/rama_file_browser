@@ -90,6 +90,7 @@ struct OptionsPanel: View {
                         Label("Grid", systemImage: "square.grid.2x2").tag(ViewMode.grid)
                         Label("List", systemImage: "list.bullet").tag(ViewMode.list)
                         Label("Columns", systemImage: "rectangle.split.3x1").tag(ViewMode.columns)
+                        Label("Gallery", systemImage: "rectangle.stack").tag(ViewMode.gallery)
                     }
                     .pickerStyle(.inline)
                 } label: {

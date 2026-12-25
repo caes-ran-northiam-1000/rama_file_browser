@@ -112,7 +112,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M9 — Alternate views and sorting
 
-- [ ] Grid, List and Columns work with mouse and keyboard.
+- [ ] Grid, List, Columns and Gallery work with mouse and keyboard; Gallery preview follows selection, metadata and Quick Look actions.
 - [ ] Sorting works for name, date, size and kind. Git status sort is hidden while Git is disabled.
 - [ ] Folders remain before files in ascending and descending order.
 - [ ] Selection and sort state survive tab switches and relaunch.

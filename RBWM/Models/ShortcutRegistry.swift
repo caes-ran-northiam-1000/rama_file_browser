@@ -61,6 +61,7 @@ enum ShortcutRegistry {
     static let grid = AppShortcut(action: "Grid", key: "1", modifiers: [.command])
     static let list = AppShortcut(action: "List", key: "2", modifiers: [.command])
     static let columns = AppShortcut(action: "Columns", key: "3", modifiers: [.command])
+    static let gallery = AppShortcut(action: "Gallery", key: "4", modifiers: [.command])
     static let terminal = AppShortcut(action: "Toggle Terminal", key: "`", modifiers: [.command])
     static let search = AppShortcut(action: "Search", key: "f", modifiers: [.command])
     static let searchWindow = AppShortcut(action: "Search in New Window", key: "f", modifiers: [.command, .option])
@@ -94,7 +95,7 @@ enum ShortcutRegistry {
     static let all: [AppShortcut] = [
         newWindow, open, newTab, newFolder, newFolderWithSelection, closeTab, closeAllWindows, showOriginal, home,
         enclosingFolder, openSelected, goBack, goForward, goToFolder, connectServer, toggleSidebar, togglePathBar,
-        toggleToolbar, viewOptions, grid, list, columns, terminal, search, searchWindow,
+        toggleToolbar, viewOptions, grid, list, columns, gallery, terminal, search, searchWindow,
         getInfo, settings, print, quickLook, quickLookSpace, copy, cut, paste, moveClipboard, duplicate, moveToBin, emptyTrash, rename, selectAll,
         toggleHidden, desktop, applications, utilities, iCloudDrive, recents, downloads, documents,
         network, computer, zoomIn, zoomOut

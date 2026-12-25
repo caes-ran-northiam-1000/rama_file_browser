@@ -341,6 +341,18 @@ struct ContentArea: View {
                     gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
                     backgroundStyle: window.backgroundStyle
                 )
+            case .gallery:
+                GalleryContentView(
+                    items: preparedItems.sorted,
+                    tabID: tab.id,
+                    selection: selection,
+                    pinnedPaths: pinnedPaths,
+                    folderURL: currentFolderURL,
+                    onOpen: onOpen,
+                    onAction: onAction,
+                    onBackgroundAction: onBackgroundAction,
+                    onDrop: onDrop
+                )
             }
         } else {
             ProgressView()

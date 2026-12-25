@@ -1,7 +1,30 @@
 import AppKit
 import Foundation
 
-/// Bridges asynchronous filesystem undo/redo commands into the window's native UndoManager.
+/// A small locked result box lets a synchronous NSUndoManager callback wait for off-main work.
+private final class UndoOutcomeBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Result<UndoableOperation, String>?
+
+    func set(_ value: Result<UndoableOperation, String>) {
+        lock.lock()
+        stored = value
+        lock.unlock()
+    }
+
+    func get() -> Result<UndoableOperation, String>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+}
+
+/// Bridges reversible filesystem commands into the window's native UndoManager.
+///
+/// NSUndoManager invokes its handler synchronously. The filesystem inverse runs on a detached
+/// worker, while the handler waits so the opposite action is registered before UndoManager closes
+/// its undo/redo group. The mutations here are identity-checked renames, moves and Trash restores;
+/// byte-copy operations are completed before an undo command is registered in the first place.
 @MainActor
 final class FileUndoCoordinator: NSObject {
     static let shared = FileUndoCoordinator()
@@ -11,21 +34,38 @@ final class FileUndoCoordinator: NSObject {
     func register(_ operation: UndoableOperation, with manager: UndoManager?) {
         guard let manager else { return }
         manager.registerUndo(withTarget: self) { target in
-            Task { @MainActor in
-                guard !target.isExecuting else { return }
-                target.isExecuting = true
-                defer { target.isExecuting = false }
+            guard !target.isExecuting else { return }
+            target.isExecuting = true
+            defer { target.isExecuting = false }
+
+            let semaphore = DispatchSemaphore(value: 0)
+            let outcome = UndoOutcomeBox()
+            Task.detached(priority: .userInitiated) {
+                defer { semaphore.signal() }
                 do {
-                    let inverse = try await operation.undo()
-                    target.lastError = nil
-                    target.register(inverse, with: manager)
-                    NotificationCenter.default.post(name: .rbwmUndoCompleted, object: nil)
+                    outcome.set(.success(try await operation.undo()))
                 } catch {
-                    target.lastError = error.localizedDescription
-                    NSLog("RBWM undo/redo failed: %@", error.localizedDescription)
-                    NotificationCenter.default.post(name: .rbwmUndoFailed, object: error.localizedDescription)
-                    target.register(operation, with: manager)
+                    outcome.set(.failure(error.localizedDescription))
                 }
+            }
+            semaphore.wait()
+
+            switch outcome.get() {
+            case .success(let inverse):
+                target.lastError = nil
+                target.register(inverse, with: manager)
+                NotificationCenter.default.post(name: .rbwmUndoCompleted, object: nil)
+            case .failure(let message):
+                target.lastError = message
+                NSLog("RBWM undo/redo failed: %@", message)
+                NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
+                // Preserve a retry path when an item is temporarily unavailable.
+                target.register(operation, with: manager)
+            case .none:
+                let message = "The undo operation ended without returning a result."
+                target.lastError = message
+                NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
+                target.register(operation, with: manager)
             }
         }
         manager.setActionName(operation.label)

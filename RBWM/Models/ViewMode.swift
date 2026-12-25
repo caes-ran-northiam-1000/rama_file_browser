@@ -1,4 +1,4 @@
-/// The three view modes (design part 9). Shortcuts: Cmd-1 to Cmd-3.
+/// Browser presentations. Shortcuts: Cmd-1 through Cmd-4.
 enum ViewMode: String, CaseIterable, Codable, Sendable {
-    case grid, list, columns
+    case grid, list, columns, gallery
 }

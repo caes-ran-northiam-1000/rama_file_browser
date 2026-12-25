@@ -16,8 +16,8 @@ enum ThumbnailService {
         guard !Task.isCancelled else { return nil }
 
         let pointSize = CGSize(
-            width: min(max(size.width, 1), 256),
-            height: min(max(size.height, 1), 256)
+            width: min(max(size.width, 1), 512),
+            height: min(max(size.height, 1), 512)
         )
         let safeScale = min(max(scale, 1), 2)
         let cacheKey = [
@@ -73,7 +73,7 @@ private final class ThumbnailDataCache: @unchecked Sendable {
 
     init() {
         storage.countLimit = 96
-        storage.totalCostLimit = 48 * 1_024 * 1_024
+        storage.totalCostLimit = 64 * 1_024 * 1_024
     }
 
     func data(for key: String) -> Data? {

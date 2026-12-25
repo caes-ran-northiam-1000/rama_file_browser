@@ -179,4 +179,27 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(openTabs.count, 1)
     }
 
+    func testGalleryModeShowsPreviewAndFilmstrip() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("rbwm-gallery-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("first".utf8).write(to: root.appendingPathComponent("first.txt"))
+        try Data("second".utf8).write(to: root.appendingPathComponent("second.txt"))
+        defer { try? fileManager.removeItem(at: root) }
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-rbwmStartFolder", root.path,
+            "-rbwm.defaultViewMode", "grid"
+        ]
+        app.launch()
+        app.typeKey("4", modifierFlags: .command)
+
+        XCTAssertTrue(app.descendants(matching: .any)["gallery.browser"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["gallery.preview"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["gallery.filmstrip"].exists)
+        XCTAssertTrue(app.buttons["gallery.open"].exists)
+    }
+
 }

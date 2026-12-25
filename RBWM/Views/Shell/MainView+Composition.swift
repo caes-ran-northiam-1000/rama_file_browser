@@ -65,7 +65,7 @@ extension MainView {
         let current = selectedTab
         return VStack(spacing: 0) {
             StoreNoticeBanner(
-                message: storeNotice ?? window.sessionRecoveryNotice,
+                message: window.sessionRecoveryNotice ?? storeNotice,
                 onExportRecovery: window.sessionRecoveryData == nil ? nil : exportSessionRecoveryCopy
             )
             if let operationProgress = fileOperationCenter.progress {

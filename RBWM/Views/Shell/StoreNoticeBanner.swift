@@ -32,6 +32,9 @@ struct StoreNoticeBanner: View {
             .background(Color.cardHover)
             .accessibilityElement(children: .contain)
         }
+        .onChange(of: message) { _, _ in
+            dismissed = false
+        }
     }
 }
 

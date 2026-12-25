@@ -569,66 +569,77 @@ extension MainView {
         Task {
             var moved: [URL] = []
             let didStart = await fileOperationCenter.runBatch(title: "Moving items", items: urls) { url in
-                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map {
-                    ($0.isDirectory ?? false) && !($0.isPackage ?? false)
-                } ?? false
-                let sourceCommentsURL: URL?
-                if isFolder, FeatureFlags.commentsEnabled {
-                    // Migrate any older path-keyed private record before the physical folder moves.
-                    _ = try await commentsIndex.load(in: url)
-                    sourceCommentsURL = commentsIndex.fileURL(in: url)
-                } else {
-                    sourceCommentsURL = nil
-                }
-
-                let (destination, fileUndo) = try await Task.detached {
-                    try FileOperations().transferUndoable(url, into: folder, copy: false)
-                }.value
-
-                var undoOperation = fileUndo
-                if let sourceCommentsURL {
-                    let destinationCommentsURL = commentsIndex.fileURL(in: destination)
-                    if sourceCommentsURL != destinationCommentsURL {
-                        do {
-                            try await commentsIndex.moveFolderStore(
-                                from: sourceCommentsURL,
-                                to: destinationCommentsURL
-                            )
-                        } catch {
-                            _ = try? await fileUndo.undo()
-                            throw error
-                        }
-                        let commentsUndo = folderCommentsTransferUndoCommand(
-                            store: commentsIndex,
-                            from: sourceCommentsURL,
-                            to: destinationCommentsURL
-                        )
-                        undoOperation = UndoableOperation.grouped(
-                            label: fileUndo.label,
-                            operations: [fileUndo, commentsUndo]
-                        )
-                    }
-                }
-
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                try await transferOneItem(url, into: folder)
                 moved.append(url)
             }
             guard didStart else {
                 showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
-            if !moved.isEmpty {
-                recordActivity(.move, moved.map(\.lastPathComponent).joined(separator: ", "), at: folder)
-                postFolderContentsChanged(folder)
-                for url in moved { postFolderContentsChanged(url.deletingLastPathComponent()) }
-                await refreshTab(id: tab.id)
-                await refreshComments(for: folderURL(of: tab))
-                onSuccess?(moved)
-            }
+            await finishTransfer(moved, into: folder, in: tab, onSuccess: onSuccess)
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)
             }
         }
+    }
+
+    private func transferOneItem(_ url: URL, into folder: URL) async throws {
+        let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
+        let (destination, fileUndo) = try await Task.detached {
+            try FileOperations().transferUndoable(url, into: folder, copy: false)
+        }.value
+        let undoOperation = try await folderMoveUndo(
+            fileUndo,
+            sourceCommentsURL: sourceCommentsURL,
+            destination: destination
+        )
+        FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+    }
+
+    private func commentsStoreURLForFolderMove(_ url: URL) async throws -> URL? {
+        guard FeatureFlags.commentsEnabled,
+              let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+              values.isDirectory == true,
+              values.isPackage != true else { return nil }
+        _ = try await commentsIndex.load(in: url)
+        return commentsIndex.fileURL(in: url)
+    }
+
+    private func folderMoveUndo(
+        _ fileUndo: UndoableOperation,
+        sourceCommentsURL: URL?,
+        destination: URL
+    ) async throws -> UndoableOperation {
+        guard let sourceCommentsURL else { return fileUndo }
+        let destinationCommentsURL = commentsIndex.fileURL(in: destination)
+        guard sourceCommentsURL != destinationCommentsURL else { return fileUndo }
+        do {
+            try await commentsIndex.moveFolderStore(from: sourceCommentsURL, to: destinationCommentsURL)
+        } catch {
+            _ = try? await fileUndo.undo()
+            throw error
+        }
+        let commentsUndo = folderCommentsTransferUndoCommand(
+            store: commentsIndex,
+            from: sourceCommentsURL,
+            to: destinationCommentsURL
+        )
+        return UndoableOperation.grouped(label: fileUndo.label, operations: [fileUndo, commentsUndo])
+    }
+
+    private func finishTransfer(
+        _ moved: [URL],
+        into folder: URL,
+        in tab: TabModel,
+        onSuccess: (([URL]) -> Void)?
+    ) async {
+        guard !moved.isEmpty else { return }
+        recordActivity(.move, moved.map(\.lastPathComponent).joined(separator: ", "), at: folder)
+        postFolderContentsChanged(folder)
+        moved.forEach { postFolderContentsChanged($0.deletingLastPathComponent()) }
+        await refreshTab(id: tab.id)
+        await refreshComments(for: folderURL(of: tab))
+        onSuccess?(moved)
     }
 
     func postFolderContentsChanged(_ folder: URL) {

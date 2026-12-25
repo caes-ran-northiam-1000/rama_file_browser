@@ -643,82 +643,123 @@ extension FileOperations {
 
     func transferUndoable(_ url: URL, into folder: URL, copy: Bool) throws -> (URL, UndoableOperation) {
         try Self.validateTransfer(url, into: folder)
-        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
-        let name = uniqueName(url.lastPathComponent, existing: existing)
-        let destination = folder.appendingPathComponent(name)
-        let sameVolume = try Self.isSameVolume(url, folder)
-
-        if copy || !sameVolume {
-            do {
-                try FileManager.default.copyItem(at: url, to: destination)
-            } catch {
-                Self.discard(destination)
-                throw FileOperationError.failed(error.localizedDescription)
-            }
-            guard let copyIdentity = Self.identity(of: destination) else {
-                Self.discard(destination)
-                throw FileOperationError.failed("The copied item could not be identified safely.")
-            }
-            if copy {
-                let operation = Self.createdItemUndoCommand(
-                    label: "Copy",
-                    url: destination,
-                    identity: copyIdentity,
-                    redo: { try FileOperations().transfer(url, into: folder, copy: true) }
-                )
-                return (destination, operation)
-            }
-
-            try Self.verifyCopy(source: url, destination: destination)
-            let originalBinURL: URL?
-            do {
-                originalBinURL = try trash(url)
-            } catch {
-                Self.discard(destination)
-                throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
-            }
-            let operation = UndoableOperation(label: "Move") {
-                let destinationBinURL = try Self.trashIfUnchangedReturningBinURL(
-                    destination,
-                    expected: copyIdentity
-                )
-                do {
-                    if let originalBinURL {
-                        try FileOperations().restoreFromBin(originalBinURL, to: url)
-                    }
-                } catch {
-                    if let destinationBinURL {
-                        _ = try? FileOperations().restoreFromBin(destinationBinURL, to: destination)
-                    }
-                    throw error
-                }
-                guard let restoredIdentity = Self.identity(of: url) else {
-                    throw FileOperationError.failed("The restored original could not be identified safely.")
-                }
-                return UndoableOperation(label: "Move") {
-                    guard Self.identity(of: url) == restoredIdentity else {
-                        throw FileOperationError.failed(
-                            "\(url.lastPathComponent) changed after it was restored, so redo was skipped."
-                        )
-                    }
-                    let (_, nextUndo) = try FileOperations().transferUndoable(url, into: folder, copy: false)
-                    return nextUndo
-                }
-            }
-            return (destination, operation)
+        if copy {
+            return try Self.copyUndoable(url, into: folder)
         }
+        return try Self.isSameVolume(url, folder)
+            ? Self.moveOnSameVolumeUndoable(url, into: folder)
+            : Self.moveAcrossVolumesUndoable(url, into: folder)
+    }
 
-        try Self.moveWithoutReplacing(url, to: destination)
-        guard let movedIdentity = Self.identity(of: destination) else {
-            throw FileOperationError.failed("The moved item could not be identified safely.")
+    private func copyUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
+        let destination = try Self.uniqueDestination(for: url, in: folder)
+        try Self.copyItemSafely(url, to: destination)
+        guard let identity = Self.identity(of: destination) else {
+            Self.discard(destination)
+            throw FileOperationError.failed("The copied item could not be identified safely.")
         }
-        let operation = Self.moveUndoCommand(
-            label: "Move",
-            from: destination,
-            to: url,
-            expectedIdentity: movedIdentity
+        let operation = Self.createdItemUndoCommand(
+            label: "Copy",
+            url: destination,
+            identity: identity,
+            redo: { try FileOperations().transfer(url, into: folder, copy: true) }
         )
         return (destination, operation)
+    }
+
+    private func moveOnSameVolumeUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
+        let destination = try Self.uniqueDestination(for: url, in: folder)
+        try Self.moveWithoutReplacing(url, to: destination)
+        guard let identity = Self.identity(of: destination) else {
+            throw FileOperationError.failed("The moved item could not be identified safely.")
+        }
+        let operation = Self.moveUndoCommand(label: "Move", from: destination, to: url, expectedIdentity: identity)
+        return (destination, operation)
+    }
+
+    private func moveAcrossVolumesUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
+        let destination = try Self.uniqueDestination(for: url, in: folder)
+        try Self.copyItemSafely(url, to: destination)
+        do {
+            try Self.verifyCopy(source: url, destination: destination)
+        } catch {
+            Self.discard(destination)
+            throw error
+        }
+
+        let originalBinURL: URL?
+        do {
+            originalBinURL = try trash(url)
+        } catch {
+            Self.discard(destination)
+            throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
+        }
+
+        let copyIdentity = Self.identity(of: destination)
+        let operation = Self.crossVolumeMoveUndoCommand(
+            originalURL: url,
+            destinationURL: destination,
+            originalBinURL: originalBinURL,
+            copyIdentity: copyIdentity,
+            destinationFolder: folder
+        )
+        return (destination, operation)
+    }
+
+    private func crossVolumeMoveUndoCommand(
+        originalURL: URL,
+        destinationURL: URL,
+        originalBinURL: URL?,
+        copyIdentity: FileIdentity?,
+        destinationFolder: URL
+    ) -> UndoableOperation {
+        UndoableOperation(label: "Move") {
+            let destinationBinURL = try Self.trashIfUnchangedReturningBinURL(
+                destinationURL,
+                expected: copyIdentity
+            )
+            do {
+                if let originalBinURL {
+                    try FileOperations().restoreFromBin(originalBinURL, to: originalURL)
+                }
+            } catch {
+                if let destinationBinURL {
+                    _ = try? FileOperations().restoreFromBin(destinationBinURL, to: destinationURL)
+                }
+                throw error
+            }
+            guard let restoredIdentity = Self.identity(of: originalURL) else {
+                throw FileOperationError.failed("The restored original could not be identified safely.")
+            }
+            return UndoableOperation(label: "Move") {
+                guard Self.identity(of: originalURL) == restoredIdentity else {
+                    throw FileOperationError.failed(
+                        "\(originalURL.lastPathComponent) changed after it was restored, so redo was skipped."
+                    )
+                }
+                let (_, nextUndo) = try FileOperations().transferUndoable(
+                    originalURL,
+                    into: destinationFolder,
+                    copy: false
+                )
+                return nextUndo
+            }
+        }
+    }
+
+    private static func uniqueDestination(for url: URL, in folder: URL) throws -> URL {
+        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        let name = uniqueName(url.lastPathComponent, existing: existing)
+        return folder.appendingPathComponent(name)
+    }
+
+    private static func copyItemSafely(_ source: URL, to destination: URL) throws {
+        do {
+            try FileManager.default.copyItem(at: source, to: destination)
+        } catch {
+            discard(destination)
+            throw FileOperationError.failed(error.localizedDescription)
+        }
     }
 
     func renameUndoable(_ url: URL, to newName: String) throws -> (URL, UndoableOperation) {

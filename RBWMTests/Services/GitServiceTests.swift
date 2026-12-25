@@ -165,4 +165,32 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(GitService.locateGit(overridePath: customGit.path)?.path, customGit.path)
     }
 
+    func testGitPillStateDistinguishesCleanChangesAndConflicts() {
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let clean = GitStatus(
+            root: root, repoName: "repo", branch: "main", shortHead: "abc12345",
+            upstream: "origin/main", ahead: 0, behind: 1, entries: []
+        )
+        let changed = GitStatus(
+            root: root, repoName: "repo", branch: "main", shortHead: "abc12345",
+            upstream: "origin/main", ahead: 0, behind: 0,
+            entries: [GitEntry(
+                path: "file.txt", index: nil, worktree: .modified,
+                isUntracked: false, isConflicted: false, isUnpushed: false, modifiedDate: nil
+            )]
+        )
+        let conflicted = GitStatus(
+            root: root, repoName: "repo", branch: "main", shortHead: "abc12345",
+            upstream: "origin/main", ahead: 0, behind: 0,
+            entries: [GitEntry(
+                path: "conflict.txt", index: .modified, worktree: .modified,
+                isUntracked: false, isConflicted: true, isUnpushed: false, modifiedDate: nil
+            )]
+        )
+
+        XCTAssertEqual(clean.pillState, .clean)
+        XCTAssertEqual(changed.pillState, .changes)
+        XCTAssertEqual(conflicted.pillState, .conflicts)
+    }
+
 }

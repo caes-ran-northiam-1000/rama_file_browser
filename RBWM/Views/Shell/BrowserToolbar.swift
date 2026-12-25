@@ -7,6 +7,7 @@ struct BrowserToolbar: View {
     @Bindable var window: WindowModel
     let onSearch: (String, SearchScope, Bool) -> Void
     @Binding var toolbarSearchModel: SearchModel?
+    var gitStatus: GitStatus? = nil
 
     @State private var searchText = ""
     @State private var searchScope: SearchScope = .recursive
@@ -24,6 +25,11 @@ struct BrowserToolbar: View {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     searchButton
+                    if let gitStatus {
+                        GitStatusPill(status: gitStatus) {
+                            window.rightPanel = window.rightPanel == .git ? nil : .git
+                        }
+                    }
                     Button {
                         window.showingOptionsPanel.toggle()
                     } label: {
@@ -429,5 +435,60 @@ struct BrowserToolbar: View {
         toolbarSearchModel: .constant(nil)
     )
         .frame(width: 1200)
+private struct GitStatusPill: View {
+    let status: GitStatus
+    let onSelect: () -> Void
+
+    private var branchTitle: String {
+        status.branch ?? status.shortHead.map { String($0.prefix(8)) } ?? "Detached"
+    }
+
+    private var stateColor: Color {
+        switch status.pillState {
+        case .clean: .green
+        case .changes: .orange
+        case .conflicts: .red
+        }
+    }
+
+    private var summary: String {
+        var parts = ["Git branch \(branchTitle)"]
+        if !status.entries.isEmpty { parts.append("\(status.entries.count) local changes") }
+        if status.ahead > 0 { parts.append("\(status.ahead) outgoing") }
+        if status.behind > 0 { parts.append("\(status.behind) incoming") }
+        if status.pillState == .conflicts { parts.append("conflicts present") }
+        return parts.joined(separator: ", ")
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(stateColor)
+                    .frame(width: 6, height: 6)
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.system(size: 10, weight: .medium))
+                Text(branchTitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if status.ahead > 0 || status.behind > 0 {
+                    Text("↑\(status.ahead) ↓\(status.behind)")
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(Color.searchAddressBackground, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(summary)
+        .accessibilityIdentifier("git.status.pill")
+        .help(summary)
+    }
+}
+
 }
 #endif

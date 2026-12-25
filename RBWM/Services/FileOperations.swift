@@ -624,11 +624,11 @@ extension FileOperations {
     func transferUndoable(_ url: URL, into folder: URL, copy: Bool) throws -> (URL, UndoableOperation) {
         try Self.validateTransfer(url, into: folder)
         if copy {
-            return try Self.copyUndoable(url, into: folder)
+            return try copyUndoable(url, into: folder)
         }
         return try Self.isSameVolume(url, folder)
-            ? Self.moveOnSameVolumeUndoable(url, into: folder)
-            : Self.moveAcrossVolumesUndoable(url, into: folder)
+            ? moveOnSameVolumeUndoable(url, into: folder)
+            : moveAcrossVolumesUndoable(url, into: folder)
     }
 
     private func copyUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
@@ -677,7 +677,7 @@ extension FileOperations {
             throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
         }
 
-        let operation = Self.crossVolumeMoveUndoCommand(
+        let operation = crossVolumeMoveUndoCommand(
             originalURL: url,
             destinationURL: destination,
             originalBinURL: originalBinURL,

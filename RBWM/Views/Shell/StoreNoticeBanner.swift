@@ -7,7 +7,8 @@ struct StoreNoticeBanner: View {
     @State private var dismissed = false
 
     var body: some View {
-        if let message, !dismissed {
+        Group {
+            if let message, !dismissed {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle")
                     .accessibilityHidden(true)
@@ -31,6 +32,7 @@ struct StoreNoticeBanner: View {
             .padding(8)
             .background(Color.cardHover)
             .accessibilityElement(children: .contain)
+        }
         }
         .onChange(of: message) { _, _ in
             dismissed = false

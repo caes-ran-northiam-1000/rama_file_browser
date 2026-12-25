@@ -84,48 +84,8 @@ struct GalleryContentView: View {
 
     private func previewPane(for item: FileItem) -> some View {
         VStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.cardBackground)
-                if item.isDirectory {
-                    SystemFileIcon(item: item, size: 176)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ThumbnailView(item: item, size: 320)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(22)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityIdentifier("gallery.preview")
-            .dropDestination(for: URL.self) { urls, _ in
-                guard item.isDirectory, !urls.isEmpty else { return false }
-                onDrop(urls, item.url)
-                return true
-            }
-
-            VStack(spacing: 5) {
-                HStack(spacing: 7) {
-                    Text(item.name)
-                        .font(MainFontCatalog.font(faceName: fontFace, size: 16 * textScale, weight: .semibold))
-                        .lineLimit(2)
-                        .textSelection(.enabled)
-                    if pinnedPaths.contains(item.url.standardizedFileURL.path) {
-                        Image(systemName: "pin.fill").foregroundStyle(Color.textSecondary)
-                    }
-                }
-                Text(metadata(for: item))
-                    .font(MainFontCatalog.font(faceName: fontFace, size: 11 * textScale))
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(2)
-                HStack(spacing: 10) {
-                    Button("Open") { onOpen(item) }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("gallery.open")
-                    Button("Quick Look") { quickLookURL = item.url }
-                        .buttonStyle(.bordered)
-                }
-            }
+            previewArtwork(for: item)
+            previewDetails(for: item)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -136,6 +96,54 @@ struct GalleryContentView: View {
                 onQuickLook: { quickLookURL = $0.url },
                 isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path)
             )
+        }
+    }
+
+    private func previewArtwork(for item: FileItem) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.cardBackground)
+            if item.isDirectory {
+                SystemFileIcon(item: item, size: 176)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ThumbnailView(item: item, size: 320)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(22)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("gallery.preview")
+        .dropDestination(for: URL.self) { urls, _ in
+            guard item.isDirectory, !urls.isEmpty else { return false }
+            onDrop(urls, item.url)
+            return true
+        }
+    }
+
+    private func previewDetails(for item: FileItem) -> some View {
+        VStack(spacing: 5) {
+            HStack(spacing: 7) {
+                Text(item.name)
+                    .font(MainFontCatalog.font(faceName: fontFace, size: 16 * textScale, weight: .semibold))
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                if pinnedPaths.contains(item.url.standardizedFileURL.path) {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            Text(metadata(for: item))
+                .font(MainFontCatalog.font(faceName: fontFace, size: 11 * textScale))
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(2)
+            HStack(spacing: 10) {
+                Button("Open") { onOpen(item) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("gallery.open")
+                Button("Quick Look") { quickLookURL = item.url }
+                    .buttonStyle(.bordered)
+            }
         }
     }
 

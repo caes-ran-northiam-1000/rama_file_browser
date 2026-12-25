@@ -36,63 +36,72 @@ struct FileSystemService: FileAccessProvider {
 
     func list(_ directory: URL, showHidden: Bool) async throws -> [FileItem] {
         let worker = Task.detached(priority: .utility) {
-            let rootValues: URLResourceValues
-            do {
-                rootValues = try directory.resourceValues(forKeys: [.isDirectoryKey])
-            } catch {
-                throw Self.map(error, directory)
-            }
-            guard rootValues.isDirectory == true else {
-                throw FileSystemError.unreadable(directory)
-            }
-
-            var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
-            if !showHidden { options.insert(.skipsHiddenFiles) }
-            var rootEnumerationError: Error?
-            guard let enumerator = FileManager.default.enumerator(
-                at: directory,
-                includingPropertiesForKeys: FileSystemService.keys,
-                options: options,
-                errorHandler: { failedURL, error in
-                    if failedURL.standardizedFileURL == directory.standardizedFileURL {
-                        rootEnumerationError = error
-                        return false
-                    }
-                    return true
-                }
-            ) else {
-                // Fall back only on this exceptional path to preserve permission/not-found mapping.
-                do {
-                    _ = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-                } catch {
-                    throw Self.map(error, directory)
-                }
-                throw FileSystemError.unreadable(directory)
-            }
-
-            // Do not materialize an intermediate [URL]. Skip each child's descendants to preserve
-            // the direct-child contract of contentsOfDirectory, while building the final model.
-            var items: [FileItem] = []
-            while let url = enumerator.nextObject() as? URL {
-                try Task.checkCancellation()
-                enumerator.skipDescendants()
-                do {
-                    items.append(try FileItem(url: url))
-                } catch {
-                    Self.logger.debug("Skipped item that could not be read: \(url.lastPathComponent, privacy: .private)")
-                }
-            }
-            if let rootEnumerationError {
-                throw Self.map(rootEnumerationError, directory)
-            }
-            return items
+            try Self.enumerateDirectChildren(of: directory, showHidden: showHidden)
         }
-
         return try await withTaskCancellationHandler {
             try await worker.value
         } onCancel: {
             worker.cancel()
         }
+    }
+
+    private static func enumerateDirectChildren(of directory: URL, showHidden: Bool) throws -> [FileItem] {
+        var rootEnumerationError: Error?
+        let enumerator = try makeEnumerator(at: directory, showHidden: showHidden) {
+            rootEnumerationError = $0
+        }
+        var items: [FileItem] = []
+        while let url = enumerator.nextObject() as? URL {
+            try Task.checkCancellation()
+            enumerator.skipDescendants()
+            do {
+                items.append(try FileItem(url: url))
+            } catch {
+                logger.debug("Skipped item that could not be read: \(url.lastPathComponent, privacy: .private)")
+            }
+        }
+        if let rootEnumerationError {
+            throw map(rootEnumerationError, directory)
+        }
+        return items
+    }
+
+    private static func makeEnumerator(
+        at directory: URL,
+        showHidden: Bool,
+        onRootError: @escaping (Error) -> Void
+    ) throws -> FileManager.DirectoryEnumerator {
+        let rootValues: URLResourceValues
+        do {
+            rootValues = try directory.resourceValues(forKeys: [.isDirectoryKey])
+        } catch {
+            throw map(error, directory)
+        }
+        guard rootValues.isDirectory == true else {
+            throw FileSystemError.unreadable(directory)
+        }
+        var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
+        if !showHidden { options.insert(.skipsHiddenFiles) }
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: FileSystemService.keys,
+            options: options,
+            errorHandler: { failedURL, error in
+                if failedURL.standardizedFileURL == directory.standardizedFileURL {
+                    onRootError(error)
+                    return false
+                }
+                return true
+            }
+        ) else {
+            do {
+                _ = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            } catch {
+                throw map(error, directory)
+            }
+            throw FileSystemError.unreadable(directory)
+        }
+        return enumerator
     }
 
     /// Converts a Foundation error into a user-facing category.

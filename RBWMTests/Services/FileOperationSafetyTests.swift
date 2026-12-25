@@ -110,4 +110,44 @@ final class FileOperationSafetyTests: XCTestCase {
         _ = redoAgain
     }
 
+    func testSameVolumeMoveUndoRedoUsesOriginalIdentity() async throws {
+        let source = directory.appendingPathComponent("move-source.txt")
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        try Data("unchanged".utf8).write(to: source)
+
+        let (destination, undo) = try FileOperations().transferUndoable(source, into: destinationFolder, copy: false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+
+        let redo = try await undo.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+
+        let undoAgain = try await redo.undo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+
+        _ = undoAgain
+    }
+
+    func testSameVolumeMoveUndoRefusesToOverwriteANewerSource() async throws {
+        let source = directory.appendingPathComponent("move-source.txt")
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: source)
+
+        let (destination, undo) = try FileOperations().transferUndoable(source, into: destinationFolder, copy: false)
+        try Data("replacement".utf8).write(to: source)
+
+        do {
+            _ = try await undo.undo()
+            XCTFail("Undo must refuse to overwrite a replacement at the original path.")
+        } catch let error as FileOperationError {
+            XCTAssertEqual(error, .undoDestinationOccupied("move-source.txt"))
+        }
+        XCTAssertEqual(try Data(contentsOf: source), Data("replacement".utf8))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+    }
+
 }

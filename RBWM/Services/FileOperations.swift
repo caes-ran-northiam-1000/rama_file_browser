@@ -410,11 +410,17 @@ struct FileOperations: Sendable {
     /// Trashes an item created by an operation, but only while it is still that same item.
     /// Otherwise undo is refused, so it cannot remove something the user has since put in its place.
     static func trashIfUnchanged(_ url: URL, expected: FileIdentity?) throws {
+        _ = try trashIfUnchangedReturningBinURL(url, expected: expected)
+    }
+
+    /// Returns the Bin URL so a multi-step undo can restore its earlier state if a later step fails.
+    static func trashIfUnchangedReturningBinURL(_ url: URL, expected: FileIdentity?) throws -> URL? {
         guard let expected, identity(of: url) == expected else {
             throw FileOperationError.failed("\(url.lastPathComponent) changed after it was created, so undo was skipped.")
         }
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
+        return resultingURL as URL?
     }
 
     private static func isValidName(_ name: String) -> Bool {
@@ -551,15 +557,33 @@ extension FileOperations {
         }
     }
 
+    private static func trashRestoredItemUndoCommand(
+        originalURL: URL,
+        expectedIdentity: FileIdentity?
+    ) -> UndoableOperation {
+        UndoableOperation(label: "Move to Bin") {
+            guard let expectedIdentity, identity(of: originalURL) == expectedIdentity else {
+                throw FileOperationError.failed(
+                    "\(originalURL.lastPathComponent) changed after it was restored, so redo was skipped."
+                )
+            }
+            guard let newBinURL = try FileOperations().trash(originalURL) else {
+                throw FileOperationError.failed("The item could not be moved back to the Bin.")
+            }
+            return restoreFromBinUndoCommand(binURL: newBinURL, originalURL: originalURL)
+        }
+    }
+
     private static func restoreFromBinUndoCommand(binURL: URL, originalURL: URL) -> UndoableOperation {
         UndoableOperation(label: "Move to Bin") {
             try FileOperations().restoreFromBin(binURL, to: originalURL)
-            return UndoableOperation(label: "Move to Bin") {
-                guard let newBinURL = try FileOperations().trash(originalURL) else {
-                    throw FileOperationError.failed("The item could not be moved back to the Bin.")
-                }
-                return restoreFromBinUndoCommand(binURL: newBinURL, originalURL: originalURL)
+            guard let restoredIdentity = identity(of: originalURL) else {
+                throw FileOperationError.failed("The restored item could not be identified safely.")
             }
+            return trashRestoredItemUndoCommand(
+                originalURL: originalURL,
+                expectedIdentity: restoredIdentity
+            )
         }
     }
 
@@ -654,11 +678,29 @@ extension FileOperations {
                 throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
             }
             let operation = UndoableOperation(label: "Move") {
-                if let originalBinURL {
-                    try FileOperations().restoreFromBin(originalBinURL, to: url)
+                let destinationBinURL = try Self.trashIfUnchangedReturningBinURL(
+                    destination,
+                    expected: copyIdentity
+                )
+                do {
+                    if let originalBinURL {
+                        try FileOperations().restoreFromBin(originalBinURL, to: url)
+                    }
+                } catch {
+                    if let destinationBinURL {
+                        _ = try? FileOperations().restoreFromBin(destinationBinURL, to: destination)
+                    }
+                    throw error
                 }
-                try Self.trashIfUnchanged(destination, expected: copyIdentity)
+                guard let restoredIdentity = Self.identity(of: url) else {
+                    throw FileOperationError.failed("The restored original could not be identified safely.")
+                }
                 return UndoableOperation(label: "Move") {
+                    guard Self.identity(of: url) == restoredIdentity else {
+                        throw FileOperationError.failed(
+                            "\(url.lastPathComponent) changed after it was restored, so redo was skipped."
+                        )
+                    }
                     let (_, nextUndo) = try FileOperations().transferUndoable(url, into: folder, copy: false)
                     return nextUndo
                 }

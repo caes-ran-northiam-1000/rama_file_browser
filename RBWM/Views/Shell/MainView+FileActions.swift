@@ -162,13 +162,14 @@ extension MainView {
                 showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
+            if (fileOperationCenter.progress?.completed ?? 0) > 0 {
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                recordActivity(.duplicate, item.name, at: item.url)
+                await refreshTab(id: tab.id)
+            }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)
-                return
             }
-            postFolderContentsChanged(item.url.deletingLastPathComponent())
-            recordActivity(.duplicate, item.name, at: item.url)
-            await refreshTab(id: tab.id)
         }
     }
 
@@ -184,12 +185,13 @@ extension MainView {
                 showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
+            if (fileOperationCenter.progress?.completed ?? 0) > 0 {
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                await refreshTab(id: tab.id)
+            }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)
-                return
             }
-            postFolderContentsChanged(item.url.deletingLastPathComponent())
-            await refreshTab(id: tab.id)
         }
     }
 
@@ -248,25 +250,28 @@ extension MainView {
         let items = selectedItems(in: tab)
         guard !items.isEmpty else { return }
         Task {
+            var successful: [URL] = []
             let didStart = await fileOperationCenter.runBatch(title: "Duplicating items", items: items.map(\.url)) { url in
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url)
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                successful.append(url)
             }
             guard didStart else {
                 showErrorMessage(String(localized: "Another file operation is already running in this window."))
                 return
             }
+            for url in successful {
+                postFolderContentsChanged(url.deletingLastPathComponent())
+                recordActivity(.duplicate, url.lastPathComponent, at: url)
+            }
+            if !successful.isEmpty {
+                await refreshTab(id: tab.id)
+            }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)
-                return
             }
-            for item in items {
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                recordActivity(.duplicate, item.name, at: item.url)
-            }
-            await refreshTab(id: tab.id)
         }
     }
 
@@ -351,8 +356,21 @@ extension MainView {
         let pasteboard = NSPasteboard.general
         let shouldMove = moving || pasteboard.data(forType: BrowserPasteboardType.cut) != nil
         if shouldMove {
-            transfer(urls, into: folder, in: tab) {
+            let wasCut = pasteboard.data(forType: BrowserPasteboardType.cut) != nil
+            transfer(urls, into: folder, in: tab) { moved in
+                let movedSet = Set(moved.map(\.standardizedFileURL))
+                let remaining = urls.filter { !movedSet.contains($0.standardizedFileURL) }
                 pasteboard.clearContents()
+                guard !remaining.isEmpty else { return }
+                if !pasteboard.writeObjects(remaining.map { $0 as NSURL }) {
+                    // Restore the original clipboard rather than losing a retryable item list.
+                    pasteboard.clearContents()
+                    _ = pasteboard.writeObjects(urls.map { $0 as NSURL })
+                    if wasCut { pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut) }
+                    showErrorMessage(String(localized: "The remaining clipboard items could not be restored."))
+                    return
+                }
+                if wasCut { pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut) }
             }
             return
         }
@@ -546,7 +564,7 @@ extension MainView {
         }
     }
 
-    func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (() -> Void)? = nil) {
+    func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (([URL]) -> Void)? = nil) {
         guard !urls.isEmpty else { return }
         Task {
             var moved: [URL] = []
@@ -605,7 +623,7 @@ extension MainView {
                 for url in moved { postFolderContentsChanged(url.deletingLastPathComponent()) }
                 await refreshTab(id: tab.id)
                 await refreshComments(for: folderURL(of: tab))
-                onSuccess?()
+                onSuccess?(moved)
             }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)

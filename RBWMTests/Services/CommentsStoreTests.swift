@@ -218,10 +218,12 @@ final class CommentsStoreTests: XCTestCase {
         try await store.moveFolderStore(from: sourceStoreURL, to: destinationStoreURL)
         XCTAssertFalse(FileManager.default.fileExists(atPath: sourceStoreURL.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: destinationStoreURL.path))
-        XCTAssertEqual(try await store.load(in: destinationFolder).items["inside.txt"]?.first?.text, "Move with folder")
+        let movedComments = try await store.load(in: destinationFolder)
+        XCTAssertEqual(movedComments.items["inside.txt"]?.first?.text, "Move with folder")
 
         try await store.moveFolderStore(from: destinationStoreURL, to: sourceStoreURL)
-        XCTAssertEqual(try await store.load(in: folder).items["inside.txt"]?.first?.text, "Move with folder")
+        let restoredComments = try await store.load(in: folder)
+        XCTAssertEqual(restoredComments.items["inside.txt"]?.first?.text, "Move with folder")
     }
 
     func testFolderStoreRelocationRefusesToOverwriteAnotherRecord() async throws {
@@ -245,8 +247,10 @@ final class CommentsStoreTests: XCTestCase {
                 return
             }
         }
-        XCTAssertEqual(try await store.load(in: folder).items["a.txt"]?.first?.text, "Source")
-        XCTAssertEqual(try await store.load(in: destinationFolder).items["b.txt"]?.first?.text, "Destination")
+        let sourceComments = try await store.load(in: folder)
+        let destinationComments = try await store.load(in: destinationFolder)
+        XCTAssertEqual(sourceComments.items["a.txt"]?.first?.text, "Source")
+        XCTAssertEqual(destinationComments.items["b.txt"]?.first?.text, "Destination")
     }
 
 }

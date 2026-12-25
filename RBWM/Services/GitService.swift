@@ -188,6 +188,8 @@ struct GitService: Sendable {
         let fields = line.split(separator: " ", maxSplits: limit, omittingEmptySubsequences: false)
         guard fields.count > 2 else { return nil }
         let statusPair = String(fields[1])
+        let indexCode = statusPair.first ?? "."
+        let worktreeCode = statusPair.dropFirst().first ?? "."
         let rawPath = String(fields.last ?? "")
         let path = marker == "2" && !isNULTerminated
             ? String(rawPath.split(separator: "\t", maxSplits: 1).first ?? "")

@@ -242,11 +242,11 @@ extension MainView {
         BrowserToolbar(
             tab: tab,
             window: window,
-            gitStatus: gitStatus,
             onSearch: { text, scope, naturalLanguage in
                 handleToolbarSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
             },
-            toolbarSearchModel: $toolbarSearchModel
+            toolbarSearchModel: $toolbarSearchModel,
+            gitStatus: gitStatus
         )
     }
 

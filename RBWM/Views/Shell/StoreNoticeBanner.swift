@@ -9,30 +9,30 @@ struct StoreNoticeBanner: View {
     var body: some View {
         Group {
             if let message, !dismissed {
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle")
-                    .accessibilityHidden(true)
-                Text(message)
-                    .font(.caption)
-                    .lineLimit(2)
-                Spacer()
-                if let onExportRecovery {
-                    Button("Save Recovery Copy", action: onExportRecovery)
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .accessibilityHidden(true)
+                    Text(message)
                         .font(.caption)
-                        .buttonStyle(.borderless)
+                        .lineLimit(2)
+                    Spacer()
+                    if let onExportRecovery {
+                        Button("Save Recovery Copy", action: onExportRecovery)
+                            .font(.caption)
+                            .buttonStyle(.borderless)
+                    }
+                    Button {
+                        dismissed = true
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss notice")
                 }
-                Button {
-                    dismissed = true
-                } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss notice")
+                .padding(8)
+                .background(Color.cardHover)
+                .accessibilityElement(children: .contain)
             }
-            .padding(8)
-            .background(Color.cardHover)
-            .accessibilityElement(children: .contain)
-        }
         }
         .onChange(of: message) { _, _ in
             dismissed = false

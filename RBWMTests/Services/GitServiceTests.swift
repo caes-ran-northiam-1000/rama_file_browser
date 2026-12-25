@@ -77,6 +77,9 @@ final class GitServiceTests: XCTestCase {
             XCTFail("The temporary repository should be detected.")
             return
         }
+        XCTAssertEqual(initialStatus.branch, "main")
+        XCTAssertFalse(initialStatus.shortHead.isEmpty)
+        XCTAssertEqual(initialStatus.entries.count, 2)
         XCTAssertTrue(initialStatus.entries.contains { $0.path == newlineName && $0.isUntracked })
         XCTAssertTrue(initialStatus.entries.contains { $0.path == tabName && $0.isUntracked })
 
@@ -87,6 +90,8 @@ final class GitServiceTests: XCTestCase {
             XCTFail("The temporary repository should still be detected.")
             return
         }
+        XCTAssertEqual(stagedStatus.branch, "main")
+        XCTAssertFalse(stagedStatus.shortHead.isEmpty)
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == newlineName && $0.index == .added })
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == tabName && $0.isUntracked })
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == "renamed\ninitial.txt" && $0.index == .renamed })
@@ -122,6 +127,27 @@ final class GitServiceTests: XCTestCase {
         let status = GitService.parseStatus(output, root: root)
         XCTAssertEqual(status.entries.first?.path, "renamed file.swift")
         XCTAssertEqual(status.entries.first?.index, .renamed)
+    }
+
+    func testNULPorcelainParsesNewlineHeadersBeforeFileEntries() {
+        let output = [
+            "# branch.oid 0123456789abcdef0123456789abcdef01234567",
+            "# branch.head feature/special-paths",
+            "# branch.upstream origin/feature/special-paths",
+            "# branch.ab +2 -3"
+        ].joined(separator: "\n") + "\n"
+            + ["? first\nfile.txt", "? second\tfile.txt"].joined(separator: "\0")
+            + "\0"
+        let root = URL(fileURLWithPath: "/tmp/repo", isDirectory: true)
+        let status = GitService.parseStatus(output, root: root)
+
+        XCTAssertEqual(status.branch, "feature/special-paths")
+        XCTAssertEqual(status.shortHead, "01234567")
+        XCTAssertEqual(status.upstream, "origin/feature/special-paths")
+        XCTAssertEqual(status.ahead, 2)
+        XCTAssertEqual(status.behind, 3)
+        XCTAssertEqual(status.entries.map(\.path), ["first\nfile.txt", "second\tfile.txt"])
+        XCTAssertTrue(status.entries.allSatisfy(\.isUntracked))
     }
 
     func testNULPorcelainPreservesNewlineAndTabCharactersInPaths() {

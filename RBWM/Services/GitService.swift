@@ -100,13 +100,33 @@ struct GitService: Sendable {
     ) -> GitStatus {
         var parsed = ParsedStatus()
         let isNULTerminated = output.contains("\0")
-        let records = isNULTerminated
-            ? output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
-            : output.split(whereSeparator: \.isNewline).map(String.init)
+        let records: [String]
+
+        if isNULTerminated {
+            var remainder = output[...]
+            // Porcelain-v2 branch headers remain LF-terminated even when file records use -z.
+            while remainder.hasPrefix("# ") {
+                let line: String
+                if let newline = remainder.firstIndex(of: "\n") {
+                    line = String(remainder[..<newline]).trimmingCharacters(in: .newlines)
+                    remainder = remainder[remainder.index(after: newline)...]
+                } else {
+                    line = String(remainder).trimmingCharacters(in: .newlines)
+                    remainder = remainder[remainder.endIndex...]
+                }
+                updateBranchMetadata(line, parsed: &parsed)
+            }
+            records = remainder
+                .split(separator: "\0", omittingEmptySubsequences: true)
+                .map(String.init)
+        } else {
+            records = output.split(whereSeparator: \.isNewline).map(String.init)
+        }
+
         var index = 0
         while index < records.count {
             let record = records[index]
-            if record.hasPrefix("# branch.") {
+            if !isNULTerminated && record.hasPrefix("# branch.") {
                 updateBranchMetadata(record, parsed: &parsed)
             } else if let entry = parseEntry(
                 record,

@@ -40,4 +40,17 @@ final class DirectoryWatcherTests: XCTestCase {
         XCTAssertNil(fingerprint)
     }
 
+    func testPollingProfileAdaptsToVolumeCharacteristics() {
+        let local = DirectoryFingerprint.pollingProfile(isLocalVolume: true, isRemovableVolume: false)
+        let removable = DirectoryFingerprint.pollingProfile(isLocalVolume: true, isRemovableVolume: true)
+        let network = DirectoryFingerprint.pollingProfile(isLocalVolume: false, isRemovableVolume: false)
+
+        XCTAssertEqual(local.entryLimit, 2_000)
+        XCTAssertEqual(local.intervalNanoseconds, 2_000_000_000)
+        XCTAssertEqual(removable.entryLimit, 500)
+        XCTAssertEqual(removable.intervalNanoseconds, 5_000_000_000)
+        XCTAssertEqual(network.entryLimit, 250)
+        XCTAssertEqual(network.intervalNanoseconds, 10_000_000_000)
+    }
+
 }

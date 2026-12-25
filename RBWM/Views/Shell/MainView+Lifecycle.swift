@@ -126,15 +126,24 @@ extension MainView {
         startDirectoryPolling(folder, tabID: tabID)
     }
 
-    /// A directory watch reports entries being added or removed. It does not report edits to a file that is
-    /// already listed, so the visible folder is also re-checked every two seconds and refreshed on change.
+    /// Rechecks small local folders frequently, but backs off on removable and network volumes
+    /// to avoid repeatedly touching slow external metadata servers.
     private func startDirectoryPolling(_ folder: URL, tabID: UUID) {
         directoryPollTask?.cancel()
         directoryPollTask = Task { @MainActor in
-            var last = await DirectoryFingerprint.compute(folder, showHidden: window.showHidden)
+            let profile = await DirectoryFingerprint.pollingProfile(for: folder)
+            var last = await DirectoryFingerprint.compute(
+                folder,
+                showHidden: window.showHidden,
+                maximumEntries: profile.entryLimit
+            )
             while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
-                let current = await DirectoryFingerprint.compute(folder, showHidden: window.showHidden)
+                do { try await Task.sleep(nanoseconds: profile.intervalNanoseconds) } catch { return }
+                let current = await DirectoryFingerprint.compute(
+                    folder,
+                    showHidden: window.showHidden,
+                    maximumEntries: profile.entryLimit
+                )
                 guard !Task.isCancelled else { return }
                 if let current, current != last {
                     last = current

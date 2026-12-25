@@ -79,9 +79,39 @@ final class DirectoryWatcher: @unchecked Sendable {
 /// Summary of a folder's visible entries (names, sizes, modification dates). It notices in-place edits that a
 /// directory watch cannot see. Returns nil for folders too large to re-check cheaply.
 enum DirectoryFingerprint {
+    struct PollingProfile: Equatable, Sendable {
+        let intervalNanoseconds: UInt64
+        let entryLimit: Int
+    }
+
     static let entryLimit = 2_000
 
-    static func compute(_ directory: URL, showHidden: Bool) async -> Int? {
+    static func pollingProfile(isLocalVolume: Bool, isRemovableVolume: Bool) -> PollingProfile {
+        if !isLocalVolume {
+            PollingProfile(intervalNanoseconds: 10_000_000_000, entryLimit: 250)
+        } else if isRemovableVolume {
+            PollingProfile(intervalNanoseconds: 5_000_000_000, entryLimit: 500)
+        } else {
+            PollingProfile(intervalNanoseconds: 2_000_000_000, entryLimit: entryLimit)
+        }
+    }
+
+    static func pollingProfile(for directory: URL) async -> PollingProfile {
+        await Task.detached(priority: .utility) {
+            let keys: Set<URLResourceKey> = [.volumeIsLocalKey, .volumeIsRemovableKey]
+            let values = try? directory.resourceValues(forKeys: keys)
+            return pollingProfile(
+                isLocalVolume: values?.volumeIsLocal ?? true,
+                isRemovableVolume: values?.volumeIsRemovable ?? false
+            )
+        }.value
+    }
+
+    static func compute(
+        _ directory: URL,
+        showHidden: Bool,
+        maximumEntries: Int = entryLimit
+    ) async -> Int? {
         let worker = Task.detached(priority: .utility) { () -> Int? in
             let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
             var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
@@ -97,7 +127,7 @@ enum DirectoryFingerprint {
             while let url = enumerator.nextObject() as? URL {
                 guard !Task.isCancelled else { return nil }
                 urls.append(url)
-                guard urls.count <= entryLimit else { return nil }
+                guard urls.count <= maximumEntries else { return nil }
                 enumerator.skipDescendants()
             }
 

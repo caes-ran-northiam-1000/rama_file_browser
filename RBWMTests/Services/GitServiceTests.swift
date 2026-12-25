@@ -3,6 +3,12 @@ import XCTest
 
 /// Git discovery and porcelain-v2 parsing are exercised without modifying a repository.
 final class GitServiceTests: XCTestCase {
+    private struct PublishedRemote {
+        let local: URL
+        let peer: URL
+        let remote: URL
+    }
+
     private static var fixturesURL: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -58,7 +64,14 @@ final class GitServiceTests: XCTestCase {
                 userInfo: [NSLocalizedDescriptionKey: "git \(arguments.first ?? "command") failed."]
             )
         }
-        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+        guard let output = String(bytes: data, encoding: .utf8) else {
+            throw NSError(
+                domain: "GitServiceTests",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Git returned output that was not valid UTF-8."]
+            )
+        }
+        return output.trimmingCharacters(in: .newlines)
     }
 
     private func writeFile(_ name: String, content: String, in folder: URL) throws -> URL {
@@ -67,7 +80,7 @@ final class GitServiceTests: XCTestCase {
         return url
     }
 
-    private func makePublishedRemote() throws -> (local: URL, peer: URL, remote: URL) {
+    private func makePublishedRemote() throws -> PublishedRemote {
         let local = try makeRepository()
         let suffix = UUID().uuidString
         let remote = FileManager.default.temporaryDirectory
@@ -84,10 +97,10 @@ final class GitServiceTests: XCTestCase {
         try runGit(["clone", "--quiet", remote.path, peer.path], in: local)
         try runGit(["config", "user.name", "RBWM Test"], in: peer)
         try runGit(["config", "user.email", "rbwm-tests@example.invalid"], in: peer)
-        return (local, peer, remote)
+        return PublishedRemote(local: local, peer: peer, remote: remote)
     }
 
-    private func removeRemotePair(_ pair: (local: URL, peer: URL, remote: URL)) {
+    private func removeRemotePair(_ pair: PublishedRemote) {
         try? FileManager.default.removeItem(at: pair.local)
         try? FileManager.default.removeItem(at: pair.peer)
         try? FileManager.default.removeItem(at: pair.remote)

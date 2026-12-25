@@ -2,17 +2,22 @@ import AppKit
 import Foundation
 
 /// A small locked result box lets a synchronous NSUndoManager callback wait for off-main work.
+private enum UndoOperationOutcome {
+    case success(UndoableOperation)
+    case failure(String)
+}
+
 private final class UndoOutcomeBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var stored: Result<UndoableOperation, String>?
+    private var stored: UndoOperationOutcome?
 
-    func set(_ value: Result<UndoableOperation, String>) {
+    func set(_ value: UndoOperationOutcome) {
         lock.lock()
         stored = value
         lock.unlock()
     }
 
-    func get() -> Result<UndoableOperation, String>? {
+    func get() -> UndoOperationOutcome? {
         lock.lock()
         defer { lock.unlock() }
         return stored

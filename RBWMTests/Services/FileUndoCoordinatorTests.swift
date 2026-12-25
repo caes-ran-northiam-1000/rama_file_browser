@@ -49,6 +49,7 @@ final class FileUndoCoordinatorTests: XCTestCase {
         manager.undo()
 
         XCTAssertEqual(try Data(contentsOf: file), Data("replacement".utf8))
-        XCTAssertFalse(FileUndoCoordinator.shared.lastError == nil)
+        XCTAssertNotNil(FileUndoCoordinator.shared.lastError)
+        XCTAssertTrue(manager.canUndo, "A failed undo should retain a retry path.")
     }
 }

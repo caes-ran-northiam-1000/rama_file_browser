@@ -204,7 +204,7 @@ final class SmokeTests: XCTestCase {
 
     func testRecentlyClosedTabCanBeReopenedFromTabStrip() throws {
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-reopen-tab-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("rbwm-reopen-tab-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 

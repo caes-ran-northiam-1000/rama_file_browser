@@ -1,6 +1,22 @@
 import XCTest
 @testable import RBWM
 
+private actor FileSystemBatchCollector {
+    private(set) var batches: [[FileItem]] = []
+
+    func append(_ batch: [FileItem]) {
+        batches.append(batch)
+    }
+
+    func snapshot() -> [[FileItem]] {
+        batches
+    }
+
+    var deliveredCount: Int {
+        batches.reduce(0) { $0 + $1.count }
+    }
+}
+
 /// Listing against real temporary folders (brief §16).
 final class FileSystemServiceTests: XCTestCase {
 
@@ -104,11 +120,12 @@ final class FileSystemServiceTests: XCTestCase {
             encoding: .utf8
         )
 
-        var batches: [[FileItem]] = []
-        for try await batch in service.listBatches(root, showHidden: false, batchSize: 2) {
-            batches.append(batch)
+        let collector = FileSystemBatchCollector()
+        try await service.listBatches(root, showHidden: false, batchSize: 2) { batch in
+            await collector.append(batch)
         }
 
+        let batches = await collector.snapshot()
         XCTAssertGreaterThan(batches.count, 1)
         XCTAssertTrue(batches.allSatisfy { !$0.isEmpty && $0.count <= 2 })
         let names = batches.flatMap { $0.map(\\.name) }
@@ -119,7 +136,7 @@ final class FileSystemServiceTests: XCTestCase {
         XCTAssertFalse(names.contains(".hidden"))
     }
 
-    func testBatchedListingStopsWhenConsumerCancels() async throws {
+    func testBatchedListingStopsWhenConsumerRequestsCancellation() async throws {
         for index in 0..<20 {
             try "item".write(
                 to: root.appendingPathComponent("cancel-\\(index).txt"),
@@ -128,11 +145,20 @@ final class FileSystemServiceTests: XCTestCase {
             )
         }
 
-        var delivered = 0
-        for try await batch in service.listBatches(root, showHidden: false, batchSize: 1) {
-            delivered += batch.count
-            if delivered >= 3 { break }
+        let collector = FileSystemBatchCollector()
+        do {
+            try await service.listBatches(root, showHidden: false, batchSize: 1) { batch in
+                await collector.append(batch)
+                if await collector.deliveredCount >= 3 {
+                    throw CancellationError()
+                }
+            }
+            XCTFail("Expected the consumer cancellation to stop enumeration.")
+        } catch is CancellationError {
+            // Expected: the enumerator propagates cancellation from the callback.
         }
+
+        let delivered = await collector.deliveredCount
         XCTAssertEqual(delivered, 3)
     }
 

@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+@MainActor
+private final class ProgressiveDirectoryLoad {
+    var items: [FileItem] = []
+    var lastPublishedAt = ContinuousClock().now
+    var hasPublishedInitialBatch = false
+}
+
 /// Navigation, loading and item selection for the active browser window.
 @MainActor
 extension MainView {
@@ -288,7 +295,7 @@ extension MainView {
                 do { try await recentsStore.record(url) } catch { storeNotice = error.localizedDescription }
             }
         } catch let error as FileSystemError {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, tab.location == requestedLocation else { return }
             tab.items = []
             if case .permissionDenied = error {
                 tab.loadState = .permissionDenied(error.userMessage)
@@ -296,7 +303,7 @@ extension MainView {
                 tab.loadState = .failed(error.userMessage)
             }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, tab.location == requestedLocation else { return }
             tab.items = []
             tab.loadState = .failed(error.localizedDescription)
         }
@@ -307,24 +314,25 @@ extension MainView {
         in tab: TabModel,
         expectedLocation: Location
     ) async throws -> [FileItem] {
-        var accumulated: [FileItem] = []
-        let clock = ContinuousClock()
-        var lastPublishedAt = clock.now
-        var hasPublishedInitialBatch = false
-
-        for try await batch in fileSystem.listBatches(directory, showHidden: window.showHidden, batchSize: 1024) {
+        let loadState = ProgressiveDirectoryLoad()
+        try await fileSystem.listBatches(
+            directory,
+            showHidden: window.showHidden,
+            batchSize: 1_024
+        ) { batch in
             try Task.checkCancellation()
             guard tab.location == expectedLocation else { throw CancellationError() }
-            accumulated.append(contentsOf: batch)
-            let now = clock.now
-            let shouldPublish = !hasPublishedInitialBatch
-                || lastPublishedAt.duration(to: now) >= .milliseconds(350)
+            loadState.items.append(contentsOf: batch)
+            let now = ContinuousClock().now
+            let shouldPublish = !loadState.hasPublishedInitialBatch
+                || loadState.lastPublishedAt.duration(to: now) >= .milliseconds(350)
             if shouldPublish {
-                tab.items = accumulated
-                hasPublishedInitialBatch = true
-                lastPublishedAt = now
+                tab.items = loadState.items
+                loadState.hasPublishedInitialBatch = true
+                loadState.lastPublishedAt = now
             }
         }
+        return loadState.items
         return accumulated
     }
 

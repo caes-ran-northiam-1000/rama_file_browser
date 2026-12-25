@@ -35,45 +35,67 @@ struct FileSystemService: FileAccessProvider {
     ]
 
     func list(_ directory: URL, showHidden: Bool) async throws -> [FileItem] {
+        let worker = Task.detached(priority: .utility) {
+            try Self.enumerateDirectChildren(of: directory, showHidden: showHidden)
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
+    /// Streams direct children in bounded batches. Awaiting each callback prevents the filesystem
+    /// worker from getting ahead of the active-tab consumer while the UI publishes partial results.
+    func listBatches(
+        _ directory: URL,
+        showHidden: Bool,
+        batchSize: Int = 512,
+        onBatch: @escaping @MainActor @Sendable ([FileItem]) async throws -> Void
+    ) async throws {
+        let worker = Task.detached(priority: .utility) {
+            try await Self.enumerateDirectChildrenInBatches(
+                of: directory,
+                showHidden: showHidden,
+                batchSize: max(1, batchSize)
+            ) { batch in
+                try await onBatch(batch)
+            }
+        }
+        try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
+    private static func enumerateDirectChildren(of directory: URL, showHidden: Bool) throws -> [FileItem] {
+        var rootEnumerationError: Error?
+        let enumerator = try makeEnumerator(at: directory, showHidden: showHidden) {
+            rootEnumerationError = $0
+        }
         var items: [FileItem] = []
-        for try await batch in listBatches(directory, showHidden: showHidden) {
-            items.append(contentsOf: batch)
+        while let url = enumerator.nextObject() as? URL {
+            try Task.checkCancellation()
+            enumerator.skipDescendants()
+            do {
+                items.append(try FileItem(url: url))
+            } catch {
+                logger.debug("Skipped item that could not be read: \\(url.lastPathComponent, privacy: .private)")
+            }
+        }
+        if let rootEnumerationError {
+            throw map(rootEnumerationError, directory)
         }
         return items
     }
 
-    /// Streams direct children in bounded batches. Cancelling the consumer stops enumeration.
-    func listBatches(
-        _ directory: URL,
-        showHidden: Bool,
-        batchSize: Int = 512
-    ) -> AsyncThrowingStream<[FileItem], Error> {
-        let boundedBatchSize = max(1, batchSize)
-        return AsyncThrowingStream { continuation in
-            let worker = Task.detached(priority: .utility) {
-                do {
-                    try Self.enumerateDirectChildren(
-                        of: directory,
-                        showHidden: showHidden,
-                        batchSize: boundedBatchSize
-                    ) { batch in
-                        _ = continuation.yield(batch)
-                    }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in worker.cancel() }
-        }
-    }
-
-    private static func enumerateDirectChildren(
+    private static func enumerateDirectChildrenInBatches(
         of directory: URL,
         showHidden: Bool,
         batchSize: Int,
-        emit: ([FileItem]) -> Void
-    ) throws {
+        emit: @Sendable ([FileItem]) async throws -> Void
+    ) async throws {
         var rootEnumerationError: Error?
         let enumerator = try makeEnumerator(at: directory, showHidden: showHidden) {
             rootEnumerationError = $0
@@ -89,12 +111,12 @@ struct FileSystemService: FileAccessProvider {
                 logger.debug("Skipped item that could not be read: \\(url.lastPathComponent, privacy: .private)")
             }
             if batch.count >= batchSize {
-                emit(batch)
+                try await emit(batch)
                 batch.removeAll(keepingCapacity: true)
                 try Task.checkCancellation()
             }
         }
-        if !batch.isEmpty { emit(batch) }
+        if !batch.isEmpty { try await emit(batch) }
         if let rootEnumerationError {
             throw map(rootEnumerationError, directory)
         }

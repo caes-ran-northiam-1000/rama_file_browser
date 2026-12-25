@@ -152,4 +152,17 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(summary?.unpushed, 1)
     }
 
+    func testExplicitGitOverrideTakesPriorityOverSystemGit() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-git-override-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let customGit = directory.appendingPathComponent("git")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: customGit)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: customGit.path)
+
+        XCTAssertEqual(GitService.locateGit(overridePath: customGit.path)?.path, customGit.path)
+    }
+
 }

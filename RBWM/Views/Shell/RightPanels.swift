@@ -11,7 +11,7 @@ struct RightPanels: View {
         ZStack {
             switch panel {
             case .git:
-                EmptyView()
+                GitPanel(folderURL: folderURL)
             case .comments:
                 CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
             case .info:

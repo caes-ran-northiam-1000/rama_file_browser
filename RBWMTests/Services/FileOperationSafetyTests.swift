@@ -77,4 +77,37 @@ final class FileOperationSafetyTests: XCTestCase {
         let second = await DirectoryFingerprint.compute(directory, showHidden: false)
         XCTAssertEqual(first, second)
     }
+    func testCreateFileUndoCommandSupportsRedoWithoutOverwritingLaterData() async throws {
+        let source = directory.appendingPathComponent("notes.txt")
+        let (_, undo) = try FileOperations().createFileUndoable(named: "notes.txt", in: directory)
+
+        let redo = try await undo.undo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+
+        _ = try FileOperations().createFile(named: "notes.txt", in: directory)
+        do {
+            _ = try await redo.undo()
+            XCTFail("Redo must not overwrite a later file created at the same path.")
+        } catch {
+            XCTAssertNotNil(error)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    func testDuplicateUndoCommandCanBeRedoneRepeatedly() async throws {
+        let source = directory.appendingPathComponent("original.txt")
+        try Data("source".utf8).write(to: source)
+        let (duplicate, undo) = try FileOperations().duplicateUndoable(source)
+
+        let redo = try await undo.undo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: duplicate.path))
+
+        let undoAgain = try await redo.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: duplicate.path))
+
+        let redoAgain = try await undoAgain.undo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: duplicate.path))
+        _ = redoAgain
+    }
+
 }

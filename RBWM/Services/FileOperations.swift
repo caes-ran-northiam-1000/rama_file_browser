@@ -455,25 +455,135 @@ struct FileIdentity: Equatable, Sendable {
 
 struct UndoableOperation: Sendable {
     let label: String
-    let undo: @Sendable () async throws -> Void
+    let undo: @Sendable () async throws -> UndoableOperation
+
+    static func grouped(label: String, operations: [UndoableOperation]) -> UndoableOperation {
+        UndoableOperation(label: label) {
+            var inverses: [UndoableOperation] = []
+            do {
+                for operation in operations {
+                    inverses.append(try await operation.undo())
+                }
+            } catch {
+                for inverse in inverses.reversed() {
+                    _ = try? await inverse.undo()
+                }
+                throw error
+            }
+            return grouped(label: label, operations: inverses)
+        }
+    }
 }
 
 extension FileOperations {
+    private static func createdItemUndoCommand(
+        label: String,
+        url: URL,
+        identity expectedIdentity: FileIdentity?,
+        redo: @escaping @Sendable () throws -> URL
+    ) -> UndoableOperation {
+        UndoableOperation(label: label) {
+            try trashIfUnchanged(url, expected: expectedIdentity)
+            return UndoableOperation(label: label) {
+                let recreatedURL = try redo()
+                guard let recreatedIdentity = identity(of: recreatedURL) else {
+                    throw FileOperationError.failed("The recreated item could not be identified for undo.")
+                }
+                return createdItemUndoCommand(
+                    label: label,
+                    url: recreatedURL,
+                    identity: recreatedIdentity,
+                    redo: redo
+                )
+            }
+        }
+    }
+
+    private static func moveUndoCommand(
+        label: String,
+        from currentURL: URL,
+        to alternateURL: URL,
+        expectedIdentity: FileIdentity?
+    ) -> UndoableOperation {
+        UndoableOperation(label: label) {
+            guard let expectedIdentity, identity(of: currentURL) == expectedIdentity else {
+                throw FileOperationError.failed(
+                    "\(currentURL.lastPathComponent) changed after it was moved, so undo was skipped."
+                )
+            }
+            guard !FileManager.default.fileExists(atPath: alternateURL.path) else {
+                throw FileOperationError.undoDestinationOccupied(alternateURL.lastPathComponent)
+            }
+            try moveWithoutReplacing(currentURL, to: alternateURL)
+            guard let movedIdentity = identity(of: alternateURL) else {
+                throw FileOperationError.failed("The moved item could not be identified for undo.")
+            }
+            return moveUndoCommand(
+                label: label,
+                from: alternateURL,
+                to: currentURL,
+                expectedIdentity: movedIdentity
+            )
+        }
+    }
+
+    private static func renameUndoCommand(
+        from currentURL: URL,
+        to targetName: String,
+        expectedIdentity: FileIdentity?
+    ) -> UndoableOperation {
+        UndoableOperation(label: "Rename") {
+            guard let expectedIdentity, identity(of: currentURL) == expectedIdentity else {
+                throw FileOperationError.failed(
+                    "\(currentURL.lastPathComponent) changed after it was renamed, so undo was skipped."
+                )
+            }
+            let previousName = currentURL.lastPathComponent
+            let renamedURL = try FileOperations().rename(currentURL, to: targetName)
+            guard let renamedIdentity = identity(of: renamedURL) else {
+                throw FileOperationError.failed("The renamed item could not be identified for undo.")
+            }
+            return renameUndoCommand(
+                from: renamedURL,
+                to: previousName,
+                expectedIdentity: renamedIdentity
+            )
+        }
+    }
+
+    private static func restoreFromBinUndoCommand(binURL: URL, originalURL: URL) -> UndoableOperation {
+        UndoableOperation(label: "Move to Bin") {
+            try FileOperations().restoreFromBin(binURL, to: originalURL)
+            return UndoableOperation(label: "Move to Bin") {
+                guard let newBinURL = try FileOperations().trash(originalURL) else {
+                    throw FileOperationError.failed("The item could not be moved back to the Bin.")
+                }
+                return restoreFromBinUndoCommand(binURL: newBinURL, originalURL: originalURL)
+            }
+        }
+    }
+
     func createFolderUndoable(named name: String, in parent: URL) throws -> (URL, UndoableOperation) {
         let folder = try createFolder(named: name, in: parent)
         let identity = Self.identity(of: folder)
-        let operation = UndoableOperation(label: "New Folder") {
-            try FileOperations.trashIfUnchanged(folder, expected: identity)
-        }
+        let operation = Self.createdItemUndoCommand(
+            label: "New Folder",
+            url: folder,
+            identity: identity,
+            redo: { try FileOperations().createFolder(named: name, in: parent) }
+        )
         return (folder, operation)
     }
 
     func createFileUndoable(named name: String, in parent: URL) throws -> (URL, UndoableOperation) {
         let file = try createFile(named: name, in: parent)
         let identity = Self.identity(of: file)
-        let operation = UndoableOperation(label: "New File") {
-            try FileOperations.trashIfUnchanged(file, expected: identity)
-        }
+        let operation = Self.createdItemUndoCommand(
+            label: "New File",
+            url: file,
+            identity: identity,
+            redo: { try FileOperations().createFile(named: name, in: parent) }
+        )
         return (file, operation)
     }
 
@@ -486,18 +596,24 @@ extension FileOperations {
     func duplicateUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
         let duplicateURL = try duplicate(url)
         let identity = Self.identity(of: duplicateURL)
-        let operation = UndoableOperation(label: "Duplicate") {
-            try FileOperations.trashIfUnchanged(duplicateURL, expected: identity)
-        }
+        let operation = Self.createdItemUndoCommand(
+            label: "Duplicate",
+            url: duplicateURL,
+            identity: identity,
+            redo: { try FileOperations().duplicate(url) }
+        )
         return (duplicateURL, operation)
     }
 
     func compressUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
         let archiveURL = try compress(url)
         let identity = Self.identity(of: archiveURL)
-        let operation = UndoableOperation(label: "Compress") {
-            try FileOperations.trashIfUnchanged(archiveURL, expected: identity)
-        }
+        let operation = Self.createdItemUndoCommand(
+            label: "Compress",
+            url: archiveURL,
+            identity: identity,
+            redo: { try FileOperations().compress(url) }
+        )
         return (archiveURL, operation)
     }
 
@@ -515,56 +631,66 @@ extension FileOperations {
                 Self.discard(destination)
                 throw FileOperationError.failed(error.localizedDescription)
             }
-            let copyIdentity = Self.identity(of: destination)
+            guard let copyIdentity = Self.identity(of: destination) else {
+                Self.discard(destination)
+                throw FileOperationError.failed("The copied item could not be identified safely.")
+            }
             if copy {
-                let operation = UndoableOperation(label: "Copy") {
-                    try FileOperations.trashIfUnchanged(destination, expected: copyIdentity)
-                }
+                let operation = Self.createdItemUndoCommand(
+                    label: "Copy",
+                    url: destination,
+                    identity: copyIdentity,
+                    redo: { try FileOperations().transfer(url, into: folder, copy: true) }
+                )
                 return (destination, operation)
             }
+
             try Self.verifyCopy(source: url, destination: destination)
             let originalBinURL: URL?
             do {
                 originalBinURL = try trash(url)
             } catch {
+                Self.discard(destination)
                 throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
             }
             let operation = UndoableOperation(label: "Move") {
                 if let originalBinURL {
                     try FileOperations().restoreFromBin(originalBinURL, to: url)
                 }
-                try FileOperations.trashIfUnchanged(destination, expected: copyIdentity)
+                try Self.trashIfUnchanged(destination, expected: copyIdentity)
+                return UndoableOperation(label: "Move") {
+                    let (_, nextUndo) = try FileOperations().transferUndoable(url, into: folder, copy: false)
+                    return nextUndo
+                }
             }
             return (destination, operation)
         }
 
         try Self.moveWithoutReplacing(url, to: destination)
-        let movedIdentity = Self.identity(of: destination)
-        let operation = UndoableOperation(label: "Move") {
-            guard FileOperations.identity(of: destination) == movedIdentity else {
-                throw FileOperationError.failed("\(destination.lastPathComponent) changed after it was moved, so undo was skipped.")
-            }
-            guard !FileManager.default.fileExists(atPath: url.path) else {
-                throw FileOperationError.undoDestinationOccupied(url.lastPathComponent)
-            }
-            try FileManager.default.moveItem(at: destination, to: url)
+        guard let movedIdentity = Self.identity(of: destination) else {
+            throw FileOperationError.failed("The moved item could not be identified safely.")
         }
+        let operation = Self.moveUndoCommand(
+            label: "Move",
+            from: destination,
+            to: url,
+            expectedIdentity: movedIdentity
+        )
         return (destination, operation)
     }
 
     func renameUndoable(_ url: URL, to newName: String) throws -> (URL, UndoableOperation) {
         let renamed = try rename(url, to: newName)
-        let original = url.lastPathComponent
-        let operation = UndoableOperation(label: "Rename") {
-            _ = try FileOperations().rename(renamed, to: original)
-        }
+        let operation = Self.renameUndoCommand(
+            from: renamed,
+            to: url.lastPathComponent,
+            expectedIdentity: Self.identity(of: renamed)
+        )
         return (renamed, operation)
     }
 
     func trashUndoable(_ url: URL) throws -> UndoableOperation? {
         guard let binURL = try trash(url) else { return nil }
-        return UndoableOperation(label: "Move to Bin") {
-            try FileOperations().restoreFromBin(binURL, to: url)
-        }
+        return Self.restoreFromBinUndoCommand(binURL: binURL, originalURL: url)
     }
 }

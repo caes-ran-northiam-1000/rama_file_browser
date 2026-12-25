@@ -14,6 +14,12 @@ extension MainView {
         let path: String?
     }
 
+    struct GitRefreshKey: Hashable {
+        let tabID: UUID
+        let path: String?
+        let enabled: Bool
+    }
+
     func attachLayoutPreferences<V: View>(to view: V) -> some View {
         view
             .onAppear(perform: restoreLayoutWidths)
@@ -41,6 +47,22 @@ extension MainView {
             guard toolbarSearchModel == nil else { return }
             await load(tab)
         }
+    }
+
+    func attachGitTask<V: View>(to view: V) -> some View {
+        let tab = selectedTab
+        let key = GitRefreshKey(
+            tabID: tab.id,
+            path: folderURL(of: tab)?.standardizedFileURL.path,
+            enabled: FeatureFlags.gitEnabled
+        )
+        return view
+            .task(id: key) {
+                await refreshGitStatus(for: tab)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmGitStatusChanged)) { _ in
+                Task { await refreshGitStatus(for: selectedTab) }
+            }
     }
 
     func attachActivityTask<V: View>(to view: V) -> some View {

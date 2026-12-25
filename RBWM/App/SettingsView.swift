@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
     @AppStorage("rbwm.commentsDisplayName") private var commentsDisplayName = NSUserName()
+    @AppStorage("rbwm.gitPathOverride") private var gitPathOverride = ""
     @AppStorage("rbwm.quickActionsJSON") private var quickActionsJSON = "[]"
     @State private var quickActions: [QuickAction] = []
     @State private var newActionName = ""
@@ -171,6 +172,15 @@ struct SettingsView: View {
         Form {
             TextField("Comments display name", text: $commentsDisplayName)
                 .textFieldStyle(.roundedBorder)
+            TextField("Git executable path (optional)", text: $gitPathOverride)
+                .textFieldStyle(.roundedBorder)
+                .help("Leave blank to auto-detect Git. An explicit executable path takes priority.")
+                .onChange(of: gitPathOverride) { _, _ in
+                    NotificationCenter.default.post(name: .rbwmGitSettingsChanged, object: nil)
+                }
+            Text("Leave the Git path blank to use macOS developer tools or a standard Homebrew installation.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Text("Comments are stored in this Mac's private Application Support data and keyed to the folder path; they are not embedded in or synced with the folder.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

@@ -30,6 +30,7 @@ struct ContentArea: View {
         let sortAscending: Bool
         let filters: FilterSet
         let commentedNames: Set<String>
+        let gitStatus: GitStatus?
     }
 
     private struct PreparedItems: Sendable {
@@ -354,7 +355,8 @@ struct ContentArea: View {
             sortKey: tab.sortKey,
             sortAscending: tab.sortAscending,
             filters: tab.filters,
-            commentedNames: effectiveCommentedNames
+            commentedNames: effectiveCommentedNames,
+            gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil
         )
     }
 

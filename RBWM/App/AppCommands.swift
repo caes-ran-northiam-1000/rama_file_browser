@@ -207,6 +207,7 @@ extension Notification.Name {
     static let rbwmCommentsChanged = Notification.Name("rbwm.comments.changed")
     static let rbwmFolderContentsChanged = Notification.Name("rbwm.folderContents.changed")
     static let rbwmUndoFailed = Notification.Name("rbwm.undo.failed")
+    static let rbwmUndoCompleted = Notification.Name("rbwm.undo.completed")
     static let rbwmOpenURLs = Notification.Name("rbwm.command.openURLs")
     
     // View-specific notifications (used by BrowserToolbar and other views)

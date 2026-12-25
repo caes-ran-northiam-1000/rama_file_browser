@@ -20,7 +20,7 @@ struct GitEntry: Identifiable, Hashable, Sendable {
 enum GitPillState: String, Codable, Sendable { case clean, changes, conflicts }
 
 /// Repository status for one root. Parsing lives in GitService.
-struct GitStatus: Sendable {
+struct GitStatus: Equatable, Sendable {
     let root: URL
     let repoName: String
     let branch: String?        // nil when detached

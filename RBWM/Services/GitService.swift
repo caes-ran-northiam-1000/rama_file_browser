@@ -5,9 +5,9 @@ struct GitService: Sendable {
     static func locateGit(overridePath: String? = nil) -> URL? {
         let fileManager = FileManager.default
         var candidates: [String] = []
+        if let overridePath, !overridePath.isEmpty { candidates.append(overridePath) }
         if let developer = developerDirectoryGit() { candidates.append(developer) }
         candidates += ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
-        if let overridePath, !overridePath.isEmpty { candidates.append(overridePath) }
         return candidates.first { fileManager.isExecutableFile(atPath: $0) }
             .map { URL(fileURLWithPath: $0) }
     }

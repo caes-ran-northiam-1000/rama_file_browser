@@ -5,18 +5,56 @@ import Observation
 enum RightPanel: String, Codable, Sendable { case git, comments, info }
 
 private struct StoredWindowSession: Codable {
-    var version = 5
+    var version = 6
     var tabs: [TabSnapshot]
     var selectedTabID: UUID?
     var selectedTabIndex: Int
     var recentlyClosed: [ClosedTab]
 }
 
-struct ClosedTab: Codable, Hashable, Sendable {
-    let location: Location
-    let viewMode: ViewMode
-    let sortKey: SortKey
-    let sortAscending: Bool
+struct ClosedTab: Codable, Sendable {
+    let snapshot: TabSnapshot
+
+    var location: Location { snapshot.location }
+    var viewMode: ViewMode { snapshot.viewMode }
+    var sortKey: SortKey { snapshot.sortKey }
+    var sortAscending: Bool { snapshot.sortAscending }
+
+    init(snapshot: TabSnapshot) {
+        self.snapshot = snapshot
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case snapshot, id, location, viewMode, sortKey, sortAscending
+        case backStack, forwardStack, selection, scrollAnchor, filters
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        if let snapshot = try values.decodeIfPresent(TabSnapshot.self, forKey: .snapshot) {
+            self.snapshot = snapshot
+            return
+        }
+
+        let snapshot = TabSnapshot(
+            id: try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID(),
+            location: try values.decode(Location.self, forKey: .location),
+            viewMode: try values.decode(ViewMode.self, forKey: .viewMode),
+            sortKey: try values.decode(SortKey.self, forKey: .sortKey),
+            sortAscending: try values.decode(Bool.self, forKey: .sortAscending),
+            backStack: try values.decodeIfPresent([Location].self, forKey: .backStack) ?? [],
+            forwardStack: try values.decodeIfPresent([Location].self, forKey: .forwardStack) ?? [],
+            selection: try values.decodeIfPresent(Set<URL>.self, forKey: .selection) ?? [],
+            scrollAnchor: try values.decodeIfPresent(URL.self, forKey: .scrollAnchor),
+            filters: try values.decodeIfPresent(FilterSet.self, forKey: .filters) ?? FilterSet()
+        )
+        self.snapshot = snapshot
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(snapshot, forKey: .snapshot)
+    }
 }
 
 /// One window owns an independent collection of ordinary browser tabs.
@@ -94,7 +132,7 @@ final class WindowModel {
         if !hasStartFolderArgument,
            let data,
            let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           (1...5).contains(stored.version),
+           (1...6).contains(stored.version),
            !stored.tabs.isEmpty {
             let restoredTabs = stored.tabs.map(TabModel.init(snapshot:))
             let selectedIndex = min(max(stored.selectedTabIndex, 0), restoredTabs.count - 1)
@@ -120,16 +158,14 @@ final class WindowModel {
         }
         if !hasStartFolderArgument, let data,
            let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           stored.version < 5 {
+           stored.version < 6 {
             persistSession()
         }
     }
 
     func restoreRecentlyClosed() -> TabModel? {
         guard let closed = recentlyClosed.popLast() else { return nil }
-        let tab = TabModel(location: closed.location, viewMode: closed.viewMode)
-        tab.sortKey = closed.sortKey
-        tab.sortAscending = closed.sortAscending
+        let tab = TabModel(snapshot: closed.snapshot)
         tabs.append(tab)
         selectTab(tab.id)
         persistSession()
@@ -154,8 +190,16 @@ final class WindowModel {
         persistSession()
     }
 
+    func moveTab(_ id: UUID, by offset: Int) {
+        guard let currentIndex = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let destinationIndex = currentIndex + offset
+        guard tabs.indices.contains(destinationIndex), destinationIndex != currentIndex else { return }
+        tabs.swapAt(currentIndex, destinationIndex)
+        persistSession()
+    }
+
     func recordClosed(_ tab: TabModel) {
-        let entry = ClosedTab(location: tab.location, viewMode: tab.viewMode, sortKey: tab.sortKey, sortAscending: tab.sortAscending)
+        let entry = ClosedTab(snapshot: tab.snapshot)
         recentlyClosed.append(entry)
         if recentlyClosed.count > Self.closedTabLimit {
             recentlyClosed.removeFirst(recentlyClosed.count - Self.closedTabLimit)

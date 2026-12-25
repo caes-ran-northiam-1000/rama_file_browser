@@ -213,7 +213,12 @@ final class FileOperationsTests: XCTestCase {
     func testRenameUndoableRestoresOriginalName() async throws {
         let source = try makeFile("before.txt")
         let (renamed, undo) = try operations.renameUndoable(source, to: "after.txt")
-        try await undo.undo()
+        let redo = try await undo.undo()
+        let undoAgain = try await redo.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
+        let finalUndo = try await undoAgain.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        _ = finalUndo
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
     }

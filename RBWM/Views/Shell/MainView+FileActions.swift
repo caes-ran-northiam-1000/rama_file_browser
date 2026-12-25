@@ -5,6 +5,18 @@ private enum BrowserPasteboardType {
     static let cut = NSPasteboard.PasteboardType("com.rama.rbwm.cut")
 }
 
+private func commentsRenameUndoCommand(
+    store: CommentsStore,
+    from oldName: String,
+    to newName: String,
+    in folder: URL
+) -> UndoableOperation {
+    UndoableOperation(label: "Rename") {
+        try await store.renameItem(from: oldName, to: newName, in: folder)
+        return commentsRenameUndoCommand(store: store, from: newName, to: oldName, in: folder)
+    }
+}
+
 /// File actions, reversible mutations and folder transfers.
 @MainActor
 extension MainView {
@@ -469,17 +481,16 @@ extension MainView {
                     }
                     throw error
                 }
-                let combinedUndo = UndoableOperation(label: fileUndo.label) {
-                    try await fileUndo.undo()
-                    do {
-                        try await commentsIndex.renameItem(from: newName, to: item.name, in: parentFolder)
-                        NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
-                    } catch {
-                        // Best-effort rollback keeps the file name aligned with the comments key.
-                        _ = try? FileOperations().rename(item.url, to: newName)
-                        throw error
-                    }
-                }
+                let commentUndo = commentsRenameUndoCommand(
+                    store: commentsIndex,
+                    from: newName,
+                    to: item.name,
+                    in: parentFolder
+                )
+                let combinedUndo = UndoableOperation.grouped(
+                    label: fileUndo.label,
+                    operations: [fileUndo, commentUndo]
+                )
                 FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
                 recordActivity(.rename, "\(item.name) → \(newName)", at: renamedURL)
                 postFolderContentsChanged(parentFolder)

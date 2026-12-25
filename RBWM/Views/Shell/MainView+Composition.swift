@@ -298,6 +298,14 @@ extension MainView {
                     showErrorMessage(String(localized: "Undo could not be completed: \(message)"))
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmUndoCompleted)) { _ in
+                let tab = selectedTab
+                Task {
+                    await load(tab, recordRecent: false)
+                    await refreshComments(for: folderURL(of: tab))
+                    await refreshGitStatus(for: tab)
+                }
+            }
     }
 
     private func attachOpenEvents<V: View>(to view: V) -> some View {

@@ -6,6 +6,7 @@ struct BrowserTabStrip: View {
     @Bindable var window: WindowModel
     let onNewTab: () -> Void
     let onClose: (TabModel.ID) -> Void
+    let onReopen: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -18,6 +19,18 @@ struct BrowserTabStrip: View {
                 .padding(.leading, 10)
             }
             .scrollIndicators(.hidden)
+
+            if !window.recentlyClosed.isEmpty {
+                Button(action: onReopen) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reopen closed tab")
+                .help("Reopen the most recently closed tab")
+            }
 
             Button(action: onNewTab) {
                 Image(systemName: "plus")
@@ -74,5 +87,14 @@ struct BrowserTabStrip: View {
             selected ? Color.cardSelected : Color.cardBackground,
             in: Capsule()
         )
+        .contextMenu {
+            Button("Move Tab Left") { window.moveTab(tab.id, by: -1) }
+                .disabled(window.tabs.first?.id == tab.id)
+            Button("Move Tab Right") { window.moveTab(tab.id, by: 1) }
+                .disabled(window.tabs.last?.id == tab.id)
+            Divider()
+            Button("Close Tab") { onClose(tab.id) }
+                .disabled(window.tabs.count <= 1)
+        }
     }
 }

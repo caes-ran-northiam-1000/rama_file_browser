@@ -79,4 +79,53 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.activeTab.id, firstID)
         XCTAssertEqual(window.recentlyClosed.count, 1)
     }
+    func testRecentlyClosedTabRestoresNavigationSelectionAndScrollState() throws {
+        let sessionID = "closed-state-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
+
+        let window = makeWindow(sessionID: sessionID)
+        let first = window.activeTab
+        let closed = TabModel(location: .folder(URL(fileURLWithPath: "/tmp/closed")), viewMode: .columns)
+        closed.navigate(to: .folder(URL(fileURLWithPath: "/tmp/closed/child")))
+        closed.navigate(to: .folder(URL(fileURLWithPath: "/tmp/closed/child/grandchild")))
+        closed.sortKey = .size
+        closed.sortAscending = false
+        closed.selection = [URL(fileURLWithPath: "/tmp/closed/child/grandchild/file.txt")]
+        closed.scrollAnchor = URL(fileURLWithPath: "/tmp/closed/child/grandchild/anchor.txt")
+
+        window.tabs.append(closed)
+        window.selectTab(closed.id)
+        window.recordClosed(closed)
+        window.tabs.removeAll { $0.id == closed.id }
+        window.selectTab(first.id)
+        window.persistSession()
+
+        let restoredWindow = makeWindow(sessionID: sessionID)
+        let reopened = try XCTUnwrap(restoredWindow.restoreRecentlyClosed())
+        XCTAssertEqual(reopened.id, closed.id)
+        XCTAssertEqual(reopened.snapshot.location, closed.snapshot.location)
+        XCTAssertEqual(reopened.snapshot.backStack, closed.snapshot.backStack)
+        XCTAssertEqual(reopened.snapshot.selection, closed.snapshot.selection)
+        XCTAssertEqual(reopened.snapshot.scrollAnchor, closed.snapshot.scrollAnchor)
+        XCTAssertEqual(reopened.viewMode, .columns)
+        XCTAssertEqual(reopened.sortKey, .size)
+        XCTAssertFalse(reopened.sortAscending)
+    }
+
+    func testMovingTabsPreservesSelectionAndPersistsOrder() {
+        let sessionID = "tab-reorder-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
+        let window = makeWindow(sessionID: sessionID)
+        let first = window.tabs[0]
+        let second = TabModel(location: .folder(URL(fileURLWithPath: "/tmp/second")), viewMode: .grid)
+        let third = TabModel(location: .folder(URL(fileURLWithPath: "/tmp/third")), viewMode: .list)
+        window.tabs.append(contentsOf: [second, third])
+        window.selectTab(second.id)
+
+        window.moveTab(second.id, by: 1)
+
+        XCTAssertEqual(window.tabs.map(\.id), [first.id, third.id, second.id])
+        XCTAssertEqual(window.selectedTabID, second.id)
+    }
+
 }

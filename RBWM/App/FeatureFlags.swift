@@ -1,6 +1,6 @@
 enum FeatureFlags {
     static let terminalEnabled = false
-    static let gitEnabled = false
+    static let gitEnabled = true
 
     static let commentsEnabled = true
     static let thumbnailsEnabled = true

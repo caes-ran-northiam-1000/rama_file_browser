@@ -40,6 +40,7 @@ struct MainView: View {
     @State var alertMessage: String?
     @State var isErrorPresented = false
     @State var storeNotice: String?
+    @State var gitStatus: GitStatus?
     @State var commentedItemNames: Set<String> = []
     @State var commentCounts: [String: Int] = [:]
     @State var commentsIndex = CommentsStore.shared

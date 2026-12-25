@@ -63,6 +63,24 @@ extension MainView {
     }
 
     @MainActor
+    func refreshGitStatus(for tab: TabModel) async {
+        guard FeatureFlags.gitEnabled, let folder = folderURL(of: tab) else {
+            gitStatus = nil
+            return
+        }
+        do {
+            gitStatus = try await GitService().status(
+                for: folder,
+                overridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride")
+            )
+        } catch {
+            gitStatus = nil
+            if window.rightPanel == .git {
+                storeNotice = error.localizedDescription
+            }
+        }
+    }
+
     func refreshComments(for folder: URL?) async {
         guard let folder else {
             commentedItemNames = []

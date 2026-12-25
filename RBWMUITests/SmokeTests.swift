@@ -3,13 +3,30 @@ import XCTest
 /// Launch and basic navigation (brief §16). Runs against the built app.
 final class SmokeTests: XCTestCase {
 
+    private var temporaryFolder: URL?
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
+    override func tearDownWithError() throws {
+        if let temporaryFolder {
+            try? FileManager.default.removeItem(at: temporaryFolder)
+        }
+    }
+
+    private func launchInTemporaryFolder(_ app: XCUIApplication) throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-smoke-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        temporaryFolder = folder
+        app.launchArguments = ["-rbwmStartFolder", folder.path]
+        app.launch()
+    }
+
     func testAppLaunchesWithTitle() {
         let app = XCUIApplication()
-        app.launch()
+        try launchInTemporaryFolder(app)
         let mainWindow = app.windows.firstMatch
         XCTAssertTrue(mainWindow.waitForExistence(timeout: 10))
         XCTAssertEqual(mainWindow.title, "Rama File Browser")
@@ -17,7 +34,7 @@ final class SmokeTests: XCTestCase {
 
     func testSidebarToggleHidesAndShowsSidebar() throws {
         let app = XCUIApplication()
-        app.launch()
+        try launchInTemporaryFolder(app)
 
         let toggle = app.buttons["Toggle sidebar"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
@@ -33,7 +50,7 @@ final class SmokeTests: XCTestCase {
 
     func testSidebarDividerResizesSidebar() throws {
         let app = XCUIApplication()
-        app.launch()
+        try launchInTemporaryFolder(app)
 
         let sidebar = app.descendants(matching: .any)["sidebar"]
         let resizeHandle = app.buttons["Resize pane"].firstMatch
@@ -78,7 +95,7 @@ final class SmokeTests: XCTestCase {
 
     func testNewTabAddsATab() throws {
         let app = XCUIApplication()
-        app.launch()
+        try launchInTemporaryFolder(app)
         let newTab = app.buttons["New tab"]
         XCTAssertTrue(newTab.waitForExistence(timeout: 10))
         newTab.click()
@@ -87,7 +104,7 @@ final class SmokeTests: XCTestCase {
 
     func testSearchFieldOpensFromToolbarButton() throws {
         let app = XCUIApplication()
-        app.launch()
+        try launchInTemporaryFolder(app)
 
         let searchField = app.textFields["Search files"]
         XCTAssertFalse(searchField.exists)
@@ -162,7 +179,7 @@ final class SmokeTests: XCTestCase {
     }
     func testTabStripCanSwitchAndCloseTabs() throws {
         let app = XCUIApplication()
-        app.launch()
+        try launchInTemporaryFolder(app)
 
         let newTab = app.buttons["New tab"]
         XCTAssertTrue(newTab.waitForExistence(timeout: 10))
@@ -295,6 +312,51 @@ final class SmokeTests: XCTestCase {
         app.buttons["options.saveSmartFolder.confirm"].click()
 
         XCTAssertTrue(app.staticTexts["Needle Notes"].waitForExistence(timeout: 10))
+    }
+
+    func testControlTabShortcutsCycleInBothDirections() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+        app.buttons["New tab"].click()
+
+        let tabs = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        )
+        XCTAssertEqual(tabs.count, 2)
+        let firstID = tabs.element(boundBy: 0).identifier
+        let secondID = tabs.element(boundBy: 1).identifier
+        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
+
+        app.typeKey(.tab, modifierFlags: .control)
+        XCTAssertEqual(app.buttons[firstID].value as? String, "Selected")
+
+        app.typeKey(.tab, modifierFlags: [.control, .shift])
+        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
+    }
+
+    func testTabContextMenuReordersWithoutChangingSelection() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+        app.buttons["New tab"].click()
+
+        let tabs = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        )
+        XCTAssertEqual(tabs.count, 2)
+        let firstID = tabs.element(boundBy: 0).identifier
+        let secondID = tabs.element(boundBy: 1).identifier
+
+        app.buttons[secondID].rightClick()
+        let moveLeft = app.menuItems["Move Tab Left"]
+        XCTAssertTrue(moveLeft.waitForExistence(timeout: 5))
+        moveLeft.click()
+
+        let reordered = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        )
+        XCTAssertEqual(reordered.element(boundBy: 0).identifier, secondID)
+        XCTAssertEqual(reordered.element(boundBy: 1).identifier, firstID)
+        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
     }
 
 }

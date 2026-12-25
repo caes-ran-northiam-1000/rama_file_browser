@@ -26,9 +26,10 @@ final class SessionRecoveryCopyWriterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: destination), replacement)
     }
 
-    func testRecoveryExportRejectsNonFileDestination() {
+    func testRecoveryExportRejectsNonFileDestination() throws {
+        let destination = try XCTUnwrap(URL(string: "https://example.invalid/recovery.json"))
         XCTAssertThrowsError(
-            try SessionRecoveryCopyWriter.write(Data("recovery".utf8), to: URL(string: "https://example.invalid/recovery.json")!)
+            try SessionRecoveryCopyWriter.write(Data("recovery".utf8), to: destination)
         ) {
             XCTAssertEqual($0 as? SessionRecoveryCopyError, .fileURLRequired)
         }

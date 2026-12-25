@@ -12,6 +12,8 @@ struct WindowActions {
     var newTab: () -> Void
     var closeTab: () -> Void
     var reopenTab: () -> Void
+    var selectNextTab: () -> Void
+    var selectPreviousTab: () -> Void
     var newFolder: () -> Void
     var refresh: () -> Void
     var goHome: () -> Void

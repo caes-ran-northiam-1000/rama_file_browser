@@ -50,4 +50,9 @@ final class ShortcutRegistryTests: XCTestCase {
         XCTAssertEqual(CardSizePreset.medium.smaller, .small)
         XCTAssertEqual(CardSizePreset.medium.larger, .large)
     }
+    func testTabCyclingShortcuts() {
+        XCTAssertEqual(ShortcutRegistry.nextTab.combination, "control+tab")
+        XCTAssertEqual(ShortcutRegistry.previousTab.combination, "control+shift+tab")
+    }
+
 }

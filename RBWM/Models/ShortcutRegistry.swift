@@ -24,6 +24,9 @@ struct AppShortcut: Hashable, Sendable {
         case "delete": .delete
         case "up": .upArrow
         case "down": .downArrow
+        case "left": .leftArrow
+        case "right": .rightArrow
+        case "tab": .tab
         default: KeyEquivalent(Character(key))
         }
     }
@@ -42,6 +45,8 @@ enum ShortcutRegistry {
     static let newWindow = AppShortcut(action: "New Window", key: "n", modifiers: [.command])
     static let open = AppShortcut(action: "Open", key: "o", modifiers: [.command])
     static let newTab = AppShortcut(action: "New Tab", key: "t", modifiers: [.command])
+    static let nextTab = AppShortcut(action: "Next Tab", key: "tab", modifiers: [.control])
+    static let previousTab = AppShortcut(action: "Previous Tab", key: "tab", modifiers: [.control, .shift])
     static let newFolder = AppShortcut(action: "New Folder", key: "n", modifiers: [.command, .shift])
     static let newFolderWithSelection = AppShortcut(action: "New Folder with Selection", key: "n", modifiers: [.command, .control])
     static let closeTab = AppShortcut(action: "Close Tab", key: "w", modifiers: [.command])
@@ -93,7 +98,7 @@ enum ShortcutRegistry {
     static let zoomOut = AppShortcut(action: "Zoom Out", key: "-", modifiers: [.command])
 
     static let all: [AppShortcut] = [
-        newWindow, open, newTab, newFolder, newFolderWithSelection, closeTab, closeAllWindows, showOriginal, home,
+        newWindow, open, newTab, nextTab, previousTab, newFolder, newFolderWithSelection, closeTab, closeAllWindows, showOriginal, home,
         enclosingFolder, openSelected, goBack, goForward, goToFolder, connectServer, toggleSidebar, togglePathBar,
         toggleToolbar, viewOptions, grid, list, columns, gallery, terminal, search, searchWindow,
         getInfo, settings, print, quickLook, quickLookSpace, copy, cut, paste, moveClipboard, duplicate, moveToBin, emptyTrash, rename, selectAll,

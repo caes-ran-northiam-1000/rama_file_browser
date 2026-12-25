@@ -63,6 +63,8 @@ final class WindowModel {
     static let closedTabLimit = 10
     private let sessionID: String
     private var sessionStorageKey: String { "rbwm.windowSession.\(sessionID)" }
+    private var sessionRecoveryStorageKey: String { "rbwm.windowSession.recovery.\(sessionID)" }
+    private(set) var sessionRecoveryNotice: String?
 
     var tabs: [TabModel]
     var selectedTabID: TabModel.ID
@@ -128,12 +130,12 @@ final class WindowModel {
         let savedData = defaults.data(forKey: "rbwm.windowSession.\(self.sessionID)")
         let legacyData = savedData == nil ? defaults.data(forKey: "rbwm.windowSession") : nil
         let data = savedData ?? legacyData
+        let decodedSession = data.flatMap { try? JSONDecoder().decode(StoredWindowSession.self, from: $0) }
+        let canRestore = decodedSession.map {
+            (1...6).contains($0.version) && !$0.tabs.isEmpty
+        } ?? false
 
-        if !hasStartFolderArgument,
-           let data,
-           let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           (1...6).contains(stored.version),
-           !stored.tabs.isEmpty {
+        if !hasStartFolderArgument, canRestore, let stored = decodedSession {
             let restoredTabs = stored.tabs.map(TabModel.init(snapshot:))
             let selectedIndex = min(max(stored.selectedTabIndex, 0), restoredTabs.count - 1)
             let restoredID = stored.selectedTabID.flatMap { savedID in
@@ -146,19 +148,31 @@ final class WindowModel {
             self.tabs = [initialTab]
             self.selectedTabID = initialTab.id
             self.recentlyClosed = []
+            if !hasStartFolderArgument, let data {
+                // Preserve the original payload before a later navigation save can replace it.
+                defaults.set(data, forKey: sessionRecoveryStorageKey)
+                if let version = decodedSession?.version, version > 6 {
+                    self.sessionRecoveryNotice = String(
+                        localized: "This browser session was created by a newer version (schema \(version)). A fresh tab was opened, and the original session was preserved in a recovery copy."
+                    )
+                } else {
+                    self.sessionRecoveryNotice = String(
+                        localized: "The saved browser session could not be restored. A fresh tab was opened, and the original session data was preserved in a recovery copy."
+                    )
+                }
+            }
         }
 
         self.showSidebar = defaults.object(forKey: "rbwm.showSidebar") as? Bool ?? true
         self.showPathBar = defaults.object(forKey: "rbwm.showPathBar") as? Bool ?? true
         self.showHidden = defaults.bool(forKey: "rbwm.showHidden")
 
-        if legacyData != nil, !hasStartFolderArgument {
+        if legacyData != nil, !hasStartFolderArgument, canRestore {
             persistSession()
             defaults.removeObject(forKey: "rbwm.windowSession")
         }
-        if !hasStartFolderArgument, let data,
-           let stored = try? JSONDecoder().decode(StoredWindowSession.self, from: data),
-           stored.version < 6 {
+        if !hasStartFolderArgument, let stored = decodedSession,
+           canRestore, stored.version < 6 {
             persistSession()
         }
     }
@@ -188,6 +202,15 @@ final class WindowModel {
         guard tabs.contains(where: { $0.id == id }) else { return }
         selectedTabID = id
         persistSession()
+    }
+
+    func selectAdjacentTab(by offset: Int) {
+        guard tabs.count > 1,
+              let currentIndex = tabs.firstIndex(where: { $0.id == selectedTabID }),
+              offset != 0 else { return }
+        let normalizedOffset = offset % tabs.count
+        let destinationIndex = (currentIndex + normalizedOffset + tabs.count) % tabs.count
+        selectTab(tabs[destinationIndex].id)
     }
 
     func moveTab(_ id: UUID, by offset: Int) {

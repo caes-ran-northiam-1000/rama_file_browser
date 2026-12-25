@@ -83,6 +83,13 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Go") {
+            Button("Previous Tab") { windowActions?.selectPreviousTab() }
+                .keyboardShortcut(ShortcutRegistry.previousTab.keyEquivalent, modifiers: ShortcutRegistry.previousTab.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Next Tab") { windowActions?.selectNextTab() }
+                .keyboardShortcut(ShortcutRegistry.nextTab.keyEquivalent, modifiers: ShortcutRegistry.nextTab.eventModifiers)
+                .disabled(windowActions == nil)
+            Divider()
             Button("Home") { windowActions?.goHome() }
                 .keyboardShortcut(ShortcutRegistry.home.keyEquivalent, modifiers: ShortcutRegistry.home.eventModifiers)
                 .disabled(windowActions == nil)

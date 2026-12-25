@@ -128,4 +128,68 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.selectedTabID, second.id)
     }
 
+    func testAdjacentTabSelectionWrapsAndPersists() {
+        let sessionID = "tab-cycle-\\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+        let window = makeWindow(sessionID: sessionID)
+        let first = window.activeTab
+        let second = TabModel(location: .recents, viewMode: .list)
+        let third = TabModel(location: .pinned, viewMode: .gallery)
+        window.tabs.append(contentsOf: [second, third])
+
+        window.selectAdjacentTab(by: 1)
+        XCTAssertEqual(window.selectedTabID, second.id)
+        window.selectAdjacentTab(by: 1)
+        XCTAssertEqual(window.selectedTabID, third.id)
+        window.selectAdjacentTab(by: 1)
+        XCTAssertEqual(window.selectedTabID, first.id)
+        window.selectAdjacentTab(by: -1)
+        XCTAssertEqual(window.selectedTabID, third.id)
+    }
+
+    func testCorruptSessionPayloadIsPreservedAndReported() {
+        let sessionID = "corrupt-session-\\(UUID().uuidString)"
+        let key = "rbwm.windowSession.\\(sessionID)"
+        let recoveryKey = "rbwm.windowSession.recovery.\\(sessionID)"
+        let damaged = Data("not a valid session".utf8)
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.removeObject(forKey: recoveryKey)
+        }
+        UserDefaults.standard.set(damaged, forKey: key)
+
+        let window = makeWindow(sessionID: sessionID)
+
+        XCTAssertEqual(window.tabs.count, 1)
+        XCTAssertNotNil(window.sessionRecoveryNotice)
+        XCTAssertEqual(UserDefaults.standard.data(forKey: recoveryKey), damaged)
+
+        window.persistSession()
+        XCTAssertEqual(UserDefaults.standard.data(forKey: recoveryKey), damaged)
+    }
+
+    func testFutureSessionSchemaIsBackedUpBeforeFallback() throws {
+        let sessionID = "future-session-\\(UUID().uuidString)"
+        let key = "rbwm.windowSession.\\(sessionID)"
+        let recoveryKey = "rbwm.windowSession.recovery.\\(sessionID)"
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.removeObject(forKey: recoveryKey)
+        }
+
+        let source = makeWindow(sessionID: sessionID)
+        source.persistSession()
+        let current = try XCTUnwrap(UserDefaults.standard.data(forKey: key))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: current) as? [String: Any])
+        json["version"] = 99
+        let future = try JSONSerialization.data(withJSONObject: json)
+        UserDefaults.standard.set(future, forKey: key)
+
+        let restored = makeWindow(sessionID: sessionID)
+
+        XCTAssertNotNil(restored.sessionRecoveryNotice)
+        XCTAssertEqual(UserDefaults.standard.data(forKey: recoveryKey), future)
+        XCTAssertEqual(restored.tabs.count, 1)
+    }
+
 }

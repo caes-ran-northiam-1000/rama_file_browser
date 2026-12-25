@@ -301,7 +301,6 @@ struct SearchService: Sendable {
         return lines
     }
 
-
     static func resolveGlobalResults(
         from spotlight: SpotlightSearchResult,
         showHidden: Bool,

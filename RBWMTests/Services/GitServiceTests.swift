@@ -76,7 +76,6 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(status.entries.count, 2)
     }
 
-
     func testPorcelainParserMarksUnpushedPathsWhenProvided() {
         let output = """
         # branch.head main

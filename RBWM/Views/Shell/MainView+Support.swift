@@ -19,7 +19,7 @@ extension MainView {
         panel.begin { response in
             guard response == .OK, let destination = panel.url else { return }
             do {
-                try data.write(to: destination, options: .atomic)
+                try SessionRecoveryCopyWriter.write(data, to: destination)
             } catch {
                 let message = error.localizedDescription
                 Task { @MainActor in showErrorMessage(message) }

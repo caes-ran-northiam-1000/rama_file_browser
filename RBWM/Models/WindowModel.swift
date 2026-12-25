@@ -154,12 +154,14 @@ final class WindowModel {
                 defaults.set(data, forKey: sessionRecoveryStorageKey)
                 if let version = decodedSession?.version, version > 6 {
                     let versionNotice = String(
-                        localized: "This browser session was created by a newer version (schema \\(version))."
+                        localized: "This browser session was created by a newer version."
                     )
+                    let schemaNotice = String(localized: "Schema version:") + " " + String(version) + "."
                     let recoveryNotice = String(
                         localized: "A fresh tab was opened, and the original session was preserved in a recovery copy."
                     )
-                    self.sessionRecoveryNotice = "\\(versionNotice) \\(recoveryNotice)"
+                    self.sessionRecoveryNotice = [versionNotice, schemaNotice, recoveryNotice]
+                        .joined(separator: " ")
                 } else {
                     self.sessionRecoveryNotice = String(
                         localized: "The saved browser session could not be restored. A fresh tab was opened, and the original session data was preserved in a recovery copy."

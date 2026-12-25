@@ -143,7 +143,16 @@ extension MainView {
     }
 
     func saveCurrentSearch(named name: String, in tab: TabModel) {
-        guard case .search(let query) = tab.location else { return }
+        guard case .search(let storedQuery) = tab.location else { return }
+        let query = toolbarSearchModel.map { model in
+            SearchQuery(
+                text: model.query,
+                scope: model.scope,
+                root: storedQuery.root ?? model.root,
+                naturalLanguage: model.scope == .global && model.naturalLanguage,
+                searchContents: model.searchContents
+            )
+        } ?? storedQuery
         Task {
             do {
                 _ = try await savedSearchStore.save(name: name, query: query, filters: tab.filters)

@@ -26,7 +26,7 @@ Nineteen changes across data safety, file operations, UI responsiveness, search,
 1. **Backups never overwrite the last good copy.** Corrupt loads write a timestamped `.bak`, and the three newest are kept (`PersistenceStore`).
 2. **Newer-version files are never overwritten.** `save` refuses with `blockedByNewerVersion`, so a downgrade cannot destroy data (`PersistenceStore`).
 3. **Comment ownership uses a per-install ID.** Login names are display names only (`CommentIdentity`, `CommentsStore`).
-4. **Comments leave browsed folders.** They live in a private store keyed by canonical folder path. Legacy `.rbwm-comments` files are read once, copied on the next write, and never deleted.
+4. **Comments stay out of browsed folders.** New comments live in private Application Support JSON keyed by device/inode/birth time. Older path-keyed records migrate on first read; legacy `.rbwm-comments` files are read-only migration inputs and are never deleted.
 
 ## File operations
 6. **No-replace renames.** `renamex_np(RENAME_EXCL)` makes the check and move atomic on one volume (`FileOperations.moveWithoutReplacing`).
@@ -53,9 +53,9 @@ Nineteen changes across data safety, file operations, UI responsiveness, search,
 19. **Performance budgets fail the run.** Listing 10k and 50k items and sorting 10k items have time limits, overridable with `RBWM_PERF_MAX_*_SECONDS`. `benchmark.sh` runs this suite, so a regression fails it.
 
 ## Behavior changes to review
-- **Comments on renamed or moved folders.** Comments follow the folder path, so moving or renaming a folder detaches its comments. Previously the file traveled with the folder. Plan a migration if this matters.
+- **Comments on renamed or moved folders.** Device/inode/birth-time identity preserves comments across same-volume renames and moves. RBWM-managed cross-volume folder transfers move the private comments record as part of the operation and its undo/redo; an external cross-volume move cannot be paired with that transaction automatically.
 - **Existing comments are read-only for their original authors.** They were keyed by login name. Ownership now uses the install ID, so old comments cannot be edited or deleted. Accepting login-name ownership for legacy comments would reintroduce spoofing.
-- **Comments are local to each Mac.** They no longer sync with a folder through Dropbox, iCloud, or git.
+- **Comments are local to each Mac.** They do not sync with a folder through Dropbox, iCloud or Git. Legacy in-folder comment files remain migration inputs only.
 - **Files from newer builds block saves.** The app keeps loading defaults and shows the reset notice, but it will not save over the newer file until that file is removed or the app is updated.
 - **Recursive search skips build and dependency folders** unless the search names them.
 - **Polling cost.** Each watched folder is re-checked every two seconds. This is cheap for ordinary folders but adds metadata reads for folders near the 2,000-entry limit.

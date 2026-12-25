@@ -11,6 +11,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 - Gallery: implemented as a fourth view with a selected-item preview, metadata, lazy filmstrip thumbnails, Quick Look, keyboard stepping, context actions and folder drop support. It is available in menus/settings and on Command-4.
 - Batch and directory behavior: partial clipboard moves preserve failed items for retry; successful subsets are refreshed and recorded. Directory listing uses a cancellable lazy enumerator and no longer retains a second full URL array. Git status refresh now follows filesystem changes and executable setting changes.
 - Progressive browsing: direct-folder enumeration now emits bounded batches from a cancellable lazy enumerator. The active tab publishes an initial page and coalesced follow-up snapshots while enumeration continues; content views can display partial results before the full folder scan completes. The existing full snapshot remains the source of truth after loading finishes.
+- Adaptive filesystem observation: fingerprint polling uses a 2-second/2,000-entry policy for local volumes, 5 seconds/500 entries for removable volumes, and 10 seconds/250 entries for network volumes to limit repeated metadata traffic on slower storage.
 
 ## Remaining engineering work
 
@@ -19,12 +20,12 @@ Stage 2 has been implemented on further_development. The items below separate so
 1. Run the macOS 26 XcodeGen/lint/build/unit/UI suite on this branch and fix every failure. The connected GitHub run has not yet produced a retrievable passing result.
 2. Manually verify actual Git workflows against a disposable remote and a repository with staged, unstaged, untracked, renamed and conflicted files.
 3. Exercise Undo/Redo across multiple windows, failed restores, name collisions, cross-volume moves, and grouped batch renames with an interactive app window.
-4. Add an export/restore action for preserved corrupt/future session payloads, and UI automation proving the recovery notice does not overwrite its backup.
+4. Add UI automation proving the recovery notice preserves its recovery bytes and that Save Recovery Copy exports the original JSON without altering it. Consider an import/restore path only with explicit replacement confirmation.
 5. Complete UI automation for tab reorder, Control-Tab/Control-Shift-Tab cycling, reopen, relaunch restoration and selection preservation.
 
 ### P1 — Scale and observation
 
-1. Incremental presentation model: the current implementation batches enumeration and coalesces UI snapshots; each published snapshot is still sorted/filtered as a whole. A future indexed presentation store should incrementally merge sort/filter results and virtualize all content views for very large directories.
+1. Incremental presentation model: batch enumeration now uses an awaited main-actor callback for back-pressure and coalesces UI snapshots; each published snapshot is still sorted/filtered as a whole. A future indexed presentation store should incrementally merge sort/filter results and virtualize all content views for very large directories.
 2. Adaptive filesystem observation: consolidate watcher notifications, polling fallback and app-originated operation notifications; tune polling for removable/network volumes and very large directories.
 3. Byte-level operation progress: add progress for large copies/archives and safe cancellation/cleanup checkpoints without interrupting atomic rename/rollback steps.
 4. Search: consider opt-in content search, include/exclude scopes and ranking. Preserve filename-only local search as the fast/default mode.

@@ -237,6 +237,32 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
     }
 
+    func testUndoRefusesToRemoveADirectoryWhenANestedFileChanges() async throws {
+        let source = root.appendingPathComponent("source-folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: source.appendingPathComponent("nested.txt"))
+
+        let (copy, operation) = try operations.duplicateUndoable(source)
+        let copiedChild = copy.appendingPathComponent("nested.txt")
+        try Data("modified".utf8).write(to: copiedChild)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(120)],
+            ofItemAtPath: copiedChild.path
+        )
+
+        do {
+            _ = try await operation.undo()
+            XCTFail("Undo must not remove a directory containing a changed descendant.")
+        } catch {
+            XCTAssertEqual(
+                error as? FileOperationError,
+                .failed("source-folder copy changed after it was created, so undo was skipped.")
+            )
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertEqual(try String(contentsOf: copiedChild, encoding: .utf8), "modified")
+    }
+
     func testUndoRefusesToRemoveACreatedFileWhoseModificationDateChanged() async throws {
         let (file, operation) = try operations.createTextFileUndoable(in: root)
         let changedDate = Date().addingTimeInterval(120)

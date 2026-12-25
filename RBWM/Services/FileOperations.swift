@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import os
@@ -385,6 +386,63 @@ struct FileOperations: Sendable {
         )
     }
 
+
+    /// Captures all descendants so undoing a folder operation cannot discard later nested edits.
+    static func operationSnapshot(of url: URL) -> FileOperationSnapshot? {
+        guard let rootIdentity = identity(of: url) else { return nil }
+        var rootInfo = stat()
+        guard lstat(url.path, &rootInfo) == 0 else { return nil }
+
+        var entries: [(String, FileIdentity)] = [("", rootIdentity)]
+        guard rootInfo.st_mode & S_IFMT == S_IFDIR else {
+            return makeOperationSnapshot(rootIdentity: rootIdentity, entries: entries)
+        }
+
+        let rootPath = url.standardizedFileURL.path
+        var enumerationFailed = false
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: nil,
+            options: [],
+            errorHandler: { _, _ in
+                enumerationFailed = true
+                return true
+            }
+        ) else {
+            return nil
+        }
+
+        while let childURL = enumerator.nextObject() as? URL {
+            guard let childIdentity = identity(of: childURL) else { return nil }
+            let childPath = childURL.standardizedFileURL.path
+            guard childPath.hasPrefix(rootPath + "/") else { return nil }
+            entries.append((String(childPath.dropFirst(rootPath.count + 1)), childIdentity))
+        }
+        guard !enumerationFailed else { return nil }
+        return makeOperationSnapshot(rootIdentity: rootIdentity, entries: entries)
+    }
+
+    private static func makeOperationSnapshot(
+        rootIdentity: FileIdentity,
+        entries: [(String, FileIdentity)]
+    ) -> FileOperationSnapshot {
+        var hasher = SHA256()
+        for (path, identity) in entries.sorted(by: { $0.0 < $1.0 }) {
+            hasher.update(data: Data(path.utf8))
+            hasher.update(data: Data([0]))
+            let metadata = [
+                String(identity.device),
+                String(identity.inode),
+                String(identity.birthNanoseconds),
+                String(identity.modificationNanoseconds),
+                String(identity.size)
+            ].joined(separator: "|")
+            hasher.update(data: Data(metadata.utf8))
+            hasher.update(data: Data([0xFF]))
+        }
+        return FileOperationSnapshot(rootIdentity: rootIdentity, digest: Data(hasher.finalize()))
+    }
+
     /// Trashes an item created by an operation, but only while it is still that same item.
     /// Otherwise undo is refused, so it cannot remove something the user has since put in its place.
     static func trashIfUnchanged(_ url: URL, expected: FileIdentity?) throws {
@@ -439,6 +497,12 @@ struct FileIdentity: Equatable, Sendable {
     let size: off_t
 }
 
+/// Metadata fingerprint for a created item and every descendant of a directory.
+struct FileOperationSnapshot: Equatable, Sendable {
+    let rootIdentity: FileIdentity
+    let digest: Data
+}
+
 struct UndoableOperation: Sendable {
     let label: String
     let undo: @Sendable () async throws -> UndoableOperation
@@ -465,20 +529,26 @@ extension FileOperations {
     private static func createdItemUndoCommand(
         label: String,
         url: URL,
-        identity expectedIdentity: FileIdentity?,
+        snapshot expectedSnapshot: FileOperationSnapshot?,
         redo: @escaping @Sendable () throws -> URL
     ) -> UndoableOperation {
         UndoableOperation(label: label) {
-            try trashIfUnchanged(url, expected: expectedIdentity)
+            guard let expectedSnapshot,
+                  operationSnapshot(of: url) == expectedSnapshot else {
+                throw FileOperationError.failed(
+                    "\(url.lastPathComponent) changed after it was created, so undo was skipped."
+                )
+            }
+            try trashIfUnchanged(url, expected: expectedSnapshot.rootIdentity)
             return UndoableOperation(label: label) {
                 let recreatedURL = try redo()
-                guard let recreatedIdentity = identity(of: recreatedURL) else {
+                guard let recreatedSnapshot = operationSnapshot(of: recreatedURL) else {
                     throw FileOperationError.failed("The recreated item could not be identified for undo.")
                 }
                 return createdItemUndoCommand(
                     label: label,
                     url: recreatedURL,
-                    identity: recreatedIdentity,
+                    snapshot: recreatedSnapshot,
                     redo: redo
                 )
             }
@@ -569,11 +639,11 @@ extension FileOperations {
 
     func createFolderUndoable(named name: String, in parent: URL) throws -> (URL, UndoableOperation) {
         let folder = try createFolder(named: name, in: parent)
-        let identity = Self.identity(of: folder)
+        let snapshot = Self.operationSnapshot(of: folder)
         let operation = Self.createdItemUndoCommand(
             label: "New Folder",
             url: folder,
-            identity: identity,
+            snapshot: snapshot,
             redo: { try FileOperations().createFolder(named: name, in: parent) }
         )
         return (folder, operation)
@@ -581,11 +651,11 @@ extension FileOperations {
 
     func createFileUndoable(named name: String, in parent: URL) throws -> (URL, UndoableOperation) {
         let file = try createFile(named: name, in: parent)
-        let identity = Self.identity(of: file)
+        let snapshot = Self.operationSnapshot(of: file)
         let operation = Self.createdItemUndoCommand(
             label: "New File",
             url: file,
-            identity: identity,
+            snapshot: snapshot,
             redo: { try FileOperations().createFile(named: name, in: parent) }
         )
         return (file, operation)
@@ -599,11 +669,11 @@ extension FileOperations {
 
     func duplicateUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
         let duplicateURL = try duplicate(url)
-        let identity = Self.identity(of: duplicateURL)
+        let snapshot = Self.operationSnapshot(of: duplicateURL)
         let operation = Self.createdItemUndoCommand(
             label: "Duplicate",
             url: duplicateURL,
-            identity: identity,
+            snapshot: snapshot,
             redo: { try FileOperations().duplicate(url) }
         )
         return (duplicateURL, operation)
@@ -611,11 +681,11 @@ extension FileOperations {
 
     func compressUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
         let archiveURL = try compress(url)
-        let identity = Self.identity(of: archiveURL)
+        let snapshot = Self.operationSnapshot(of: archiveURL)
         let operation = Self.createdItemUndoCommand(
             label: "Compress",
             url: archiveURL,
-            identity: identity,
+            snapshot: snapshot,
             redo: { try FileOperations().compress(url) }
         )
         return (archiveURL, operation)
@@ -634,13 +704,13 @@ extension FileOperations {
     private func copyUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
         let destination = try Self.uniqueDestination(for: url, in: folder)
         try Self.copyItemSafely(url, to: destination)
-        guard let identity = Self.identity(of: destination) else {
-            throw FileOperationError.failed("The copy was created, but could not be identified safely. The original and copy were both kept.")
+        guard let snapshot = Self.operationSnapshot(of: destination) else {
+            throw FileOperationError.failed("The copy was created, but its contents could not be safely indexed for Undo. Both copies were kept.")
         }
         let operation = Self.createdItemUndoCommand(
             label: "Copy",
             url: destination,
-            identity: identity,
+            snapshot: snapshot,
             redo: { try FileOperations().transfer(url, into: folder, copy: true) }
         )
         return (destination, operation)

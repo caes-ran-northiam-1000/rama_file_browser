@@ -67,7 +67,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Tab context menu reorders tabs without changing the selected tab.
 - [ ] A corrupt/future schema session is copied to the recovery key before a fallback tab is saved.
 - [ ] Session state survives relaunch and malformed stored state falls back safely.
-- [ ] Existing v1-v3 sessions restore all tabs into the ordinary tab strip and ignore obsolete split-pane assignments.
+- [ ] Existing v1-v5 sessions restore all tabs into the ordinary tab strip and ignore obsolete split-pane assignments.
 
 ## M4 — File operations
 

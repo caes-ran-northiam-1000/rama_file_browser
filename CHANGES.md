@@ -58,7 +58,7 @@ Nineteen changes across data safety, file operations, UI responsiveness, search,
 - **Comments are local to each Mac.** They do not sync with a folder through Dropbox, iCloud or Git. Legacy in-folder comment files remain migration inputs only.
 - **Files from newer builds block saves.** The app keeps loading defaults and shows the reset notice, but it will not save over the newer file until that file is removed or the app is updated.
 - **Recursive search skips build and dependency folders** unless the search names them.
-- **Polling cost.** Each watched folder is re-checked every two seconds. This is cheap for ordinary folders but adds metadata reads for folders near the 2,000-entry limit.
+- **Polling cost.** Active-folder fingerprint checks adapt by volume: local volumes use a 2-second/2,000-entry limit, removable volumes 5 seconds/500 entries, and network volumes 10 seconds/250 entries. Larger folders skip fingerprint polling and rely on filesystem events/manual refresh.
 
 ## Not verified here
 This pass was edited and checked without Xcode. Every changed Swift file parses with a Swift grammar (tree-sitter), and the two errors that remain also exist in the original code. Run `scripts/ci.sh` on macOS before relying on it. The performance budgets are conservative starting values and should be calibrated on reference hardware.

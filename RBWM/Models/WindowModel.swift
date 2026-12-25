@@ -153,10 +153,13 @@ final class WindowModel {
                 // Preserve the original payload before a later navigation save can replace it.
                 defaults.set(data, forKey: sessionRecoveryStorageKey)
                 if let version = decodedSession?.version, version > 6 {
-                    self.sessionRecoveryNotice = String(
-                        localized: "This browser session was created by a newer version (schema \(version)). "
-                            + "A fresh tab was opened, and the original session was preserved in a recovery copy."
+                    let versionNotice = String(
+                        localized: "This browser session was created by a newer version (schema \\(version))."
                     )
+                    let recoveryNotice = String(
+                        localized: "A fresh tab was opened, and the original session was preserved in a recovery copy."
+                    )
+                    self.sessionRecoveryNotice = "\\(versionNotice) \\(recoveryNotice)"
                 } else {
                     self.sessionRecoveryNotice = String(
                         localized: "The saved browser session could not be restored. A fresh tab was opened, and the original session data was preserved in a recovery copy."

@@ -10,14 +10,14 @@ Stage 2 has been implemented on further_development. The items below separate so
 - Tabs and sessions: schema v6 records full recently-closed tab snapshots, including navigation state, view/sort/filter, selection and scroll anchor. Tabs can be reordered from their context menu, and closed tabs can be reopened from the strip.
 - Gallery: implemented as a fourth view with a selected-item preview, metadata, lazy filmstrip thumbnails, Quick Look, keyboard stepping, context actions and folder drop support. It is available in menus/settings and on Command-4.
 - Batch and directory behavior: partial clipboard moves preserve failed items for retry; successful subsets are refreshed and recorded. Directory listing uses a cancellable lazy enumerator and no longer retains a second full URL array. Git status refresh now follows filesystem changes and executable setting changes.
-- Progressive browsing: direct-folder enumeration now emits bounded batches from a cancellable lazy enumerator. The active tab publishes an initial page and coalesced follow-up snapshots while enumeration continues; content views can display partial results before the full folder scan completes. The existing full snapshot remains the source of truth after loading finishes.
+- Progressive browsing: direct-folder enumeration emits bounded batches from a cancellable lazy enumerator. The awaited main-actor callback applies back-pressure; the active tab publishes an initial page and coalesced follow-up snapshots while enumeration continues. The final FileItem and sorted presentation snapshots remain complete arrays.
 - Adaptive filesystem observation: fingerprint polling uses a 2-second/2,000-entry policy for local volumes, 5 seconds/500 entries for removable volumes, and 10 seconds/250 entries for network volumes to limit repeated metadata traffic on slower storage.
 
 ## Remaining engineering work
 
 ### P0 — Verification and recovery polish
 
-1. Run the macOS 26 XcodeGen/lint/build/unit/UI suite on this branch and fix every failure. The connected GitHub run has not yet produced a retrievable passing result.
+1. Run the macOS 26 XcodeGen/lint/build/unit/UI suite on this branch and fix every failure. The first non-cancelled attempt reported four SwiftLint violations before compilation; they are fixed, and a follow-up CI run is pending.
 2. Manually verify actual Git workflows against a disposable remote and a repository with staged, unstaged, untracked, renamed and conflicted files.
 3. Exercise Undo/Redo across multiple windows, failed restores, name collisions, cross-volume moves, and grouped batch renames with an interactive app window.
 4. Add UI automation proving the recovery notice preserves its recovery bytes and that Save Recovery Copy exports the original JSON without altering it. Consider an import/restore path only with explicit replacement confirmation.

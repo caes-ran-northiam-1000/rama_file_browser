@@ -81,13 +81,13 @@ extension FileOperations {
         return resultingURL as URL?
     }
 
-    private static func isValidName(_ name: String) -> Bool {
+    static func isValidName(_ name: String) -> Bool {
         !name.isEmpty && name != "." && name != ".." && name.utf8.count <= 255
             && !name.contains("/") && !name.contains("\\")
             && !name.unicodeScalars.contains(where: { $0.value == 0 })
     }
 
-    private static func validateTransfer(_ sourceURL: URL, into destinationFolder: URL) throws {
+    static func validateTransfer(_ sourceURL: URL, into destinationFolder: URL) throws {
         var destinationIsDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: destinationFolder.path, isDirectory: &destinationIsDirectory),
               destinationIsDirectory.boolValue else { throw FileOperationError.invalidTransfer }
@@ -101,7 +101,7 @@ extension FileOperations {
         guard !destinationPath.hasPrefix(descendantPrefix) else { throw FileOperationError.invalidTransfer }
     }
 
-    private static func isSameVolume(_ sourceURL: URL, _ destinationURL: URL) throws -> Bool {
+    static func isSameVolume(_ sourceURL: URL, _ destinationURL: URL) throws -> Bool {
         let sourceVolume = try sourceURL.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier as? NSObject
         let destinationVolume = try destinationURL.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier as? NSObject
         guard let sourceVolume, let destinationVolume else { return false }
@@ -109,8 +109,8 @@ extension FileOperations {
     }
 }
 
-/// Device, inode, and birth time of a file system item. Inode numbers can be reused after deletion,
-/// so the birth time is part of the identity: a replacement file will not match the original.
+/// Device, inode, birth time, modification time and size of a file system item.
+/// These fields detect replacements and ordinary content edits before a destructive undo.
 struct FileIdentity: Equatable, Sendable {
     let device: dev_t
     let inode: ino_t
@@ -118,8 +118,6 @@ struct FileIdentity: Equatable, Sendable {
     let modificationNanoseconds: Int64
     let size: off_t
 }
-
-
 
 struct UndoableOperation: Sendable {
     let label: String
@@ -144,7 +142,7 @@ struct UndoableOperation: Sendable {
 }
 
 extension FileOperations {
-    private static func createdItemUndoCommand(
+    static func createdItemUndoCommand(
         label: String,
         url: URL,
         snapshot expectedSnapshot: FileOperationSnapshot?,
@@ -172,6 +170,5 @@ extension FileOperations {
             }
         }
     }
-
 
 }

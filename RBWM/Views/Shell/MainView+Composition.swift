@@ -64,7 +64,10 @@ extension MainView {
     private var browserLayout: some View {
         let current = selectedTab
         return VStack(spacing: 0) {
-            StoreNoticeBanner(message: storeNotice ?? window.sessionRecoveryNotice)
+            StoreNoticeBanner(
+                message: storeNotice ?? window.sessionRecoveryNotice,
+                onExportRecovery: window.sessionRecoveryData == nil ? nil : exportSessionRecoveryCopy
+            )
             if let operationProgress = fileOperationCenter.progress {
                 FileOperationBanner(
                     progress: operationProgress,
@@ -171,7 +174,10 @@ extension MainView {
                             openSearch: {
                                 NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil)
                             },
-                            canSaveCurrentSearch: false,
+                            canSaveCurrentSearch: {
+                                if case .search = current.location { return true }
+                                return false
+                            }(),
                             onSaveSearch: { saveCurrentSearch(named: $0, in: current) }
                         )
                         .padding(.trailing, 20)

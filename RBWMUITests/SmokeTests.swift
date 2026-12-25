@@ -228,4 +228,36 @@ final class SmokeTests: XCTestCase {
         )
     }
 
+    func testGitStatusPillOpensRepositoryInspector() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-git-ui-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let git = Process()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["init", "--initial-branch=main", folder.path]
+        git.standardOutput = FileHandle.nullDevice
+        git.standardError = FileHandle.nullDevice
+        try git.run()
+        git.waitUntilExit()
+        XCTAssertEqual(git.terminationStatus, 0)
+
+        try "untracked".write(
+            to: folder.appendingPathComponent("untracked.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-rbwmStartFolder", folder.path]
+        app.launch()
+
+        let gitPill = app.buttons["git.status.pill"]
+        XCTAssertTrue(gitPill.waitForExistence(timeout: 15))
+        gitPill.click()
+        XCTAssertTrue(app.staticTexts["Git"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Refresh Git status"].exists)
+    }
+
 }

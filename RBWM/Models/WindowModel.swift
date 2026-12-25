@@ -64,6 +64,7 @@ final class WindowModel {
     private let sessionID: String
     private var sessionStorageKey: String { "rbwm.windowSession.\(sessionID)" }
     private var sessionRecoveryStorageKey: String { "rbwm.windowSession.recovery.\(sessionID)" }
+    var sessionRecoveryData: Data? { UserDefaults.standard.data(forKey: sessionRecoveryStorageKey) }
     private(set) var sessionRecoveryNotice: String?
 
     var tabs: [TabModel]

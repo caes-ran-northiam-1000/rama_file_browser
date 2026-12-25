@@ -163,6 +163,7 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.tabs.count, 1)
         XCTAssertNotNil(window.sessionRecoveryNotice)
         XCTAssertEqual(UserDefaults.standard.data(forKey: recoveryKey), damaged)
+        XCTAssertEqual(window.sessionRecoveryData, damaged)
 
         window.persistSession()
         XCTAssertEqual(UserDefaults.standard.data(forKey: recoveryKey), damaged)

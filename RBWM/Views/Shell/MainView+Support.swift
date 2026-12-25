@@ -1,10 +1,30 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Activity, Quick Actions, Git/comment refresh and shared browser helpers.
 @MainActor
 extension MainView {
     // MARK: Helpers
+
+    func exportSessionRecoveryCopy() {
+        guard let data = window.sessionRecoveryData else {
+            showErrorMessage(String(localized: "There is no preserved session recovery copy to export."))
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Rama File Browser Session Recovery.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.begin { response in
+            guard response == .OK, let destination = panel.url else { return }
+            do {
+                try data.write(to: destination, options: .atomic)
+            } catch {
+                Task { @MainActor in showError(error) }
+            }
+        }
+    }
 
     static func loadCustomQuickActions(from encoded: String) -> [QuickAction] {
         guard let data = encoded.data(using: .utf8),

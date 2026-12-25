@@ -30,7 +30,7 @@ struct StoreNoticeBanner: View {
             }
             .padding(8)
             .background(Color.cardHover)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
         }
     }
 }

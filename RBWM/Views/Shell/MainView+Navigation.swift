@@ -333,7 +333,6 @@ extension MainView {
             }
         }
         return loadState.items
-        return accumulated
     }
 
     private func items(for location: Location) async throws -> [FileItem] {

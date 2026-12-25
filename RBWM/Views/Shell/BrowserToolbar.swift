@@ -425,16 +425,6 @@ struct BrowserToolbar: View {
     }
 }
 
-#if DEBUG
-#Preview {
-    let tab = TabModel(location: PreviewFixtures.location, viewMode: .grid)
-    BrowserToolbar(
-        tab: tab,
-        window: WindowModel(initialTab: tab),
-        onSearch: { _, _, _ in },
-        toolbarSearchModel: .constant(nil)
-    )
-        .frame(width: 1200)
 private struct GitStatusPill: View {
     let status: GitStatus
     let onSelect: () -> Void
@@ -490,5 +480,15 @@ private struct GitStatusPill: View {
     }
 }
 
+#if DEBUG
+#Preview {
+    let tab = TabModel(location: PreviewFixtures.location, viewMode: .grid)
+    BrowserToolbar(
+        tab: tab,
+        window: WindowModel(initialTab: tab),
+        onSearch: { _, _, _ in },
+        toolbarSearchModel: .constant(nil)
+    )
+    .frame(width: 1200)
 }
 #endif

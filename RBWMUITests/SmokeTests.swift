@@ -260,4 +260,41 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Refresh Git status"].exists)
     }
 
+    func testSmartFolderCanBeSavedFromSearchOptions() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-smart-folder-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "needle".write(
+            to: folder.appendingPathComponent("needle.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-rbwmStartFolder", folder.path]
+        app.launch()
+
+        app.buttons["Search files"].click()
+        let searchField = app.textFields["Search files"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.typeText("needle")
+        searchField.typeKey(.return, modifierFlags: [])
+
+        let moreOptions = app.buttons["More options"]
+        XCTAssertTrue(moreOptions.waitForExistence(timeout: 5))
+        moreOptions.click()
+
+        let saveSmartFolder = app.buttons["options.saveSmartFolder"]
+        XCTAssertTrue(saveSmartFolder.waitForExistence(timeout: 5))
+        saveSmartFolder.click()
+
+        let nameField = app.textFields["options.smartFolderName"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.typeText("Needle Notes")
+        app.buttons["options.saveSmartFolder.confirm"].click()
+
+        XCTAssertTrue(app.staticTexts["Needle Notes"].waitForExistence(timeout: 10))
+    }
+
 }

@@ -124,6 +124,7 @@ struct OptionsPanel: View {
                             PanelRowLabel(icon: "bookmark", title: "Save as Smart Folder")
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("options.saveSmartFolder")
                     }
                 }
             }
@@ -136,11 +137,13 @@ struct OptionsPanel: View {
         .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 8)
         .alert("Save Smart Folder", isPresented: $showingSaveSearchPrompt) {
             TextField("Name", text: $savedSearchName)
+                .accessibilityIdentifier("options.smartFolderName")
             Button("Save") {
                 let name = savedSearchName.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !name.isEmpty { onSaveSearch(name) }
                 isShowing = false
             }
+            .accessibilityIdentifier("options.saveSmartFolder.confirm")
             Button("Cancel", role: .cancel) { isShowing = false }
         }
     }

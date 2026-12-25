@@ -161,6 +161,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Metadata inspector reads size/allocated size, dates, UTI, permissions, owner/group, volume, inode/link count and symlink target where supported.
 - [ ] Unsupported metadata appears as Unknown/unavailable and does not break the inspector.
 - [ ] Activity History search, kind filter, export and clear behavior are verified with real events.
+- [ ] A filename search can be saved as a Smart Folder from the options panel; it appears in the sidebar and reopens with its original query/scope.
+- [ ] A corrupt/future-session banner exports the untouched recovery JSON through Save Recovery Copy.
 
 ## M14 — Production quality
 

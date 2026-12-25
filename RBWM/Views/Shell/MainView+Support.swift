@@ -21,7 +21,8 @@ extension MainView {
             do {
                 try data.write(to: destination, options: .atomic)
             } catch {
-                Task { @MainActor in showError(error) }
+                let message = error.localizedDescription
+                Task { @MainActor in showErrorMessage(message) }
             }
         }
     }

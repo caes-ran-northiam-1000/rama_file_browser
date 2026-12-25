@@ -91,8 +91,19 @@ struct SearchService: Sendable {
         let emit: (Event) -> Void
     }
 
+    private struct SearchOptions {
+        let searchContents: Bool
+        let showHidden: Bool
+        let limit: Int
+    }
+
     private static func run(_ context: SearchContext) throws {
         var batcher = SearchBatcher { context.emit(.items($0)) }
+        let searchOptions = SearchOptions(
+            searchContents: context.searchContents,
+            showHidden: context.showHidden,
+            limit: context.limit
+        )
         var truncated = false
 
         switch context.scope {
@@ -100,9 +111,7 @@ struct SearchService: Sendable {
             truncated = try listFolder(
                 root: context.root,
                 matcher: context.matcher,
-                searchContents: context.searchContents,
-                showHidden: context.showHidden,
-                limit: context.limit,
+                searchOptions: searchOptions,
                 batcher: &batcher
             )
         case .recursive:
@@ -134,9 +143,7 @@ struct SearchService: Sendable {
                 truncated = try walk(
                     root: FileManager.default.homeDirectoryForCurrentUser,
                     matcher: context.matcher,
-                    searchContents: context.searchContents,
-                    showHidden: context.showHidden,
-                    limit: context.limit,
+                    searchOptions: searchOptions,
                     batcher: &batcher
                 )
             }
@@ -150,21 +157,19 @@ struct SearchService: Sendable {
     private static func listFolder(
         root: URL,
         matcher: SearchMatcher,
-        searchContents: Bool,
-        showHidden: Bool,
-        limit: Int,
+        searchOptions: SearchOptions,
         batcher: inout SearchBatcher
     ) throws -> Bool {
-        let options: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
+        let enumerationOptions: FileManager.DirectoryEnumerationOptions = searchOptions.showHidden ? [] : [.skipsHiddenFiles]
         let urls = try FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: nil, options: options
+            at: root, includingPropertiesForKeys: nil, options: enumerationOptions
         )
         for url in urls {
             try Task.checkCancellation()
-            guard matches(url, matcher: matcher, searchContents: searchContents),
+            guard matches(url, matcher: matcher, searchContents: searchOptions.searchContents),
                   let item = try? FileItem(url: url) else { continue }
             batcher.add(item)
-            if batcher.total >= limit { return true }
+            if batcher.total >= searchOptions.limit { return true }
         }
         return false
     }
@@ -220,17 +225,15 @@ struct SearchService: Sendable {
     private static func walk(
         root: URL,
         matcher: SearchMatcher,
-        searchContents: Bool,
-        showHidden: Bool,
-        limit: Int,
+        searchOptions: SearchOptions,
         batcher: inout SearchBatcher
     ) throws -> Bool {
-        var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
-        if !showHidden { options.insert(.skipsHiddenFiles) }
+        var enumerationOptions: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
+        if !searchOptions.showHidden { enumerationOptions.insert(.skipsHiddenFiles) }
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: options,
+            options: enumerationOptions,
             errorHandler: { _, _ in true } // unreadable folders are skipped, not fatal
         ) else { return false }
 
@@ -241,10 +244,10 @@ struct SearchService: Sendable {
             if visited % 256 == 0 { batcher.flushIfDue() }
 
             let name = url.lastPathComponent
-            if matches(url, matcher: matcher, searchContents: searchContents),
+            if matches(url, matcher: matcher, searchContents: searchOptions.searchContents),
                let item = try? FileItem(url: url) {
                 batcher.add(item)
-                if batcher.total >= limit { return true }
+                if batcher.total >= searchOptions.limit { return true }
             }
             // Dependency and build folders are huge and rarely searched by accident. Descend into them
             // only when the search names the folder itself.

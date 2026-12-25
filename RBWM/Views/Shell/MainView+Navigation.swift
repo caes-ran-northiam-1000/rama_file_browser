@@ -279,36 +279,57 @@ extension MainView {
         let requestedLocation = tab.location
         tab.loadState = .loading
         do {
-            let items: [FileItem]
-            if case .folder(let directory) = requestedLocation {
-                items = try await progressivelyLoadDirectory(directory, in: tab, expectedLocation: requestedLocation)
-            } else {
-                items = try await items(for: requestedLocation)
-            }
+            let loadedItems = try await loadItems(for: requestedLocation, in: tab)
             guard !Task.isCancelled, tab.location == requestedLocation else { return }
-            if !tab.selection.isEmpty {
-                let itemIDs = await Task.detached(priority: .utility) {
-                    Set(items.map(\.url))
-                }.value
-                guard !Task.isCancelled, tab.location == requestedLocation else { return }
-                tab.selection.formIntersection(itemIDs)
-            }
-            tab.items = items
+            guard await retainSelection(in: tab, from: loadedItems, at: requestedLocation) else { return }
+            tab.items = loadedItems
             tab.loadState = .loaded
-            if recordRecent, case .folder(let url) = requestedLocation {
-                do { try await recentsStore.record(url) } catch { storeNotice = error.localizedDescription }
-            }
-        } catch let error as FileSystemError {
-            guard !Task.isCancelled, tab.location == requestedLocation else { return }
-            tab.items = []
-            if case .permissionDenied = error {
-                tab.loadState = .permissionDenied(error.userMessage)
-            } else {
-                tab.loadState = .failed(error.userMessage)
-            }
+            await recordRecentIfNeeded(for: requestedLocation, enabled: recordRecent)
         } catch {
-            guard !Task.isCancelled, tab.location == requestedLocation else { return }
-            tab.items = []
+            handleLoadFailure(error, in: tab, requestedLocation: requestedLocation)
+        }
+    }
+
+    private func loadItems(for location: Location, in tab: TabModel) async throws -> [FileItem] {
+        guard case .folder(let directory) = location else {
+            return try await items(for: location)
+        }
+        return try await progressivelyLoadDirectory(directory, in: tab, expectedLocation: location)
+    }
+
+    private func retainSelection(
+        in tab: TabModel,
+        from items: [FileItem],
+        at requestedLocation: Location
+    ) async -> Bool {
+        guard !tab.selection.isEmpty else { return true }
+        let itemIDs = await Task.detached(priority: .utility) {
+            Set(items.map(\\.url))
+        }.value
+        guard !Task.isCancelled, tab.location == requestedLocation else { return false }
+        tab.selection.formIntersection(itemIDs)
+        return true
+    }
+
+    private func recordRecentIfNeeded(for location: Location, enabled: Bool) async {
+        guard enabled, case .folder(let url) = location else { return }
+        do {
+            try await recentsStore.record(url)
+        } catch {
+            storeNotice = error.localizedDescription
+        }
+    }
+
+    private func handleLoadFailure(_ error: Error, in tab: TabModel, requestedLocation: Location) {
+        guard !Task.isCancelled, tab.location == requestedLocation else { return }
+        tab.items = []
+        if let fileSystemError = error as? FileSystemError {
+            if case .permissionDenied = fileSystemError {
+                tab.loadState = .permissionDenied(fileSystemError.userMessage)
+            } else {
+                tab.loadState = .failed(fileSystemError.userMessage)
+            }
+        } else {
             tab.loadState = .failed(error.localizedDescription)
         }
     }

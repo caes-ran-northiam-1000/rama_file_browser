@@ -126,9 +126,21 @@ final class WindowModel {
     init(initialTab: TabModel, sessionID: String = "default") {
         let normalizedID = sessionID.filter { $0.isLetter || $0.isNumber || $0 == "-" }
         self.sessionID = normalizedID.isEmpty ? UUID().uuidString : normalizedID
+        self.tabs = [initialTab]
+        self.selectedTabID = initialTab.id
+        self.recentlyClosed = []
+
         let defaults = UserDefaults.standard
         let hasStartFolderArgument = ProcessInfo.processInfo.arguments.contains("-rbwmStartFolder")
-        let savedData = defaults.data(forKey: "rbwm.windowSession.\(self.sessionID)")
+        restoreSession(defaults: defaults, hasStartFolderArgument: hasStartFolderArgument)
+
+        self.showSidebar = defaults.object(forKey: "rbwm.showSidebar") as? Bool ?? true
+        self.showPathBar = defaults.object(forKey: "rbwm.showPathBar") as? Bool ?? true
+        self.showHidden = defaults.bool(forKey: "rbwm.showHidden")
+    }
+
+    private func restoreSession(defaults: UserDefaults, hasStartFolderArgument: Bool) {
+        let savedData = defaults.data(forKey: sessionStorageKey)
         let legacyData = savedData == nil ? defaults.data(forKey: "rbwm.windowSession") : nil
         let data = savedData ?? legacyData
         let decodedSession = data.flatMap { try? JSONDecoder().decode(StoredWindowSession.self, from: $0) }
@@ -142,13 +154,10 @@ final class WindowModel {
             let restoredID = stored.selectedTabID.flatMap { savedID in
                 restoredTabs.contains(where: { $0.id == savedID }) ? savedID : nil
             }
-            self.tabs = restoredTabs
-            self.selectedTabID = restoredID ?? restoredTabs[selectedIndex].id
-            self.recentlyClosed = Array(stored.recentlyClosed.suffix(Self.closedTabLimit))
+            tabs = restoredTabs
+            selectedTabID = restoredID ?? restoredTabs[selectedIndex].id
+            recentlyClosed = Array(stored.recentlyClosed.suffix(Self.closedTabLimit))
         } else {
-            self.tabs = [initialTab]
-            self.selectedTabID = initialTab.id
-            self.recentlyClosed = []
             if !hasStartFolderArgument, let data {
                 // Preserve the original payload before a later navigation save can replace it.
                 defaults.set(data, forKey: sessionRecoveryStorageKey)
@@ -160,19 +169,15 @@ final class WindowModel {
                     let recoveryNotice = String(
                         localized: "A fresh tab was opened, and the original session was preserved in a recovery copy."
                     )
-                    self.sessionRecoveryNotice = [versionNotice, schemaNotice, recoveryNotice]
+                    sessionRecoveryNotice = [versionNotice, schemaNotice, recoveryNotice]
                         .joined(separator: " ")
                 } else {
-                    self.sessionRecoveryNotice = String(
+                    sessionRecoveryNotice = String(
                         localized: "The saved browser session could not be restored. A fresh tab was opened, and the original session data was preserved in a recovery copy."
                     )
                 }
             }
         }
-
-        self.showSidebar = defaults.object(forKey: "rbwm.showSidebar") as? Bool ?? true
-        self.showPathBar = defaults.object(forKey: "rbwm.showPathBar") as? Bool ?? true
-        self.showHidden = defaults.bool(forKey: "rbwm.showHidden")
 
         if legacyData != nil, !hasStartFolderArgument, canRestore {
             persistSession()

@@ -10,7 +10,7 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 - File operations: create folder/file, rename, preview-first batch rename, duplicate, copy/move, Finder Bin, name-collision handling, staged rename rollback and native UndoManager integration.
 - Rich Get Info metadata: type/UTI, logical and allocated size, creation/modification/access dates, owner/group, POSIX permissions, volume, inode/link count, read/write/execute access and symbolic-link destination when available.
 - Debounced folder watching for changes made outside RBWM.
-- Local search in the current folder, recursively, and through Spotlight; type/date/size/comment filters; persistent Smart Folders preserve query and filter settings.
+- Local search in the current folder, recursively, and through Spotlight; type/date/size/comment filters; persistent Smart Folders preserve query and filter settings.- Local search in the current folder, recursively, and through Spotlight; type/date/size/comment filters; persistent Smart Folders preserve query and filter settings. Large folder views progressively populate from cancellable batches.
 - Per-folder item comments with replies, owner-only edit/delete, cross-process file locking, item-rename migration and folder identity that survives same-volume renames. Comment data is held in a private per-Mac Application Support store, not written into browsed folders.
 - Git repository status and a right-side Git panel with branch/upstream state, change lists, stage/unstage, commit, fast-forward-only pull and push. Git commands are explicit user actions; status refresh is scoped to the active folder.
 - Activity history with up to 500 local events, search/type filters, CSV export and explicit clear action.

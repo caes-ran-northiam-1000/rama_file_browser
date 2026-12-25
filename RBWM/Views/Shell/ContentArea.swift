@@ -25,6 +25,7 @@ struct ContentArea: View {
 
     private struct PresentationKey: Equatable, Sendable {
         let tabID: UUID
+        let location: Location
         let contentRevision: Int
         let sortKey: SortKey
         let sortAscending: Bool
@@ -370,6 +371,7 @@ struct ContentArea: View {
     private var presentationKey: PresentationKey {
         PresentationKey(
             tabID: tab.id,
+            location: tab.location,
             contentRevision: tab.contentRevision,
             sortKey: tab.sortKey,
             sortAscending: tab.sortAscending,

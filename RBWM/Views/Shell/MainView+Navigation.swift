@@ -270,25 +270,7 @@ extension MainView {
         do {
             let items: [FileItem]
             if case .folder(let directory) = requestedLocation {
-                var accumulated: [FileItem] = []
-                let clock = ContinuousClock()
-                var lastPublishedAt = clock.now
-                var hasPublishedInitialBatch = false
-
-                for try await batch in fileSystem.listBatches(directory, showHidden: window.showHidden) {
-                    try Task.checkCancellation()
-                    guard tab.location == requestedLocation else { return }
-                    accumulated.append(contentsOf: batch)
-                    let now = clock.now
-                    let shouldPublish = !hasPublishedInitialBatch
-                        || lastPublishedAt.duration(to: now) >= .milliseconds(350)
-                    if shouldPublish {
-                        tab.items = accumulated
-                        hasPublishedInitialBatch = true
-                        lastPublishedAt = now
-                    }
-                }
-                items = accumulated
+                items = try await progressivelyLoadDirectory(directory, in: tab, expectedLocation: requestedLocation)
             } else {
                 items = try await items(for: requestedLocation)
             }
@@ -318,6 +300,32 @@ extension MainView {
             tab.items = []
             tab.loadState = .failed(error.localizedDescription)
         }
+    }
+
+    private func progressivelyLoadDirectory(
+        _ directory: URL,
+        in tab: TabModel,
+        expectedLocation: Location
+    ) async throws -> [FileItem] {
+        var accumulated: [FileItem] = []
+        let clock = ContinuousClock()
+        var lastPublishedAt = clock.now
+        var hasPublishedInitialBatch = false
+
+        for try await batch in fileSystem.listBatches(directory, showHidden: window.showHidden, batchSize: 1024) {
+            try Task.checkCancellation()
+            guard tab.location == expectedLocation else { throw CancellationError() }
+            accumulated.append(contentsOf: batch)
+            let now = clock.now
+            let shouldPublish = !hasPublishedInitialBatch
+                || lastPublishedAt.duration(to: now) >= .milliseconds(350)
+            if shouldPublish {
+                tab.items = accumulated
+                hasPublishedInitialBatch = true
+                lastPublishedAt = now
+            }
+        }
+        return accumulated
     }
 
     private func items(for location: Location) async throws -> [FileItem] {

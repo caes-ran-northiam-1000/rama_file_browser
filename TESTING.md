@@ -44,6 +44,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 - [ ] Home, Desktop, Documents, Downloads and mounted volumes browse correctly.
 - [ ] Large folders show an initial page while enumeration continues; cancelling navigation stops further batch publication.
+- [ ] Sorting/filtering stays responsive while progressive batches are arriving; no entries are lost or duplicated between partial and final snapshots.
 - [ ] Direct-child batch enumeration respects hidden-file preferences and never descends into child folders or package contents.
 - [ ] Back, Forward, Up, Home, Open and Recents navigation behave correctly.
 - [ ] Sidebar collapse and pane resizing preserve usable content width.
@@ -62,6 +63,9 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 - [ ] Each tab has independent location, history, selection, filters, sort and view mode.
 - [ ] New, close, switch and reopen-closed-tab flows work.
+- [ ] Control-Tab and Control-Shift-Tab cycle between tabs and wrap at both ends.
+- [ ] Tab context menu reorders tabs without changing the selected tab.
+- [ ] A corrupt/future schema session is copied to the recovery key before a fallback tab is saved.
 - [ ] Session state survives relaunch and malformed stored state falls back safely.
 - [ ] Existing v1-v3 sessions restore all tabs into the ordinary tab strip and ignore obsolete split-pane assignments.
 

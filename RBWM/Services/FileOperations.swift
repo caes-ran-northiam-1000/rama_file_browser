@@ -385,7 +385,6 @@ struct FileOperations: Sendable {
         )
     }
 
-
     private static func moveUndoCommand(
         label: String,
         from currentURL: URL,

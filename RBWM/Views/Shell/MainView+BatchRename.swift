@@ -1,6 +1,40 @@
 import AppKit
 import SwiftUI
 
+private func makeBatchRenameUndoCommand(
+    sources: [URL],
+    destinations: [URL],
+    parent: URL,
+    commentsStore: CommentsStore
+) -> UndoableOperation {
+    let moves = zip(sources, destinations).map {
+        FileRenameMove(source: $0.0, destination: $0.1)
+    }
+    let rollbackMoves = zip(destinations, sources).map {
+        FileRenameMove(source: $0.0, destination: $0.1)
+    }
+    let commentsMapping = Dictionary(uniqueKeysWithValues: zip(sources, destinations).map {
+        ($0.lastPathComponent, $1.lastPathComponent)
+    })
+
+    return UndoableOperation(label: "Batch Rename") {
+        try FileOperations().renameItems(moves)
+        do {
+            try await commentsStore.renameItems(commentsMapping, in: parent)
+        } catch {
+            _ = try? FileOperations().renameItems(rollbackMoves)
+            throw error
+        }
+        NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
+        return makeBatchRenameUndoCommand(
+            sources: destinations,
+            destinations: sources,
+            parent: parent,
+            commentsStore: commentsStore
+        )
+    }
+}
+
 /// Batch renaming and its coordinated comments/undo transaction.
 @MainActor
 extension MainView {
@@ -69,27 +103,12 @@ extension MainView {
     }
 
     private func registerBatchRenameUndo(originals: [URL], renamed: [URL], parent: URL) {
-        let mapping = Dictionary(uniqueKeysWithValues: zip(originals, renamed).map {
-            ($0.lastPathComponent, $1.lastPathComponent)
-        })
-        let reverseMapping = Dictionary(uniqueKeysWithValues: mapping.map { ($0.value, $0.key) })
-        let forwardMoves = zip(originals, renamed).map {
-            FileRenameMove(source: $0.0, destination: $0.1)
-        }
-        let reverseMoves = zip(renamed, originals).map {
-            FileRenameMove(source: $0.0, destination: $0.1)
-        }
-        let commentsStore = commentsIndex
-        let undo = UndoableOperation(label: "Batch Rename") {
-            try FileOperations().renameItems(reverseMoves)
-            do {
-                try await commentsStore.renameItems(reverseMapping, in: parent)
-                NotificationCenter.default.post(name: .rbwmCommentsChanged, object: nil)
-            } catch {
-                _ = try? FileOperations().renameItems(forwardMoves)
-                throw error
-            }
-        }
+        let undo = makeBatchRenameUndoCommand(
+            sources: renamed,
+            destinations: originals,
+            parent: parent,
+            commentsStore: commentsIndex
+        )
         FileUndoCoordinator.shared.register(undo, with: undoManager)
     }
 }

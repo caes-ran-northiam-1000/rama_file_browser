@@ -24,7 +24,7 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 
 A WindowModel represents one SwiftUI scene. It owns an ordered collection of ordinary tabs, one selected tab ID, recently closed tabs and window-level presentation preferences. Each TabModel owns its own location, navigation history, selection, view mode, sort order and filters. Multiple folders are handled through independent tabs and windows; split-pane browsing and its associated focus/assignment state are intentionally absent.
 
-Session schema v5 stores the ordinary tab collection and selected tab. Migration from v1-v4 keeps all stored tabs in the tab strip and discards obsolete split-pane assignments. The selected tab owns the active directory load and the window's directory watcher. Sidebar and inspector widths remain independently resizable; these are not additional browser panes.
+Session schema v6 stores the ordinary tab collection, selected tab, full recently-closed tab snapshots and current tab ordering. Migration from v1-v4 keeps all stored tabs in the tab strip and discards obsolete split-pane assignments. The selected tab owns the active directory load and the window's directory watcher. Sidebar and inspector widths remain independently resizable; these are not additional browser panes.
 
 ## Persistence and change propagation
 
@@ -64,4 +64,4 @@ The performance suite measures 10k/50k directory listing, 10k/50k ordinary sorti
 
 ## Known architectural boundaries
 
-Directory listing still materializes a complete folder snapshot; it is not incremental/streaming. Search result memory and thumbnail caches remain bounded only by the existing service implementations. The embedded terminal and Git integrations are intentionally excluded from the active Core build; the external Terminal.app folder launcher remains active.
+Directory listing still materializes a complete FileItem snapshot and a sorted presentation snapshot; it is not yet progressively streamed into the UI. The filesystem enumerator no longer materializes a second full URL array, and active-folder polling stops above 2,000 entries. Search result memory remains bounded by service limits; thumbnails use the existing bounded cache. The embedded terminal is excluded; Git status and its panel are active. Git status is refreshed for the active tab and the Git panel performs repository operations only on explicit user actions.

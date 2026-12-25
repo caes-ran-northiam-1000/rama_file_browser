@@ -62,4 +62,31 @@ final class FileSystemServiceTests: XCTestCase {
         XCTAssertFalse(FileSystemError.permissionDenied(url).userMessage.isEmpty)
         XCTAssertFalse(FileSystemError.notFound(url).userMessage.isEmpty)
     }
+    func testListingEnumeratesOnlyDirectChildren() async throws {
+        let nestedFolder = root.appendingPathComponent("subfolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedFolder, withIntermediateDirectories: true)
+        try "nested".write(
+            to: nestedFolder.appendingPathComponent("inside.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let items = try await service.list(root, showHidden: false)
+        let names = Set(items.map(\.name))
+
+        XCTAssertTrue(names.contains("subfolder"))
+        XCTAssertFalse(names.contains("inside.txt"))
+    }
+
+    func testListingRejectsAFileAsTheRootLocation() async throws {
+        let file = root.appendingPathComponent("visible.txt")
+        try "file".write(to: file, atomically: true, encoding: .utf8)
+        do {
+            _ = try await service.list(file, showHidden: false)
+            XCTFail("A file cannot be enumerated as a directory.")
+        } catch let error as FileSystemError {
+            XCTAssertEqual(error, .unreadable(file))
+        }
+    }
+
 }

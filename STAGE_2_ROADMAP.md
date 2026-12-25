@@ -1,48 +1,39 @@
-# Stage 2 — Product completion roadmap
+# Stage 2 — Delivery record and remaining roadmap
 
-Stage 2 is intentionally not implemented in the Stage 1 commit. This file records the next development sequence for review before work begins.
+Stage 2 has been implemented on further_development. The items below separate source-level completion from verification and identify the work still outside the current implementation.
 
-## P0 — Data integrity and interaction completeness
+## Delivered in Stage 2
 
-1. **Asynchronous undo/redo correctness.** Replace the current one-way asynchronous UndoManager bridge with an explicit reversible operation model. Make undo/redo serialization, failure rollback, grouped multi-item actions and per-window ownership testable; never report an undo as complete while its filesystem mutation is still pending.
-2. **Stable folder identity for comments.** Move comments from canonical-path-only keys to stable folder identity (with path aliases/migration), so renaming or moving a containing folder does not orphan its notes. Preserve a recoverable migration path for existing Application Support and legacy .rbwm-comments records.
-3. **Complete tab/session restoration.** Persist the full TabSnapshot for recently closed tabs (navigation stacks, filters, selection and scroll anchor), add tab reordering and next/previous tab shortcuts, and handle corrupt/future session schemas with a visible recovery notice.
-4. **File-operation transaction reporting.** Give copy/move/rename/archive operations explicit per-item outcomes, recovery actions and durable logs. Strengthen cross-volume verification beyond size/entry counts where a correctness-sensitive mode is selected.
+- Git Core integration: re-enabled the existing Git service and panel; wired active-tab status, Git-aware sorting, folder/settings refresh, a configurable executable override, stage/unstage/commit, fast-forward-only pull and push. The embedded terminal remains intentionally excluded.
+- Undo/Redo: file operations now return reciprocal identity-checked inverses; native UndoManager registration waits for the file mutation and registers the opposite action before its synchronous callback returns. Grouped file/comment renames, batch rename, Trash, copy, move, create, duplicate and archive commands have regression coverage.
+- Folder comment identity: comments are keyed by device/inode/birth time; same-volume folder rename/move preserves the key, legacy path-keyed records migrate on first read, and cross-volume folder transfers relocate the private record with the transfer's undo/redo.
+- Tabs and sessions: schema v6 records full recently-closed tab snapshots, including navigation state, view/sort/filter, selection and scroll anchor. Tabs can be reordered from their context menu, and closed tabs can be reopened from the strip.
+- Gallery: implemented as a fourth view with a selected-item preview, metadata, lazy filmstrip thumbnails, Quick Look, keyboard stepping, context actions and folder drop support. It is available in menus/settings and on Command-4.
+- Batch and directory behavior: partial clipboard moves preserve failed items for retry; successful subsets are refreshed and recorded. Directory listing uses a cancellable lazy enumerator and no longer retains a second full URL array. Git status refresh now follows filesystem changes and executable setting changes.
 
-## P1 — Responsiveness at real-world scale
+## Remaining engineering work
 
-1. **Incremental directory model.** Replace full-directory materialization with a cancellable enumerator feeding bounded batches. Preserve folder-first ordering and selection by stable URL identity while supporting progressive sorting/filtering.
-2. **Virtualized list/grid and thumbnails.** Ensure only visible and near-visible rows/cards request thumbnails; use priority-aware prefetch, cache invalidation on file changes, and memory/latency instrumentation.
-3. **Adaptive filesystem observation.** Consolidate watcher notifications, polling fallback and app-originated operation notifications into one coalesced refresh pipeline. Avoid repeated full rescans on network, removable and very large volumes.
-4. **Operation-level progress and cancellation.** Add byte-level progress for large copies/archives, cancellation inside long-running work where safe, and resumable/cleanup states for interrupted operations.
+### P0 — Verification and recovery polish
 
-## P1 — Search and discovery
+1. Run the macOS 26 XcodeGen/lint/build/unit/UI suite on this branch and fix every failure. The connected GitHub run has not yet produced a retrievable passing result.
+2. Manually verify actual Git workflows against a disposable remote and a repository with staged, unstaged, untracked, renamed and conflicted files.
+3. Exercise Undo/Redo across multiple windows, failed restores, name collisions, cross-volume moves, and grouped batch renames with an interactive app window.
+4. Add a visible recovery notice when a corrupt or future-version window session is rejected, instead of silently starting a fresh session.
+5. Add next/previous-tab keyboard shortcuts and UI automation for reorder, reopen, session restoration and selection preservation.
 
-1. **Richer search semantics.** Add optional content search, explicit result ranking, exclusion/include scopes, and clear indication of Spotlight availability versus a successful zero-result search.
-2. **Unified saved-search model.** Make filters, scope, hidden-file settings and location/bookmark state fully reproducible from Smart Folders and search windows.
-3. **Navigation quality.** Add reliable Go to Folder validation on network and security-scoped paths, tab history restoration, and clear treatment for stale bookmarks and offline volumes.
+### P1 — Scale and observation
 
-## P2 — File management and professional workflows
+1. Progressive directory presentation: the enumerator is cancellable and avoids the intermediate URL array, but TabModel and content presentations still hold a complete FileItem array and sorted/filtered snapshots. Convert listing to bounded batches and design a UI update strategy that does not re-sort the whole accumulated set after every batch.
+2. Adaptive filesystem observation: consolidate watcher notifications, polling fallback and app-originated operation notifications; tune polling for removable/network volumes and very large directories.
+3. Byte-level operation progress: add progress for large copies/archives and safe cancellation/cleanup checkpoints without interrupting atomic rename/rollback steps.
+4. Search: consider opt-in content search, include/exclude scopes and ranking. Preserve filename-only local search as the fast/default mode.
 
-- Complete Gallery/preview mode with Quick Look-backed media navigation and clear package handling.
-- Add configurable columns, metadata sorting, file tags/labels where supported, duplicate detection and optional content hashing.
-- Improve batch rename with live preview, collision resolution, undo/redo and dry-run export.
-- Add copy/move conflict resolution choices (skip, replace with backup, keep both, compare) while retaining no-silent-overwrite defaults.
-- Add workspace presets (saved tab sets, sidebar visibility, view/sort/filter preferences) and optional per-folder presentation settings.
+### P2 — Optional integrations and distribution
 
-## P2 — Optional Developer Edition
+- The embedded terminal remains a deliberate Core exclusion. Reintroduce only as an optional Developer Edition PTY with process lifecycle, environment handling, permission prompts and session recovery.
+- Add optional duplicate detection/content hashing, Finder tag support and configurable columns only after their metadata costs are measured.
+- The current product is personal-use, ad-hoc signed, unsandboxed and not notarized. A public release requires one coherent Developer ID/hardened-runtime/notarization/sandbox/security-scoped-bookmark design; do not enable the sandbox without redesigning unrestricted filesystem and Quick Action access.
 
-- Re-enable Git only behind an explicit feature capability, with repository discovery, status refresh, stage/unstage/commit, fast-forward-only pull, push, conflict visibility and destructive-action safeguards.
-- Reintroduce an embedded terminal only as an opt-in integration with process lifecycle control, environment handling and clear permission boundaries. Keep the existing external Terminal launcher as the safe Core default.
-- Keep optional integrations isolated from file browsing so a broken integration cannot degrade core directory listing.
+## Exit criteria
 
-## P0 before any general distribution
-
-- Decide whether the product remains personal-use or becomes distributable.
-- For distribution, design Developer ID signing, hardened runtime, notarization, sandbox/security-scoped bookmark access and entitlement/privacy policy as one coherent change; do not simply switch sandboxing on while custom shell actions and unrestricted file access remain enabled.
-- Run VoiceOver, keyboard-only, Increase Contrast and Reduce Motion acceptance passes on supported macOS versions.
-- Establish reproducible reference-machine performance budgets and maintain xcresult artifacts for release candidates.
-
-## Stage 2 exit criteria
-
-Stage 2 should not be called complete until the P0 items have end-to-end tests, P1 performance has measured before/after results on 10k/50k and larger real folders, UI workflows are accessibility-verified, and the chosen distribution target has a signed release path.
+Do not call the app production-verified until CI passes on macOS 26, the manual Git/file-operation/VoiceOver/keyboard-only acceptance sweeps are recorded, 10k/50k performance results are retained, and the intended distribution/signing model is validated.

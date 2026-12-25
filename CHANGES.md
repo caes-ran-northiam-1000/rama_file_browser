@@ -1,5 +1,15 @@
 # Changes: hardening pass
 
+## Stage 2 — Integration and application completion
+
+- Reconnected the Git Core UI and service, active-tab status refresh, Git-aware list sorting, executable-path override and repository operation panel.
+- Upgraded recently-closed tabs to full snapshots; added reopen and tab reordering controls; bumped session schema to v6.
+- Replaced one-way file undo closures with identity-checked inverse commands for repeatable Undo/Redo. Batch rename and folder-comment moves now compose with file-operation undo.
+- Migrated comments from path-only keys to stable filesystem identity, including legacy path-store migration and cross-volume comment-record relocation.
+- Added Gallery mode with large preview, lazy thumbnail filmstrip, metadata, Quick Look and keyboard navigation.
+- Made folder listing use a cancellable direct-child enumerator without an intermediate full URL array; refreshed Git state on settings and folder-change notifications.
+- Preserved failed clipboard items after partial cut/move and tracked per-item success after partial duplicate/move/compress operations.
+
 ## Stage 1 — Core reliability and workflow
 
 - Fixed the Spotlight streaming parser so malformed UTF-8 filename records are consumed and skipped instead of leaving the reader's byte cursor stationary.

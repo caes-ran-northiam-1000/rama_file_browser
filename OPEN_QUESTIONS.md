@@ -2,7 +2,7 @@
 
 Q1: Are v1.0 screenshots ever a layout source? Default: no; v1.1 and the brief only. Status: resolved.
 Q2: Is the standard visible title bar exactly as intended? Default: yes (D2). Status: manual visual confirmation pending the v1.1 design reference.
-Q3: Are comments shared by default? Default: no. They live in a private per-Mac Application Support store, are not synced or committed, and are indexed by canonical folder path. Legacy in-folder .rbwm-comments files are read-only migration inputs. Status: resolved by D8.
+Q3: Are comments shared by default? Default: no. They live in a private per-Mac Application Support store, are not synced or committed, and are indexed by filesystem folder identity (device, inode and birth time). Legacy in-folder .rbwm-comments files are read-only migration inputs. Status: resolved by D8.
 Q4: Exact card colors and spacing? Default: semantic asset colors currently included. Status: compare against the missing design hex table/mockups before calling M2 visually signed off.
 Q5: Confirm toolbar glyphs and NAVIGATION header with the design. Status: implementation present; visual confirmation pending the reference.
 Q6: Does mdfind -interpret behave as expected on every supported macOS 26 installation? Default: use it and provide ordinary Spotlight name search plus local home-directory fallback. Status: verify manually on macOS 26.
@@ -13,6 +13,6 @@ Q10: Design v1.1 and Coding Agent Brief v3 were referenced but not present in th
 Q11: Large-folder performance and accessibility. Status: automated 10k/50k measurements and accessibility UI checks are now authored. Actual macOS CI artifacts, VoiceOver, Increase Contrast, Reduce Motion and keyboard-only manual sweeps remain pending.
 Q12: Distribution outside personal use. Default: no. Status: out of scope until signing, sandbox, hardened runtime, notarization and entitlement strategy are redesigned.
 Q13: Do any supported filesystems omit important metadata? Status: unknown/optional metadata is displayed as Unknown; verify network/removable volumes, APFS snapshots and permission-restricted paths manually.
-Q15: Does macOS 26 CI pass for the current further_development head? Status: push CI is enabled for this branch; review its result bundle before considering this revision verified. The 10k/50k performance job is manual opt-in.
+Q15: Does macOS 26 CI pass for the current further_development head? Status: the workflow is enabled for this branch, but the connected GitHub run has not yet produced a retrievable passing result; inspect its Xcode result bundle and all macOS tests before considering this revision verified. The 10k/50k performance job is manual opt-in.
 
 Q16: Does formula-neutralized CSV behave as text in the spreadsheet applications used on macOS? Status: regression tests cover formula-like leading values; manually verify Numbers and Excel import behavior.

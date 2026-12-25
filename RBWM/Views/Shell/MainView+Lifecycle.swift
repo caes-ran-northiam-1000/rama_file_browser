@@ -63,6 +63,15 @@ extension MainView {
             .onReceive(NotificationCenter.default.publisher(for: .rbwmGitStatusChanged)) { _ in
                 Task { await refreshGitStatus(for: selectedTab) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmGitSettingsChanged)) { _ in
+                Task { await refreshGitStatus(for: selectedTab) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmFolderContentsChanged)) { notification in
+                guard let changedFolder = notification.object as? URL,
+                      let activeFolder = folderURL(of: selectedTab),
+                      changedFolder.standardizedFileURL == activeFolder.standardizedFileURL else { return }
+                Task { await refreshGitStatus(for: selectedTab) }
+            }
     }
 
     func attachActivityTask<V: View>(to view: V) -> some View {
@@ -145,6 +154,7 @@ extension MainView {
             await load(tab, recordRecent: false)
             guard !Task.isCancelled else { return }
             await refreshComments(for: folder)
+            await refreshGitStatus(for: tab)
         }
     }
 

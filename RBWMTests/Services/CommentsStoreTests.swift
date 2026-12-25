@@ -253,4 +253,36 @@ final class CommentsStoreTests: XCTestCase {
         XCTAssertEqual(destinationComments.items["b.txt"]?.first?.text, "Destination")
     }
 
+    func testCommentsFollowSameVolumeFolderRename() async throws {
+        let parent = folder.deletingLastPathComponent()
+        let renamed = parent.appendingPathComponent("rbwm-comments-renamed-\\(UUID().uuidString)", isDirectory: true)
+        try await store.addComment(makeComment("Folder note"), toItemNamed: "inside.txt", in: folder)
+        let originalStoreURL = store.fileURL(in: folder)
+
+        try FileManager.default.moveItem(at: folder, to: renamed)
+        let loaded = try await store.load(in: renamed)
+
+        XCTAssertEqual(store.fileURL(in: renamed), originalStoreURL)
+        XCTAssertEqual(loaded.items["inside.txt"]?.first?.text, "Folder note")
+        try FileManager.default.moveItem(at: renamed, to: folder)
+    }
+
+    func testOldCanonicalPathStoreMigratesToStableIdentityOnRead() async throws {
+        try await store.addComment(makeComment("Legacy private record"), toItemNamed: "inside.txt", in: folder)
+        let identityURL = store.fileURL(in: folder)
+        let canonicalPath = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        let hash = canonicalPath.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { partial, byte in
+            (partial ^ UInt64(byte)) &* 1_099_511_628_211
+        }
+        let oldPathURL = storeRoot.appendingPathComponent(String(format: "%016llx", hash) + ".json")
+        try FileManager.default.copyItem(at: identityURL, to: oldPathURL)
+        try FileManager.default.removeItem(at: identityURL)
+
+        let loaded = try await store.load(in: folder)
+
+        XCTAssertEqual(loaded.items["inside.txt"]?.first?.text, "Legacy private record")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: identityURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldPathURL.path))
+    }
+
 }

@@ -6,19 +6,20 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 
 - Multi-tab browser with back/forward/up navigation, per-tab view/sort/filter state and session restoration.
 - Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents and Smart Folders.
-- Grid, List, Columns and Gallery views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls.
+- Grid, List, Columns and Gallery views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls. Gallery provides a large selected-item preview, lazy thumbnail filmstrip, metadata, keyboard stepping and Quick Look.
 - File operations: create folder/file, rename, preview-first batch rename, duplicate, copy/move, Finder Bin, name-collision handling, staged rename rollback and native UndoManager integration.
 - Rich Get Info metadata: type/UTI, logical and allocated size, creation/modification/access dates, owner/group, POSIX permissions, volume, inode/link count, read/write/execute access and symbolic-link destination when available.
 - Debounced folder watching for changes made outside RBWM.
 - Local search in the current folder, recursively, and through Spotlight; type/date/size/comment filters; persistent Smart Folders preserve query and filter settings.
-- Per-folder item comments with replies, owner-only edit/delete, cross-process file locking and item-rename migration. Comment data is held in a private per-Mac Application Support store, not written into browsed folders.
+- Per-folder item comments with replies, owner-only edit/delete, cross-process file locking, item-rename migration and folder identity that survives same-volume renames. Comment data is held in a private per-Mac Application Support store, not written into browsed folders.
+- Git repository status and a right-side Git panel with branch/upstream state, change lists, stage/unstage, commit, fast-forward-only pull and push. Git commands are explicit user actions; status refresh is scoped to the active folder.
 - Activity history with up to 500 local events, search/type filters, CSV export and explicit clear action.
 - Open the active folder in macOS Terminal from the top toolbar using the system `open` application.
 - Custom Quick Actions, operation progress/cancellation, Finder Services and URL/file opening.
 
 ## Temporarily disabled integrations
 
-RBWM Core does not include SwiftTerm in the generated Xcode project and does not run Git status scans, repository discovery or Git polling. The embedded terminal drawer and Git UI are disabled. The separate toolbar `T` action remains available: it opens the selected tab's folder in macOS Terminal through `/usr/bin/open`, passing the folder path as its own process argument. Implementation sources for the embedded terminal and Git panel remain available for a later Developer Edition but are excluded from the active target. Previously saved Git sort/filter preferences are ignored while Git is disabled, so they cannot hide browser results.
+RBWM Core includes the Git status service and Git panel. Repository status is loaded for the active tab and refreshed after folder changes, explicit Git actions and executable-path setting changes. The Git executable can be auto-detected or explicitly selected in Settings. Git network operations such as Pull and Push run only after an explicit user action. The embedded SwiftTerm terminal drawer remains excluded; the toolbar `T` action opens the active folder in Terminal.app through `/usr/bin/open`, passing the folder path as a separate argument.
 
 RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory listing, search, metadata retrieval and browser filtering/sorting run as background or cancellable work. Thumbnails use a bounded cache and cancellation. Directory listing currently returns a complete folder snapshot rather than streaming rows; the large-directory benchmarks measure current behavior but do not imply incremental loading. Filtering precomputes calendar boundaries per listing, and Git-status sorting precomputes each row's rank before sorting.
 
@@ -60,7 +61,7 @@ Xcode products are placed under build/<Configuration>/; the Debug app is build/D
 
 RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no App Store distribution, no notarization, App Sandbox disabled and Hardened Runtime disabled. It is not configured as a generally distributable signed product.
 
-- Preferences and per-window sessions are stored in UserDefaults. Session schema v5 persists ordinary tab state and migrates earlier single- and dual-pane sessions.
+- Preferences and per-window sessions are stored in UserDefaults. Session schema v6 persists ordinary tab state, full recently-closed tab snapshots and tab order, and migrates earlier single- and dual-pane sessions.
 - Recents, favorites, Smart Folders and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.
 - Comments are stored as versioned JSON under ~/Library/Application Support/RBWM/Comments, keyed by filesystem identity (device, inode and birth time) so same-volume folder renames and moves preserve them. Older path-keyed records migrate on first read. A private advisory lock under Application Support serializes cooperating RBWM processes; no comment or lock files are created in browsed folders. Legacy .rbwm-comments files are read for migration and are never deleted.
 - Metadata inspection reads filesystem metadata only; it does not read document content.
@@ -72,11 +73,11 @@ The toolbar and folder context-menu Terminal actions open Terminal.app at the ac
 
 ## Important behavior and current boundaries
 
-- The embedded terminal drawer and Git operations are intentionally unavailable in RBWM Core. The top-toolbar `T` action and folder context menus open Terminal.app externally at the selected folder.
+- The embedded terminal drawer remains intentionally unavailable in Core. The top-toolbar `T` action and folder context menus open Terminal.app externally at the selected folder. Git status and the Git panel are enabled in Core; the configured executable path takes priority over auto-detection.
 - Batch rename validates every target before mutation, stages items through unique temporary names to support swaps, and attempts rollback on failure. Associated comments are migrated as one locked transaction and participate in undo.
 - Compression is staged under a unique temporary name and finalized only after the archive tool succeeds; it does not overwrite a destination created during compression.
 - Some metadata fields (notably access date, volume, inode and ownership) are filesystem-dependent and may be unavailable on network, removable, APFS snapshots or permission-restricted volumes.
-- Comments are keyed by canonical folder path and item name in a private store on this Mac. Renaming or batch-renaming an item within the same folder migrates its comment key and participates in undo. Renaming or moving the containing folder changes its canonical path and currently detaches its previous comments; folder-identity migration is a planned refinement. Comments do not sync or travel with Git. Legacy .rbwm-comments files are migration inputs only.
+- Comments are keyed by filesystem folder identity (device, inode and birth time) and item name in a private store on this Mac. Same-volume folder renames/moves preserve the key; cross-volume folder transfers relocate the private record as part of the move transaction and its undo/redo. Legacy canonical-path records migrate on first access, and legacy .rbwm-comments files remain read-only migration inputs. Comments do not sync or travel with Git.
 - Global search uses macOS Spotlight (mdfind). A successful zero-result query remains empty; the app falls back to a local home-directory walk only when Spotlight cannot run or returns an error. Spotlight's `-interpret` behavior still needs manual validation on the target macOS installation.
 - The design reference rbwm_file_browser_design.txt v1.1 and Coding Agent Brief v3 were referenced by original notes but were not included in the supplied project. Exact pixel-level design comparison therefore remains a manual task once those references are available.
 

@@ -26,10 +26,10 @@ enum CommentsError: Error, Equatable, Sendable {
     }
 }
 
-/// Reads and writes comments in a private store under Application Support, one file per folder, keyed by
-/// the folder's canonical path. Browsed folders never receive a comments file. A legacy `.rbwm-comments` file
-/// is read once when no private file exists yet, and it is copied into the private store on the next write.
-/// Legacy files are never deleted.
+/// Reads and writes comments in private Application Support, keyed by filesystem folder identity.
+/// Device, inode and creation time keep the key stable across same-volume folder renames and moves.
+/// Older canonical-path records and legacy `.rbwm-comments` files remain readable and migrate without
+/// deleting the original legacy file. New writes never touch browsed folders.
 actor CommentsStore {
     /// Name of the legacy in-folder file. Read for migration only.
     static let fileName = ".rbwm-comments"
@@ -50,7 +50,7 @@ actor CommentsStore {
 
     /// The private store file for a folder. Nonisolated so views can name it for "Reveal in Finder".
     nonisolated func fileURL(in directory: URL) -> URL {
-        storeDirectory.appendingPathComponent(Self.digest(for: Self.canonicalPath(directory)) + ".json")
+        storeDirectory.appendingPathComponent(Self.storeKey(for: directory) + ".json")
     }
 
     func load(in directory: URL) throws -> CommentsFile {
@@ -194,10 +194,13 @@ actor CommentsStore {
             throw CommentsError.writeFailed(lockDirectory)
         }
 
-        let lockKeys = [source.lastPathComponent, destination.lastPathComponent].sorted()
+        let lockKeys = [
+            source.deletingPathExtension().lastPathComponent,
+            destination.deletingPathExtension().lastPathComponent
+        ].sorted()
         var descriptors: [Int32] = []
-        for key in lockKeys {
-            let lockURL = lockDirectory.appendingPathComponent(key + ".move.lock")
+        for key in Set(lockKeys).sorted() {
+            let lockURL = lockDirectory.appendingPathComponent(key + ".lock")
             let descriptor = lockURL.path.withCString { path in
                 Darwin.open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_EXLOCK, mode_t(0o600))
             }
@@ -221,36 +224,66 @@ actor CommentsStore {
 
     private func readUnlocked(in directory: URL) throws -> CommentsFile {
         let url = fileURL(in: directory)
-        lastError = nil
+        let previousPathURL = Self.previousPathStoreURL(in: directory, storeDirectory: storeDirectory)
         let legacyURL = directory.appendingPathComponent(Self.fileName)
-        let source = FileManager.default.fileExists(atPath: url.path) ? url : legacyURL
+        lastError = nil
+
+        let source: URL
+        if FileManager.default.fileExists(atPath: url.path) {
+            source = url
+        } else if previousPathURL != url, FileManager.default.fileExists(atPath: previousPathURL.path) {
+            source = previousPathURL
+        } else {
+            source = legacyURL
+        }
         guard FileManager.default.fileExists(atPath: source.path) else { return CommentsFile() }
+
         do {
             let file = try Self.makeDecoder().decode(CommentsFile.self, from: Data(contentsOf: source))
-            guard file.version == Self.currentVersion else { throw CommentsError.unreadable(url) }
+            guard file.version == Self.currentVersion else { throw CommentsError.unreadable(source) }
+
+            // Upgrade old canonical-path records on first read. Preserve the old copy if
+            // the new write fails, so a later launch can retry the migration safely.
+            if source == previousPathURL, source != url {
+                do {
+                    try Self.persist(file, to: url, storeDirectory: storeDirectory)
+                    try FileManager.default.removeItem(at: source)
+                } catch {
+                    Self.logger.error("Could not migrate path-keyed comments to stable folder identity")
+                }
+            }
             return file
         } catch {
             Self.logger.error("Comments file could not be decoded")
-            lastError = .unreadable(url)
-            throw CommentsError.unreadable(url)
+            lastError = .unreadable(source)
+            throw CommentsError.unreadable(source)
         }
     }
 
     private func writeUnlocked(_ file: CommentsFile, in directory: URL) throws {
         let url = fileURL(in: directory)
         do {
-            try FileManager.default.createDirectory(
-                at: storeDirectory,
-                withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
-            )
-            let data = try Self.makeEncoder().encode(file)
-            try data.write(to: url, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            try Self.persist(file, to: url, storeDirectory: storeDirectory)
         } catch {
             Self.logger.error("Comments could not be written")
             throw CommentsError.writeFailed(url)
         }
+    }
+
+    private nonisolated static func persist(
+        _ file: CommentsFile,
+        to url: URL,
+        storeDirectory: URL
+    ) throws {
+        try FileManager.default.createDirectory(
+            at: storeDirectory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let data = try makeEncoder().encode(file)
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: storeDirectory.path)
     }
 
     /// Open obtains a flock-style advisory lock atomically. The lock file lives in the private store,
@@ -266,36 +299,71 @@ actor CommentsStore {
         } catch {
             throw CommentsError.writeFailed(lockDirectory)
         }
-        let lockURL = lockDirectory.appendingPathComponent(Self.digest(for: Self.canonicalPath(directory)) + ".lock")
+        let lockKeys = Set([
+            Self.storeKey(for: directory),
+            Self.digest(for: Self.canonicalPath(directory))
+        ]).sorted()
         let lockFlag = exclusive ? O_EXLOCK : O_SHLOCK
-        let descriptor = lockURL.path.withCString { path in
-            Darwin.open(path, O_CREAT | O_RDWR | O_CLOEXEC | lockFlag, mode_t(0o600))
+        var descriptors: [Int32] = []
+        for key in lockKeys {
+            let lockURL = lockDirectory.appendingPathComponent(key + ".lock")
+            let descriptor = lockURL.path.withCString { path in
+                Darwin.open(path, O_CREAT | O_RDWR | O_CLOEXEC | lockFlag, mode_t(0o600))
+            }
+            guard descriptor >= 0 else {
+                descriptors.forEach { _ = Darwin.close($0) }
+                throw CommentsError.writeFailed(lockURL)
+            }
+            descriptors.append(descriptor)
         }
-        guard descriptor >= 0 else { throw CommentsError.writeFailed(lockURL) }
-        defer { _ = Darwin.close(descriptor) }
+        defer { descriptors.forEach { _ = Darwin.close($0) } }
         return try body()
     }
 
-    private static func canonicalPath(_ directory: URL) -> String {
+    private nonisolated static func canonicalPath(_ directory: URL) -> String {
         directory.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    /// Stable FNV-1a path hash: unlike Swift's randomized hashValue, this is shared by processes.
-    private static func digest(for canonicalPath: String) -> String {
-        let hash = canonicalPath.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { partial, byte in
+    /// Includes birth time so a reused inode cannot inherit comments from a deleted folder.
+    private nonisolated static func folderIdentity(for directory: URL) -> String? {
+        let path = canonicalPath(directory)
+        var info = stat()
+        guard path.withCString({ lstat($0, &info) }) == 0 else { return nil }
+        let birth = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_birthtimespec.tv_nsec)
+        return "\(info.st_dev):\(info.st_ino):\(birth)"
+    }
+
+    private nonisolated static func storeKey(for directory: URL) -> String {
+        if let identity = folderIdentity(for: directory) {
+            return "folder-" + digest(for: identity)
+        }
+        return "path-" + digest(for: canonicalPath(directory))
+    }
+
+    private nonisolated static func previousPathStoreURL(
+        in directory: URL,
+        storeDirectory: URL
+    ) -> URL {
+        storeDirectory.appendingPathComponent(digest(for: canonicalPath(directory)) + ".json")
+    }
+
+    /// Stable FNV-1a digest: unlike Swift's randomized hashValue, this is shared by processes.
+    private nonisolated static func digest(for value: String) -> String {
+        let hash = value.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { partial, byte in
             (partial ^ UInt64(byte)) &* 1_099_511_628_211
         }
         return String(format: "%016llx", hash)
     }
 
-    private static func makeEncoder() -> JSONEncoder {
+    private nonisolated static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }
 
-    private static func makeDecoder() -> JSONDecoder {
+    private nonisolated static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder

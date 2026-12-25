@@ -2,13 +2,13 @@
 
 Format: Dxx: title. Context. Decision. Consequences.
 
-D1  Distribution: personal use on the owner's Mac only. No App Store, no notarization. Ad-hoc/local signing. Hardened Runtime OFF. App Sandbox OFF for the current direct-filesystem and trusted user-authored Quick Action model; the embedded terminal and Git are disabled in Core. Revisit signing, sandbox and entitlements before distribution changes.
+D1  Distribution: personal use on the owner's Mac only. No App Store, no notarization. Ad-hoc/local signing. Hardened Runtime OFF. App Sandbox OFF for the current direct-filesystem and trusted user-authored Quick Action model; Git status and the Git panel are enabled in Core, while the embedded terminal remains disabled. Revisit signing, sandbox and entitlements before distribution changes.
 D2  Title bar: standard and visible, not hidden. Confirm visually against the v1.1 design reference when supplied.
 D3  Git indicator: pill at the trailing end of the tab bar (branch, ahead/behind, state dot), shown only inside a repository.
 D4  Keyboard shortcuts are centralized in ShortcutRegistry. Tests assert that no combinations collide. Menu items consume the same registry values.
 D5  Grid uses separate Folders and Files sections.
 D6  Card size presets 1.0x / 1.5x / 2.0x. Corner presets 8 / 12 / 16 / 20; folders are +4 pt.
-D8  Comments are local to this Mac in private Application Support JSON, keyed by filesystem folder identity and item name. Item renames/batch renames migrate keys and are undo-aware. Renaming or moving the containing folder changes its key and currently detaches its comments; stable folder identity/migration is deferred. Comments are not synced or shared through Git. Legacy .rbwm-comments files are read for migration only and are never deleted.
+D8  Comments are local to this Mac in private Application Support JSON, keyed by filesystem folder identity and item name. Item renames/batch renames migrate keys and are undo-aware. Same-volume renames/moves preserve the comments key through device/inode/birth-time identity; cross-volume folder transfers relocate the private record as part of the undoable transfer transaction. Older canonical-path records migrate on first access. Comments are not synced or shared through Git. Legacy .rbwm-comments files are read for migration only and are never deleted.
 D9  Toolbar glyphs are sidebar toggle, View Options and Settings. SF Symbols: sidebar.left, slider.horizontal.3, gearshape.
 D10 NAVIGATION is a collapsible sidebar header row.
 D12 Text scaling is an in-app Text Size preference, applied through the rbwmTextScale environment value.
@@ -16,7 +16,7 @@ D13 Natural-language search (Cmd-Shift-F) runs in RBWM through Spotlight mdfind 
 D14  The embedded SwiftTerm PTY drawer is excluded from Core. A separate top-toolbar action opens Terminal.app at the active folder through `/usr/bin/open` with the folder path passed as a distinct argument; no shell command or automatic `cd` is constructed. Embedded PTY sessions, if reintroduced in a Developer Edition, need their own lifecycle decision.
 D15 Comments are oldest first. Edit and Delete are available only for comments authored by the current local user. Replies are one level deep.
 D16 Historical Developer Edition dependency: SwiftTerm 1.19.0. SwiftTerm is not an active Core target dependency; terminal source is retained but excluded. SwiftLint is a development tool, not a runtime dependency.
-D17 Git binary lookup: Xcode developer directory, /opt/homebrew/bin/git, /usr/local/bin/git, /usr/bin/git, then the Settings override.
+D17 Git binary lookup: an explicit Settings override takes priority; otherwise use Xcode developer directory, /opt/homebrew/bin/git, /usr/local/bin/git, then /usr/bin/git.
 D18 Discarding untracked files moves them to the Bin. RBWM never runs git clean.
 D19 Pull is fast-forward only.
 D20 Persistence uses JSON files plus UserDefaults. No database.

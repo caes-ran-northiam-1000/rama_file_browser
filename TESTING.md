@@ -83,12 +83,12 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M6 — Git
 
-- [x] Git integration is intentionally disabled in Core; no startup scans or automatic status polling.
-- [ ] Re-enable only as part of the Developer Edition.
-- [ ] Branch, upstream, ahead/behind, clean, changes and conflict states match Git CLI.
+- [ ] Git status refreshes when the active folder/tab, folder contents or configured executable changes.
+- [ ] Branch, upstream, ahead/behind, clean, staged, unstaged, untracked and conflict states match Git CLI.
 - [ ] Porcelain parsing covers modified, staged, untracked, renamed and conflicted paths.
 - [ ] Stage, Unstage, Commit, Pull --ff-only and Push are tested in a disposable local remote.
-- [ ] Discard tracked changes is confirmed and preserves staged state.
+- [ ] Discard tracked changes preserves staged state.
+- [ ] An explicit Git executable override takes priority; invalid paths produce a clear panel error.
 - [ ] Untracked discard moves to the Bin; git clean is never invoked.
 
 ## M7 — Comments
@@ -100,7 +100,9 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Multiple RBWM processes adding comments to the same folder do not lose updates.
 - [ ] Corrupt comments are not overwritten; Reveal in Finder is available.
 - [ ] Legacy in-folder .rbwm-comments data loads and is copied to the private store on the next write; the legacy file is preserved.
-- [ ] Renaming or moving a containing folder currently detaches comments, matching D8; verify no in-folder files are created by new writes.
+- [ ] Same-volume folder renames preserve comments through filesystem identity.
+- [ ] Cross-volume folder transfers relocate the private comments record and Undo/Redo moves it back without overwriting another record.
+- [ ] Older path-keyed Application Support records migrate on first read; legacy in-folder .rbwm-comments files remain preserved.
 - [ ] Read-only folders can still be browsed with comments panel closed.
 
 ## M8 — Menus and shortcuts
@@ -113,7 +115,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 ## M9 — Alternate views and sorting
 
 - [ ] Grid, List, Columns and Gallery work with mouse and keyboard; Gallery preview follows selection, metadata and Quick Look actions.
-- [ ] Sorting works for name, date, size and kind. Git status sort is hidden while Git is disabled.
+- [ ] Sorting works for name, date, size, kind and Git status when the active folder is in a repository.
 - [ ] Folders remain before files in ascending and descending order.
 - [ ] Selection and sort state survive tab switches and relaunch.
 
@@ -122,13 +124,13 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Current-folder and recursive search return the expected local results.
 - [ ] Hidden files follow the Show Hidden preference in browse and search.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
-- [ ] Type/date/size/comment filters combine as AND. Saved Git filters are ignored while Git is disabled.
+- [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.
 - [ ] Smart Folders survive relaunch, preserve query and filters, update by case-insensitive name and can be deleted.
 - [ ] Recents survive relaunch; stale bookmarks are pruned.
 
 ## M11 — Quick Actions, Activity and Settings
 
-- [ ] General, Appearance, Comments and Quick Actions settings persist; terminal/Git settings are hidden.
+- [ ] General, Appearance, Comments, Git executable path and Quick Actions settings persist; embedded terminal settings remain hidden in Core.
 - [ ] Changes to hidden files, text size, card size and corners apply to open windows.
 - [ ] Custom actions receive selected paths through the newline-delimited and JSON environment variables.
 - [ ] Activity History opens from Quick Actions and lists newest events first.

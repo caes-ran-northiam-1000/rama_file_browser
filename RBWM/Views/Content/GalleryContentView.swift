@@ -13,8 +13,8 @@ struct GalleryContentView: View {
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
     var onDrop: ([URL], URL) -> Void = { _, _ in }
 
-    @Environment(.rbwmTextScale) private var textScale
-    @Environment(.rbwmFontFace) private var fontFace
+    @Environment(\.rbwmTextScale) private var textScale
+    @Environment(\.rbwmFontFace) private var fontFace
     @State private var quickLookURL: URL?
     @FocusState private var galleryFocused: Bool
 

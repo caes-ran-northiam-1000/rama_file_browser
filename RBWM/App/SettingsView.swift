@@ -58,6 +58,7 @@ struct SettingsView: View {
                 Text("Grid").tag(ViewMode.grid.rawValue)
                 Text("List").tag(ViewMode.list.rawValue)
                 Text("Columns").tag(ViewMode.columns.rawValue)
+                Text("Gallery").tag(ViewMode.gallery.rawValue)
             }
             Toggle("Show hidden files", isOn: $showHidden)
             Text("RBWM stores preferences and local metadata in ~/Library/Application Support/RBWM. Your files remain in their original locations.")
@@ -82,7 +83,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("A native, local-first macOS file browser.")
                     .font(.headline)
-                Text("Browse and organize files with Grid, List and Columns views, search, filters, favorites and pinned items.")
+                Text("Browse and organize files with Grid, List, Columns and Gallery views, search, filters, favorites and pinned items.")
                 Text("Your files stay in their original locations. Preferences and browser metadata are stored locally; the app does not run background telemetry.")
                 Text("Requires macOS 26 or later.")
             }

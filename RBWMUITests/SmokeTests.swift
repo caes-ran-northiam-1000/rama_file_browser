@@ -202,4 +202,30 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["gallery.open"].exists)
     }
 
+    func testRecentlyClosedTabCanBeReopenedFromTabStrip() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-reopen-tab-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-rbwmStartFolder", folder.path]
+        app.launch()
+
+        let newTab = app.buttons["New tab"]
+        XCTAssertTrue(newTab.waitForExistence(timeout: 10))
+        newTab.click()
+        let closeTabs = app.buttons.matching(identifier: "Close tab")
+        XCTAssertEqual(closeTabs.count, 2)
+        closeTabs.element(boundBy: 1).click()
+
+        let reopen = app.buttons["Reopen closed tab"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 5))
+        reopen.click()
+        XCTAssertEqual(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")).count,
+            2
+        )
+    }
+
 }

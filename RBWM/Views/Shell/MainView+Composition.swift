@@ -34,7 +34,11 @@ extension MainView {
     }
 
     private var commentsTaskBrowserView: some View {
-        attachCommentsTask(to: directoryTaskBrowserView, current: selectedTab)
+        attachCommentsTask(to: gitTaskBrowserView, current: selectedTab)
+    }
+
+    private var gitTaskBrowserView: some View {
+        attachGitTask(to: directoryTaskBrowserView)
     }
 
     private var directoryTaskBrowserView: some View {
@@ -60,7 +64,7 @@ extension MainView {
     private var browserLayout: some View {
         let current = selectedTab
         return VStack(spacing: 0) {
-            StoreNoticeBanner(message: storeNotice)
+            StoreNoticeBanner(message: storeNotice ?? window.sessionRecoveryNotice)
             if let operationProgress = fileOperationCenter.progress {
                 FileOperationBanner(
                     progress: operationProgress,
@@ -79,7 +83,12 @@ extension MainView {
                     onToggleSidebar: { window.showSidebar.toggle() }
                 )
             }
-            BrowserTabStrip(window: window, onNewTab: addTab, onClose: closeTab)
+            BrowserTabStrip(
+                window: window,
+                onNewTab: addTab,
+                onClose: closeTab,
+                onReopen: { _ = window.restoreRecentlyClosed() }
+            )
             HStack(spacing: 0) {
                 if window.showSidebar {
                     ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {
@@ -184,6 +193,8 @@ extension MainView {
                 }
             },
             reopenTab: { _ = window.restoreRecentlyClosed() },
+            selectNextTab: { window.selectAdjacentTab(by: 1) },
+            selectPreviousTab: { window.selectAdjacentTab(by: -1) },
             newFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
             refresh: { Task { await load(current, recordRecent: false) } },
             goHome: { current.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
@@ -207,7 +218,7 @@ extension MainView {
             tab: tab,
             window: window,
             cardSize: window.cardSize,
-            gitStatus: nil,
+            gitStatus: gitStatus,
             commentedNames: commentedItemNames,
             onOpen: { open($0, in: tab) },
             onRefresh: { Task { await load(tab, recordRecent: false) } },

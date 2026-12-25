@@ -3,7 +3,8 @@ import XCTest
 @testable import RBWM
 
 final class SessionRecoveryCopyWriterTests: XCTestCase {
-    private var directory: URL!
+    private var directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("rbwm-recovery-export-initial", isDirectory: true)
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory

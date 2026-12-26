@@ -1,5 +1,14 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Full-stack integration follow-through
+
+- Promoted Finder tags into FileItem metadata and the shared filter pipeline; tag selection is OR within the Finder-tag group and AND across other filter groups.
+- Replaced concurrent file-operation rejection with a per-window FIFO queue, displayed queued counts, and retained pause/resume/cancel checkpoints between complete filesystem items.
+- Added focused-window command capabilities so menu commands disable when selection cardinality or folder destination requirements are not met.
+- Added cancellable folder storage breakdowns and exact-content duplicate discovery. Duplicate scanning streams SHA-256, verifies file identity and timestamps, excludes symlinks/hardlinks, applies a 100,000-file cap, and remains read-only.
+
+Latest macOS build/test verification is pending; source changes and regression tests are committed independently of any CI pass claim.
+
 ## 2026-12-27 — Integrated interaction and native file workflow pass
 
 - Fixed the strict Swift compiler error in the ejectable-volume sidebar indicator found by macOS CI run #155.

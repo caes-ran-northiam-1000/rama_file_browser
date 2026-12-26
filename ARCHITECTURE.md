@@ -70,7 +70,7 @@ The cancellable FolderSizeService walk counts logical bytes by file extension an
 
 ## Exact duplicate discovery
 
-DuplicateFileService first groups regular files by logical size, then streams SHA-256 over same-size candidates in 1 MiB chunks. It opens candidates with O_NOFOLLOW, verifies device/inode/size and modification/change timestamps around the read, skips symbolic links and packages, and de-duplicates hard links by device/inode. The scan is cancellable and capped at 100,000 examined regular files. The inspector sheet is read-only: it reports exact duplicate groups and estimated reclaimable logical bytes, and reveals paths in Finder without deleting or moving anything.
+DuplicateFileService first groups regular files by logical size, then streams SHA-256 over same-size candidates in 1 MiB chunks. It opens candidates with O_NOFOLLOW, verifies device/inode/size and modification/change timestamps around the read, skips symbolic links and packages, and de-duplicates hard links by device/inode. The scan is cancellable and capped at 100,000 examined regular files. The inspector sheet is read-only: it reports exact duplicate groups and additional duplicate logical bytes, and reveals paths in Finder without deleting or moving anything.
 
 ## Finder metadata and filters
 

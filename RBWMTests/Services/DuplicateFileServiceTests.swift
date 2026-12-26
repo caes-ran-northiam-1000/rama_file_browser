@@ -26,7 +26,7 @@ final class DuplicateFileServiceTests: XCTestCase {
         XCTAssertEqual(result.groups.count, 1)
         XCTAssertEqual(result.groups.first?.files.count, 2)
         XCTAssertEqual(result.groups.first?.sizePerFile, 9)
-        XCTAssertEqual(result.groups.first?.recoverableBytes, 9)
+        XCTAssertEqual(result.groups.first?.duplicateLogicalBytes, 9)
         XCTAssertEqual(Set(result.groups.first?.files.map(\.url) ?? []), Set([one, two]))
     }
 

@@ -51,7 +51,7 @@ struct DuplicateFilesSheet: View {
                 HStack(spacing: 14) {
                     summary("Groups", value: result.groups.count.formatted())
                     summary("Duplicate files", value: result.duplicateFileCount.formatted())
-                    summary("Potentially reclaimable", value: ByteFormat.string(from: result.recoverableBytes))
+                    summary("Duplicate logical bytes", value: ByteFormat.string(from: result.duplicateLogicalBytes))
                     Spacer(minLength: 0)
                 }
                 if result.wasTruncated {
@@ -101,7 +101,7 @@ struct DuplicateFilesSheet: View {
                                     Text("\(group.files.count) identical files")
                                     Spacer()
                                     Text("\(ByteFormat.string(from: group.sizePerFile)) each")
-                                    Text("· \(ByteFormat.string(from: group.recoverableBytes)) duplicate bytes")
+                                    Text("· \(ByteFormat.string(from: group.duplicateLogicalBytes)) additional logical bytes")
                                 }
                             }
                         }

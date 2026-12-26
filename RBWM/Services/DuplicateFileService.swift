@@ -17,7 +17,7 @@ struct DuplicateFileGroup: Identifiable, Equatable, Sendable {
 
     var id: String { digest }
 
-    var recoverableBytes: Int64 {
+    var duplicateLogicalBytes: Int64 {
         let duplicateCount = Int64(max(0, files.count - 1))
         let (bytes, overflow) = sizePerFile.multipliedReportingOverflow(by: duplicateCount)
         return overflow ? Int64.max : bytes
@@ -42,9 +42,9 @@ struct DuplicateScanResult: Equatable, Sendable {
         groups.reduce(0) { $0 + $1.files.count }
     }
 
-    var recoverableBytes: Int64 {
+    var duplicateLogicalBytes: Int64 {
         groups.reduce(Int64(0)) { total, group in
-            let (sum, overflow) = total.addingReportingOverflow(group.recoverableBytes)
+            let (sum, overflow) = total.addingReportingOverflow(group.duplicateLogicalBytes)
             return overflow ? Int64.max : sum
         }
     }
@@ -214,12 +214,12 @@ struct DuplicateFileService: Sendable {
                 }
             )
         }.sorted {
-            if $0.recoverableBytes == $1.recoverableBytes {
+            if $0.duplicateLogicalBytes == $1.duplicateLogicalBytes {
                 return ($0.files.first?.url.path ?? "").localizedStandardCompare(
                     $1.files.first?.url.path ?? ""
                 ) == .orderedAscending
             }
-            return $0.recoverableBytes > $1.recoverableBytes
+            return $0.duplicateLogicalBytes > $1.duplicateLogicalBytes
         }
         await onProgress(DuplicateScanProgress(
             examinedFiles: examinedFiles,

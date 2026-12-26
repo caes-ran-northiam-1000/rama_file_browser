@@ -34,66 +34,81 @@ struct DiagnosticsExportService: Sendable {
     }
 
     func snapshot() async -> DiagnosticsSnapshot {
-        var warnings: [String] = []
-        var activityCounts: [String: Int] = [:]
-        var activityCount = 0
-        var workspaceCount = 0
-        var searchCount = 0
-
-        do {
-            try await activityLog.load()
-            let entries = await activityLog.entries
-            activityCount = entries.count
-            for entry in entries {
-                activityCounts[entry.kind.rawValue, default: 0] += 1
-            }
-        } catch {
-            warnings.append("Activity summary unavailable")
-        }
-
-        do {
-            try await workspaceStore.load()
-            workspaceCount = await workspaceStore.workspaces.count
-        } catch {
-            warnings.append("Workspace summary unavailable")
-        }
-
-        do {
-            try await searchHistoryStore.load()
-            searchCount = await searchHistoryStore.entries.count
-        } catch {
-            warnings.append("Search history summary unavailable")
-        }
-
+        let activity = await activitySummary()
+        let workspaces = await workspaceSummary()
+        let searches = await searchSummary()
         let info = Bundle.main.infoDictionary ?? [:]
-        #if arch(arm64)
-        let architecture = "arm64"
-        #elseif arch(x86_64)
-        let architecture = "x86_64"
-        #else
-        let architecture = "unknown"
-        #endif
         return DiagnosticsSnapshot(
             generatedAt: Date(),
             appVersion: info["CFBundleShortVersionString"] as? String ?? "Unknown",
             appBuild: info["CFBundleVersion"] as? String ?? "Unknown",
             operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-            architecture: architecture,
+            architecture: Self.architecture,
             processorCount: ProcessInfo.processInfo.activeProcessorCount,
             physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory,
-            featureFlags: [
-                "comments": FeatureFlags.commentsEnabled,
-                "git": FeatureFlags.gitEnabled,
-                "search": FeatureFlags.searchEnabled,
-                "terminal": FeatureFlags.terminalEnabled,
-                "thumbnails": FeatureFlags.thumbnailsEnabled
-            ],
-            activityCount: activityCount,
-            activityCountsByKind: activityCounts,
-            savedWorkspaceCount: workspaceCount,
-            recentSearchCount: searchCount,
-            warnings: warnings
+            featureFlags: Self.featureFlags,
+            activityCount: activity.count,
+            activityCountsByKind: activity.countsByKind,
+            savedWorkspaceCount: workspaces.count,
+            recentSearchCount: searches.count,
+            warnings: [activity.warning, workspaces.warning, searches.warning].compactMap { $0 }
         )
+    }
+
+    private func activitySummary() async -> DiagnosticsActivitySummary {
+        do {
+            try await activityLog.load()
+            let entries = await activityLog.entries
+            var counts: [String: Int] = [:]
+            for entry in entries {
+                counts[entry.kind.rawValue, default: 0] += 1
+            }
+            return DiagnosticsActivitySummary(count: entries.count, countsByKind: counts, warning: nil)
+        } catch {
+            return DiagnosticsActivitySummary(
+                count: 0,
+                countsByKind: [:],
+                warning: "Activity summary unavailable"
+            )
+        }
+    }
+
+    private func workspaceSummary() async -> DiagnosticsCountSummary {
+        do {
+            try await workspaceStore.load()
+            return DiagnosticsCountSummary(count: await workspaceStore.workspaces.count, warning: nil)
+        } catch {
+            return DiagnosticsCountSummary(count: 0, warning: "Workspace summary unavailable")
+        }
+    }
+
+    private func searchSummary() async -> DiagnosticsCountSummary {
+        do {
+            try await searchHistoryStore.load()
+            return DiagnosticsCountSummary(count: await searchHistoryStore.entries.count, warning: nil)
+        } catch {
+            return DiagnosticsCountSummary(count: 0, warning: "Search history summary unavailable")
+        }
+    }
+
+    private static var architecture: String {
+        #if arch(arm64)
+        "arm64"
+        #elseif arch(x86_64)
+        "x86_64"
+        #else
+        "unknown"
+        #endif
+    }
+
+    private static var featureFlags: [String: Bool] {
+        [
+            "comments": FeatureFlags.commentsEnabled,
+            "git": FeatureFlags.gitEnabled,
+            "search": FeatureFlags.searchEnabled,
+            "terminal": FeatureFlags.terminalEnabled,
+            "thumbnails": FeatureFlags.thumbnailsEnabled
+        ]
     }
 
     func export(to destination: URL) async throws -> DiagnosticsSnapshot {
@@ -113,4 +128,15 @@ struct DiagnosticsExportService: Sendable {
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         return "RamaFileBrowser-Diagnostics-\(formatter.string(from: now)).json"
     }
+}
+
+private struct DiagnosticsCountSummary: Sendable {
+    let count: Int
+    let warning: String?
+}
+
+private struct DiagnosticsActivitySummary: Sendable {
+    let count: Int
+    let countsByKind: [String: Int]
+    let warning: String?
 }

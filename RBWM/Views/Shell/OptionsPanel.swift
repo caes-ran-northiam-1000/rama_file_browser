@@ -273,7 +273,6 @@ private struct PanelDivider: View {
     }
 }
 
-
 private struct WorkspaceNameSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var name: String

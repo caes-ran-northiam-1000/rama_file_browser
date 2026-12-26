@@ -565,5 +565,4 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(exportButton.isEnabled)
     }
 
-
 }

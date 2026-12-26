@@ -20,6 +20,26 @@ final class DiagnosticsExportServiceTests: XCTestCase {
         let activity = ActivityLog(store: persistence)
         let workspaces = WorkspaceStore(store: persistence)
         let searches = SearchHistoryStore(store: persistence)
+        try await seedPrivateData(activity: activity, workspaces: workspaces, searches: searches)
+
+        let service = DiagnosticsExportService(
+            activityLog: activity,
+            workspaceStore: workspaces,
+            searchHistoryStore: searches
+        )
+        let snapshot = await service.snapshot()
+        XCTAssertEqual(snapshot.activityCount, 1)
+        XCTAssertEqual(snapshot.activityCountsByKind["open"], 1)
+        XCTAssertEqual(snapshot.savedWorkspaceCount, 1)
+        XCTAssertEqual(snapshot.recentSearchCount, 1)
+        try assertNoPrivateMarkers(in: snapshot)
+    }
+
+    private func seedPrivateData(
+        activity: ActivityLog,
+        workspaces: WorkspaceStore,
+        searches: SearchHistoryStore
+    ) async throws {
         let privatePath = "/Users/private/CONFIDENTIAL-FILE-NAME.txt"
         try await activity.record(
             .open,
@@ -58,22 +78,14 @@ final class DiagnosticsExportServiceTests: XCTestCase {
             cardSize: .medium,
             cornerStyle: .medium
         ))
+    }
 
-        let service = DiagnosticsExportService(
-            activityLog: activity,
-            workspaceStore: workspaces,
-            searchHistoryStore: searches
-        )
-        let snapshot = await service.snapshot()
-        XCTAssertEqual(snapshot.activityCount, 1)
-        XCTAssertEqual(snapshot.activityCountsByKind["open"], 1)
-        XCTAssertEqual(snapshot.savedWorkspaceCount, 1)
-        XCTAssertEqual(snapshot.recentSearchCount, 1)
-
+    private func assertNoPrivateMarkers(in snapshot: DiagnosticsSnapshot) throws {
         let encoder = JSONEncoder()
-        let json = String(decoding: try encoder.encode(snapshot), as: UTF8.self)
+        let data = try encoder.encode(snapshot)
+        let json = try XCTUnwrap(String(bytes: data, encoding: .utf8))
         XCTAssertFalse(json.contains("CONFIDENTIAL"))
-        XCTAssertFalse(json.contains(privatePath))
+        XCTAssertFalse(json.contains("/Users/private/CONFIDENTIAL-FILE-NAME.txt"))
         XCTAssertFalse(json.contains("SECRET-SEARCH-ROOT"))
         XCTAssertFalse(json.contains("WORKSPACE-ROOT"))
         XCTAssertFalse(json.contains("Private project"))

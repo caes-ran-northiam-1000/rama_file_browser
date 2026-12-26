@@ -82,4 +82,45 @@ final class FileItemSortingTests: XCTestCase {
         XCTAssertEqual(sorted.map(\.name), ["modified.txt", "committed.txt", "clean.txt"])
     }
 
+    func testIncrementalMergeMatchesFullSortForEverySortDirection() {
+        let initial = [
+            folder("folder-z"),
+            file("file10.txt", size: 10, modified: Date(timeIntervalSince1970: 2_000)),
+            file("file2.txt", size: 2, modified: Date(timeIntervalSince1970: 1_000))
+        ]
+        let additions = [
+            file("file20.txt", size: 20, modified: Date(timeIntervalSince1970: 3_000)),
+            folder("folder-a"),
+            file("file1.txt", size: 1, modified: Date(timeIntervalSince1970: 500))
+        ]
+        let status = GitService.parseStatus(
+            "1 .M N... 100644 100644 100644 aaa bbb file10.txt\n? file20.txt\n",
+            root: PreviewFixtures.folderURL,
+            unpushedPaths: ["file2.txt"]
+        )
+
+        for key in SortKey.allCases {
+            for ascending in [true, false] {
+                let existingSorted = FileSort.sorted(
+                    initial, by: key, ascending: ascending, gitStatus: status
+                )
+                let merged = FileSort.merging(
+                    existingSorted,
+                    with: additions,
+                    by: key,
+                    ascending: ascending,
+                    gitStatus: status
+                )
+                let expected = FileSort.sorted(
+                    initial + additions, by: key, ascending: ascending, gitStatus: status
+                )
+                XCTAssertEqual(
+                    merged.map(\.url),
+                    expected.map(\.url),
+                    "Incremental merge differed for \(key), ascending=\(ascending)."
+                )
+            }
+        }
+    }
+
 }

@@ -104,6 +104,25 @@ final class TabModelTests: XCTestCase {
         XCTAssertEqual(tab.location, .search(query))
     }
 
+    func testAppendingItemsTracksBatchRangeAndReplacementClearsIt() {
+        let tab = makeTab()
+        let first = PreviewFixtures.makeItem(name: "first.txt")
+        let second = PreviewFixtures.makeItem(name: "second.txt")
+
+        tab.appendItems([first])
+        XCTAssertEqual(tab.appendedItemRange, 0..<1)
+        XCTAssertEqual(tab.contentRevision, 1)
+
+        tab.appendItems([second])
+        XCTAssertEqual(tab.appendedItemRange, 1..<2)
+        XCTAssertEqual(tab.contentRevision, 2)
+        XCTAssertEqual(tab.items.map(\.name), ["first.txt", "second.txt"])
+
+        tab.items = [first, second]
+        XCTAssertNil(tab.appendedItemRange)
+        XCTAssertEqual(tab.contentRevision, 3)
+    }
+
 }
 
 @MainActor

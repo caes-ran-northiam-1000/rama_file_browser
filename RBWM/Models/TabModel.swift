@@ -74,9 +74,14 @@ final class TabModel: Identifiable {
     var sortKey: SortKey = .name
     var sortAscending = true
     var items: [FileItem] = [] {
-        didSet { contentRevision += 1 }
+        didSet {
+            contentRevision += 1
+            appendedItemRange = isAppendingBatch ? oldValue.count..<items.count : nil
+        }
     }
     private(set) var contentRevision = 0
+    private(set) var appendedItemRange: Range<Int>?
+    @ObservationIgnored private var isAppendingBatch = false
     var selection: Set<FileItem.ID> = []
     var scrollAnchor: FileItem.ID?
     var filters = FilterSet()
@@ -102,6 +107,14 @@ final class TabModel: Identifiable {
         self.selection = snapshot.selection
         self.scrollAnchor = snapshot.scrollAnchor
         self.filters = snapshot.filters
+    }
+
+    /// Appends one enumerator batch and publishes the exact source range to the presentation layer.
+    func appendItems(_ batch: [FileItem]) {
+        guard !batch.isEmpty else { return }
+        isAppendingBatch = true
+        items.append(contentsOf: batch)
+        isAppendingBatch = false
     }
 
     var snapshot: TabSnapshot {

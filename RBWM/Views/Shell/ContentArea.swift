@@ -32,10 +32,21 @@ struct ContentArea: View {
         let filters: FilterSet
         let commentedNames: Set<String>
         let gitStatus: GitStatus?
+
+        func hasSamePresentationOptions(as other: PresentationKey) -> Bool {
+            tabID == other.tabID
+                && location == other.location
+                && sortKey == other.sortKey
+                && sortAscending == other.sortAscending
+                && filters == other.filters
+                && commentedNames == other.commentedNames
+                && gitStatus == other.gitStatus
+        }
     }
 
     private struct PreparedItems: Sendable {
         let key: PresentationKey
+        let sourceCount: Int
         let sorted: [FileItem]
         let folders: [FileItem]
         let files: [FileItem]
@@ -127,30 +138,68 @@ struct ContentArea: View {
         .task(id: presentationKey) {
             let key = presentationKey
             let items = tab.items
+            let previous = preparedItems
+            let appendedItems: [FileItem]? = {
+                guard let previous,
+                      previous.key.hasSamePresentationOptions(as: key),
+                      let range = tab.appendedItemRange,
+                      range.lowerBound == previous.sourceCount,
+                      range.upperBound == items.count else { return nil }
+                return Array(items[range])
+            }()
             let filters = tab.location == .pinned ? FilterSet() : tab.filters
             let activeGitStatus = FeatureFlags.gitEnabled ? gitStatus : nil
             let activeCommentedNames = tab.location == .pinned ? [] : effectiveCommentedNames
             let worker = Task.detached(priority: .utility) {
                 guard !Task.isCancelled else {
-                    return PreparedItems(key: key, sorted: [], folders: [], files: [])
+                    return PreparedItems(
+                        key: key, sourceCount: items.count, sorted: [], folders: [], files: []
+                    )
                 }
-                let filtered = FilterSetFiltering.apply(
-                    items,
-                    filters: filters,
-                    gitStatus: activeGitStatus,
-                    commentedNames: activeCommentedNames
-                )
-                guard !Task.isCancelled else {
-                    return PreparedItems(key: key, sorted: [], folders: [], files: [])
+
+                let sorted: [FileItem]
+                if let previous, let appendedItems {
+                    let filteredAdditions = FilterSetFiltering.apply(
+                        appendedItems,
+                        filters: filters,
+                        gitStatus: activeGitStatus,
+                        commentedNames: activeCommentedNames
+                    )
+                    guard !Task.isCancelled else {
+                        return PreparedItems(
+                            key: key, sourceCount: items.count, sorted: [], folders: [], files: []
+                        )
+                    }
+                    sorted = FileSort.merging(
+                        previous.sorted,
+                        with: filteredAdditions,
+                        by: key.sortKey,
+                        ascending: key.sortAscending,
+                        gitStatus: activeGitStatus
+                    )
+                } else {
+                    let filtered = FilterSetFiltering.apply(
+                        items,
+                        filters: filters,
+                        gitStatus: activeGitStatus,
+                        commentedNames: activeCommentedNames
+                    )
+                    guard !Task.isCancelled else {
+                        return PreparedItems(
+                            key: key, sourceCount: items.count, sorted: [], folders: [], files: []
+                        )
+                    }
+                    sorted = FileSort.sorted(
+                        filtered,
+                        by: key.sortKey,
+                        ascending: key.sortAscending,
+                        gitStatus: activeGitStatus
+                    )
                 }
-                let sorted = FileSort.sorted(
-                    filtered,
-                    by: key.sortKey,
-                    ascending: key.sortAscending,
-                    gitStatus: activeGitStatus
-                )
+
                 return PreparedItems(
                     key: key,
+                    sourceCount: items.count,
                     sorted: sorted,
                     folders: sorted.filter(\.isDirectory),
                     files: sorted.filter { !$0.isDirectory }

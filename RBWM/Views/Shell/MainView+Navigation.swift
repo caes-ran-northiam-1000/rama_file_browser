@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor
 private final class ProgressiveDirectoryLoad {
-    var items: [FileItem] = []
+    var pendingItems: [FileItem] = []
     var lastPublishedAt = ContinuousClock().now
     var hasPublishedInitialBatch = false
 }
@@ -289,7 +289,11 @@ extension MainView {
             let loadedItems = try await loadItems(for: requestedLocation, in: tab)
             guard !Task.isCancelled, tab.location == requestedLocation else { return }
             guard await retainSelection(in: tab, from: loadedItems, at: requestedLocation) else { return }
-            tab.items = loadedItems
+            if case .folder = requestedLocation {
+                // The streaming enumerator has already appended every batch to the tab.
+            } else {
+                tab.items = loadedItems
+            }
             tab.loadState = .loaded
             if let pendingURL = pendingQuickOpenSelectionURL,
                case .folder(let directory) = requestedLocation,
@@ -358,6 +362,7 @@ extension MainView {
         expectedLocation: Location
     ) async throws -> [FileItem] {
         let loadState = ProgressiveDirectoryLoad()
+        tab.items = []
         try await fileSystem.listBatches(
             directory,
             showHidden: window.showHidden,
@@ -365,17 +370,21 @@ extension MainView {
         ) { batch in
             try Task.checkCancellation()
             guard tab.location == expectedLocation else { throw CancellationError() }
-            loadState.items.append(contentsOf: batch)
+            loadState.pendingItems.append(contentsOf: batch)
             let now = ContinuousClock().now
             let shouldPublish = !loadState.hasPublishedInitialBatch
                 || loadState.lastPublishedAt.duration(to: now) >= .milliseconds(350)
             if shouldPublish {
-                tab.items = loadState.items
+                tab.appendItems(loadState.pendingItems)
+                loadState.pendingItems.removeAll(keepingCapacity: true)
                 loadState.hasPublishedInitialBatch = true
                 loadState.lastPublishedAt = now
             }
         }
-        return loadState.items
+        if !loadState.pendingItems.isEmpty {
+            tab.appendItems(loadState.pendingItems)
+        }
+        return tab.items
     }
 
     private func items(for location: Location) async throws -> [FileItem] {

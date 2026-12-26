@@ -90,6 +90,7 @@ struct DuplicateFileService: Sendable {
         }
     }
 
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
     private static func perform(
         _ directory: URL,
         onProgress: @escaping @MainActor @Sendable (DuplicateScanProgress) -> Void
@@ -174,7 +175,7 @@ struct DuplicateFileService: Sendable {
         var hashedFiles = 0
         var bytesRead: Int64 = 0
 
-        for sizeCandidates in candidatesBySize.values where sizeCandidates.count > 1 {
+        for sizeCandidates in candidatesBySize.values where uniqueIdentityCount(sizeCandidates) > 1 {
             var seenIdentities = Set<String>()
             for candidate in sizeCandidates {
                 try Task.checkCancellation()
@@ -238,9 +239,13 @@ struct DuplicateFileService: Sendable {
 
     private static func candidateCount(in values: [Int64: [Candidate]]) -> Int {
         values.values.reduce(0) { total, candidates in
-            guard candidates.count > 1 else { return total }
-            return total + candidates.count
+            let uniqueCount = uniqueIdentityCount(candidates)
+            return uniqueCount > 1 ? total + uniqueCount : total
         }
+    }
+
+    private static func uniqueIdentityCount(_ candidates: [Candidate]) -> Int {
+        Set(candidates.map { "\($0.device):\($0.inode)" }).count
     }
 
     private static func hash(_ candidate: Candidate) throws -> (String, Int64)? {

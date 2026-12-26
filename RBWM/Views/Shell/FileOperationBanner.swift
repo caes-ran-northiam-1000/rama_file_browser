@@ -47,7 +47,7 @@ struct FileOperationBanner: View {
         .background(Color.cardBackground)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .rbwmAnimate(
-            (progress.completed, progress.processed, progress.fractionCompleted),
+            "\(progress.completed)|\(progress.processed)|\(progress.fractionCompleted)",
             using: RBWMMotion.selection
         )
     }

@@ -74,16 +74,19 @@ struct ActivityHistoryView: View {
                         ? "Actions in this window will appear here."
                         : "Try another search or activity type."
                 )
+                .transition(.opacity)
             } else {
                 List(filteredEntries) { entry in
                     activityRow(entry)
                         .padding(.vertical, 4)
                 }
                 .listStyle(.inset)
+                .transition(.opacity)
             }
         }
         .padding(16)
         .frame(minWidth: 700, minHeight: 560)
+        .rbwmAnimate(filteredEntries.isEmpty, using: RBWMMotion.content)
         .confirmationDialog(
             "Clear all activity history?",
             isPresented: $isClearConfirmationPresented,

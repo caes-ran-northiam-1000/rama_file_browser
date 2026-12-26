@@ -45,5 +45,9 @@ struct FileOperationBanner: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(Color.cardBackground)
+        .rbwmAnimate(
+            (progress.completed, progress.processed, progress.fractionCompleted),
+            using: RBWMMotion.selection
+        )
     }
 }

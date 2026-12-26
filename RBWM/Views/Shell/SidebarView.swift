@@ -131,7 +131,7 @@ struct SidebarView: View {
             .padding(8)
         }
         .rbwmAnimate(
-            (navigationExpanded, devicesExpanded, ramaExpanded, favoritesExpanded, recentExpanded),
+            "\(navigationExpanded)|\(devicesExpanded)|\(ramaExpanded)|\(favoritesExpanded)|\(recentExpanded)",
             using: RBWMMotion.disclosure
         )
         .background(

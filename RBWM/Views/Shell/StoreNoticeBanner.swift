@@ -36,7 +36,7 @@ struct StoreNoticeBanner: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .rbwmAnimate((message, dismissed), using: RBWMMotion.feedback)
+        .rbwmAnimate("\(message ?? "")|\(dismissed)", using: RBWMMotion.feedback)
         .onChange(of: message) { _, _ in
             dismissed = false
         }

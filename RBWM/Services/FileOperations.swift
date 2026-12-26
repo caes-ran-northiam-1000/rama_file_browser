@@ -278,23 +278,29 @@ struct FileOperations: Sendable {
 
     func transfer(_ url: URL, into folder: URL, copy: Bool) throws -> URL {
         try Self.validateTransfer(url, into: folder)
-        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
-        let name = uniqueName(url.lastPathComponent, existing: existing)
-        let destination = folder.appendingPathComponent(name)
         let sameVolume = try Self.isSameVolume(url, folder)
-        if copy || !sameVolume {
-            try Self.copyItemSafely(url, to: destination, verify: !copy)
-            if copy { return destination }
-            // Preserve both copies if the original cannot be sent to the Bin.
+        var collisionRetries = 0
+        while true {
+            let destination = try Self.uniqueDestination(for: url, in: folder)
             do {
-                _ = try trash(url)
-            } catch {
-                throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
+                if copy || !sameVolume {
+                    try Self.copyItemSafely(url, to: destination, verify: !copy)
+                    if copy { return destination }
+                    // Preserve both copies if the original cannot be sent to the Bin.
+                    do {
+                        _ = try trash(url)
+                    } catch {
+                        throw FileOperationError.copiedButOriginalKept(url.lastPathComponent)
+                    }
+                    return destination
+                }
+                try Self.moveWithoutReplacing(url, to: destination)
+                return destination
+            } catch FileOperationError.nameInUse(let name) {
+                guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
+                collisionRetries += 1
             }
-            return destination
         }
-        try Self.moveWithoutReplacing(url, to: destination)
-        return destination
     }
 
     /// Moves `source` to `destination` only if nothing exists there. On one volume the check and the move are
@@ -523,12 +529,20 @@ struct FileOperations: Sendable {
 
     func transferUndoable(_ url: URL, into folder: URL, copy: Bool) throws -> (URL, UndoableOperation) {
         try Self.validateTransfer(url, into: folder)
-        if copy {
-            return try copyUndoable(url, into: folder)
+        var collisionRetries = 0
+        while true {
+            do {
+                if copy {
+                    return try copyUndoable(url, into: folder)
+                }
+                return try Self.isSameVolume(url, folder)
+                    ? moveOnSameVolumeUndoable(url, into: folder)
+                    : moveAcrossVolumesUndoable(url, into: folder)
+            } catch FileOperationError.nameInUse(let name) {
+                guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
+                collisionRetries += 1
+            }
         }
-        return try Self.isSameVolume(url, folder)
-            ? moveOnSameVolumeUndoable(url, into: folder)
-            : moveAcrossVolumesUndoable(url, into: folder)
     }
 
     private func copyUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
@@ -629,8 +643,12 @@ struct FileOperations: Sendable {
     }
 
     private static func uniqueDestination(for url: URL, in folder: URL) throws -> URL {
-        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
-        let name = uniqueName(url.lastPathComponent, existing: existing)
+        var existing = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        var name = uniqueName(url.lastPathComponent, existing: existing)
+        while FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
+            existing.insert(name)
+            name = uniqueName(url.lastPathComponent, existing: existing)
+        }
         return folder.appendingPathComponent(name)
     }
 

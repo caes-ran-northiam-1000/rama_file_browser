@@ -73,7 +73,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 ## M4 — File operations
 
 - [ ] Create, rename, duplicate, copy, move and Bin actions work.
-- [ ] Name collisions never overwrite existing data.
+- [ ] Name collisions never overwrite existing data; case-only collisions are handled correctly on case-sensitive and case-insensitive volumes.
+- [ ] Simulate a publication race where a destination appears after enumeration; verify the transfer retries with a new name and preserves both the competing item and source.
 - [ ] Same-volume and cross-volume transfer behavior is verified with real volumes.
 - [ ] A failed batch-rename finalization restores swaps/cycles without leaving temporary files.
 - [ ] Undo restores operations or explains when a restore path is blocked by a collision.

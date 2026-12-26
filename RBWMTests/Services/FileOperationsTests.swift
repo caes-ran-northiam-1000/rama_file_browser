@@ -158,6 +158,23 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(result.lastPathComponent, "report copy.pdf")
     }
 
+    func testTransferAvoidsCaseInsensitiveNameCollisions() throws {
+        let source = try makeFile("report.pdf")
+        let destinationFolder = root.appendingPathComponent("case-insensitive-dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        _ = try makeFile("report.pdf", in: destinationFolder)
+        _ = try makeFile("Report copy.pdf", in: destinationFolder)
+
+        let lowerCandidate = destinationFolder.appendingPathComponent("report copy.pdf")
+        let caseInsensitiveCollision = FileManager.default.fileExists(atPath: lowerCandidate.path)
+        let result = try operations.transfer(source, into: destinationFolder, copy: true)
+        XCTAssertEqual(
+            result.lastPathComponent,
+            caseInsensitiveCollision ? "report copy 2.pdf" : "report copy.pdf"
+        )
+        XCTAssertEqual(try Data(contentsOf: result), try Data(contentsOf: source))
+    }
+
     func testUniqueNameKeepsExtensionAndCountsCopies() {
         XCTAssertEqual(uniqueName("notes.pdf", existing: []), "notes.pdf")
         XCTAssertEqual(uniqueName("notes.pdf", existing: ["notes.pdf"]), "notes copy.pdf")

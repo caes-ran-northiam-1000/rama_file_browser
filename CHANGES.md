@@ -6,6 +6,9 @@
 - Replaced concurrent file-operation rejection with a per-window FIFO queue, displayed queued counts, and retained pause/resume/cancel checkpoints between complete filesystem items.
 - Added focused-window command capabilities so menu commands disable when selection cardinality or folder destination requirements are not met.
 - Added cancellable folder storage breakdowns and exact-content duplicate discovery. Duplicate scanning streams SHA-256, verifies file identity and timestamps, excludes symlinks/hardlinks, applies a 100,000-file cap, and remains read-only.
+- Added Finder-tag context-menu refresh and local Activity History recording after tag mutations.
+- Added safe case-aware transfer-name allocation and bounded retry for no-replace publication races; case-sensitive and case-insensitive behavior now has regression coverage.
+- Added a read-only duplicate results sheet that estimates additional logical bytes rather than promising physical space recovery.
 
 Latest macOS build/test verification is pending; source changes and regression tests are committed independently of any CI pass claim.
 

@@ -11,7 +11,7 @@ struct SquircleCard: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background(fill, in: shape)
-            .rbwmAnimate((isSelected, isHovered), using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
+            .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
             .overlay {
                 if isSelected {
                     shape.strokeBorder(Color.themeAccent.opacity(0.9), lineWidth: 1.5)

@@ -130,12 +130,12 @@ struct DeveloperSearchQuery: Equatable, Sendable {
         return tokens
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
     private static func globMatches(_ pattern: String, _ value: String) -> Bool {
         let patternCharacters = Array(pattern.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
         let valueCharacters = Array(value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
         var memo: [UInt64: Bool] = [:]
 
+        // swiftlint:disable:next cyclomatic_complexity
         func match(_ patternIndex: Int, _ valueIndex: Int) -> Bool {
             let key = (UInt64(patternIndex) << 32) | UInt64(valueIndex)
             if let result = memo[key] { return result }

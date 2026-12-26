@@ -149,8 +149,11 @@ struct GitFileHistorySheet: View {
                 Button {
                     Task { await action() }
                 } label: {
-                    if isLoading { ProgressView().controlSize(.small) }
-                    else { Text(title) }
+                    if isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(title)
+                    }
                 }
                 .disabled(isLoading)
                 .padding(.vertical, 6)

@@ -1,4 +1,3 @@
-// swiftlint:disable:next file_length
 import AppKit
 import SwiftUI
 
@@ -831,4 +830,4 @@ private enum BranchSheet: Identifiable {
         case .renameRemote(let branch, _, _): "rename-remote-\(branch.id)"
         }
     }
-}
+} // swiftlint:disable:this file_length

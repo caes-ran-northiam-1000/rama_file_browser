@@ -1,4 +1,3 @@
-// swiftlint:disable function_body_length
 import Darwin
 import Foundation
 
@@ -535,7 +534,7 @@ struct SafeZipArchiveService: Sendable {
         )
     }
 
-    // swiftlint:disable:next function_body_length
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
     private static func validateExtractedTree(_ root: URL, listing: ZipArchiveListing) throws {
         var expectedFiles: [String: UInt64] = [:]
         var expectedDirectories = Set<String>()

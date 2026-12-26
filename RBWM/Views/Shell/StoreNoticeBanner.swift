@@ -33,8 +33,10 @@ struct StoreNoticeBanner: View {
                 .padding(8)
                 .background(Color.cardHover)
                 .accessibilityElement(children: .contain)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .rbwmAnimate((message, dismissed), using: RBWMMotion.feedback)
         .onChange(of: message) { _, _ in
             dismissed = false
         }

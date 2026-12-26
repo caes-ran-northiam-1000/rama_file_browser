@@ -168,54 +168,63 @@ struct ContentArea: View {
 
     @ViewBuilder
     private var stateView: some View {
-        switch tab.loadState {
-        case .idle:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        case .loading:
-            if tab.items.isEmpty {
+        Group {
+            switch tab.loadState {
+            case .idle:
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            } else {
-                folderView
-            }
-        case .failed(let message):
-            EmptyStateView(
-                title: String(localized: "state.unavailable.title", defaultValue: "Can't show this location"),
-                message: message,
-                actionTitle: String(localized: "state.retry", defaultValue: "Try Again"),
-                action: onRefresh
-            )
-        case .permissionDenied(let message):
-            EmptyStateView(
-                title: String(localized: "state.unavailable.title", defaultValue: "Can't show this location"),
-                message: message,
-                actionTitle: String(localized: "state.fullDiskAccess", defaultValue: "Open Full Disk Access Settings"),
-                action: EmptyStateView.openPrivacySettings,
-                secondaryActionTitle: String(localized: "state.retry", defaultValue: "Try Again"),
-                secondaryAction: onRefresh
-            )
-        case .loaded:
-            if tab.items.isEmpty {
+                    .transition(.opacity)
+            case .loading:
+                if tab.items.isEmpty {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .transition(.opacity)
+                } else {
+                    folderView
+                }
+            case .failed(let message):
                 EmptyStateView(
-                    title: tab.location.displayName,
-                    message: isSearch ? "No matching items were found." : "This location is empty.",
-                    actionTitle: isSearch ? "Clear search" : nil,
-                    action: isSearch ? { onSearch("", .recursive, false) } : nil
+                    title: String(localized: "state.unavailable.title", defaultValue: "Can't show this location"),
+                    message: message,
+                    actionTitle: String(localized: "state.retry", defaultValue: "Try Again"),
+                    action: onRefresh
                 )
-            } else if let preparedItems,
-                      preparedItems.key == presentationKey,
-                      preparedItems.sorted.isEmpty {
+                .transition(.opacity)
+            case .permissionDenied(let message):
                 EmptyStateView(
-                    title: "No items match these filters",
-                    message: "Try adjusting the filters or clear them to see everything in this location.",
-                    actionTitle: "Clear Filters",
-                    action: { tab.filters = FilterSet() }
+                    title: String(localized: "state.unavailable.title", defaultValue: "Can't show this location"),
+                    message: message,
+                    actionTitle: String(localized: "state.fullDiskAccess", defaultValue: "Open Full Disk Access Settings"),
+                    action: EmptyStateView.openPrivacySettings,
+                    secondaryActionTitle: String(localized: "state.retry", defaultValue: "Try Again"),
+                    secondaryAction: onRefresh
                 )
-            } else {
-                folderView
+                .transition(.opacity)
+            case .loaded:
+                if tab.items.isEmpty {
+                    EmptyStateView(
+                        title: tab.location.displayName,
+                        message: isSearch ? "No matching items were found." : "This location is empty.",
+                        actionTitle: isSearch ? "Clear search" : nil,
+                        action: isSearch ? { onSearch("", .recursive, false) } : nil
+                    )
+                    .transition(.opacity)
+                } else if let preparedItems,
+                          preparedItems.key == presentationKey,
+                          preparedItems.sorted.isEmpty {
+                    EmptyStateView(
+                        title: "No items match these filters",
+                        message: "Try adjusting the filters or clear them to see everything in this location.",
+                        actionTitle: "Clear Filters",
+                        action: { tab.filters = FilterSet() }
+                    )
+                    .transition(.opacity)
+                } else {
+                    folderView
+                }
             }
         }
+        .rbwmAnimate(String(describing: tab.loadState), using: RBWMMotion.content)
     }
 
     private struct CommentLookupKey: Hashable {

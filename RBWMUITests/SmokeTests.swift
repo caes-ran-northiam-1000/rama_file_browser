@@ -116,6 +116,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(searchWindow.waitForExistence(timeout: 5))
         let searchField = searchWindow.textFields["search.window.query"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.click()
         searchField.typeText("report")
         XCTAssertEqual(searchField.value as? String, "report")
     }

@@ -4,7 +4,7 @@ import XCTest
 final class FolderColorStoreTests: XCTestCase {
     @MainActor
     func testFolderColorsPersistAndFollowMovedFolderSubtrees() throws {
-        let suiteName = "rbwm-folder-colors-\\(UUID().uuidString)"
+        let suiteName = "rbwm-folder-colors-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = FolderColorStore(defaults: defaults, defaultsKey: "test.colors")
@@ -32,7 +32,7 @@ final class FolderColorStoreTests: XCTestCase {
 
     @MainActor
     func testFolderColorRemappingParticipatesInUndoAndRedo() async throws {
-        let suiteName = "rbwm-folder-colors-undo-\\(UUID().uuidString)"
+        let suiteName = "rbwm-folder-colors-undo-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = FolderColorStore(defaults: defaults, defaultsKey: "test.colors")
@@ -52,9 +52,10 @@ final class FolderColorStoreTests: XCTestCase {
         XCTAssertNil(store.color(for: original))
         XCTAssertEqual(store.color(for: renamed), .purple)
     }
+
     @MainActor
     func testFolderColorsCopyWithFoldersAndUndoRedo() async throws {
-        let suiteName = "rbwm-folder-colors-copy-\\(UUID().uuidString)"
+        let suiteName = "rbwm-folder-colors-copy-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = FolderColorStore(defaults: defaults, defaultsKey: "test.colors")

@@ -5,8 +5,10 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 ## Features
 
 - Multi-tab browser with back/forward/up navigation, per-tab view/sort/filter state and session restoration.
-- Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents and Smart Folders.
-- Grid, List, Columns and Gallery views; folders-first sorting; card size/corner presets; adjustable text scaling; hidden-file controls. Gallery provides a large selected-item preview, lazy thumbnail filmstrip, metadata, keyboard stepping and Quick Look.
+- Sidebar navigation for mounted volumes, built-in folders, custom favorites, Recents and Smart Folders, with contextual actions, reorderable favorites and folder drop destinations.
+- Grid, List, Columns and Gallery views; folders-first sorting; drag-marquee multi-selection in Grid; multi-item in-app drag/drop into folders across views; card size/corner presets; adjustable text scaling; hidden-file controls.
+- Persistent app-local folder color labels, available from file and sidebar context menus.
+- A dedicated Search window opened from the toolbar and ⌘F, with scope, content search and Spotlight controls. Gallery provides a large selected-item preview, lazy thumbnail filmstrip, metadata, keyboard stepping and Quick Look.
 - File operations: create folder/file, rename, preview-first batch rename, duplicate, copy/move, Finder Bin, name-collision handling, staged rename rollback and native UndoManager integration.
 - Rich Get Info metadata: type/UTI, logical and allocated size, creation/modification/access dates, owner/group, POSIX permissions, volume, inode/link count, read/write/execute access and symbolic-link destination when available.
 - Debounced folder watching for changes made outside RBWM.

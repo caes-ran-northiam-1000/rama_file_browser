@@ -10,6 +10,7 @@ struct FolderCard: View {
     var showItemInfo = false
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(FolderColorStore.self) private var folderColors
     @State private var isHovered = false
 
     private var cellSize: CGSize {
@@ -33,6 +34,16 @@ struct FolderCard: View {
         }
         .iconItemHighlight(isSelected: isSelected, isHovered: isHovered, radius: cornerStyle.folderRadius)
         .frame(width: cellSize.width, height: cellSize.height)
+        .overlay(alignment: .topTrailing) {
+            if let folderColor = folderColors.color(for: item.url) {
+                Circle()
+                    .fill(folderColor.swatch)
+                    .frame(width: 9, height: 9)
+                    .overlay(Circle().stroke(Color.primary.opacity(0.16), lineWidth: 0.7))
+                    .padding(5)
+                    .accessibilityLabel("\(folderColor.title) folder color")
+            }
+        }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .ignore)

@@ -13,6 +13,7 @@ struct FileItemContextMenu: View {
             onAction(item, isPinned ? .unpin : .pin)
         }
         if item.isDirectory {
+            FolderColorMenu(url: item.url)
             Button("Open in New Tab", systemImage: "plus.square.on.square") {
                 onAction(item, .openInNewTab)
             }
@@ -90,6 +91,37 @@ struct FolderBackgroundContextMenu: View {
         Divider()
         Button("New Text File", systemImage: "doc.text") {
             onAction(.newTextFile, folderURL)
+        }
+    }
+}
+
+
+struct FolderColorMenu: View {
+    let url: URL
+
+    var body: some View {
+        Menu {
+            ForEach(FolderColor.allCases) { color in
+                Button {
+                    FolderColorStore.shared.set(color, for: url)
+                } label: {
+                    HStack(spacing: 8) {
+                        Circle().fill(color.swatch).frame(width: 9, height: 9)
+                        Text(color.title)
+                        if FolderColorStore.shared.color(for: url) == color {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Clear Color", systemImage: "xmark.circle") {
+                FolderColorStore.shared.set(nil, for: url)
+            }
+            .disabled(FolderColorStore.shared.color(for: url) == nil)
+        } label: {
+            Label("Folder Color", systemImage: "paintpalette")
         }
     }
 }

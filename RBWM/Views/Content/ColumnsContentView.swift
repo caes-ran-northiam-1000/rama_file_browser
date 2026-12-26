@@ -57,6 +57,7 @@ struct ColumnsContentView: View {
                         .padding(6)
                     }
                     .frame(width: 230 * cardSize.scale)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                     .background(
                         backgroundStyle == .default
                             ? Color.cardBackground.opacity(index.isMultiple(of: 2) ? 0.25 : 0.45)
@@ -78,6 +79,7 @@ struct ColumnsContentView: View {
                     Divider()
                 }
             }
+            .rbwmAnimate(columns.count, using: RBWMMotion.panel)
         }
         .onAppear { columns = [items] }
         .onChange(of: items.map(\.id)) { _, _ in resetColumns() }

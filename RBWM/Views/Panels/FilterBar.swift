@@ -52,18 +52,22 @@ struct FilterBar: View {
             .menuStyle(.borderlessButton)
 
             if !tab.filters.isEmpty {
-                Text(activeDescription)
-                    .font(.caption)
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
-                Button("Clear") { tab.filters = FilterSet() }
-                    .buttonStyle(.link)
-                    .font(.caption)
+                HStack(spacing: 6) {
+                    Text(activeDescription)
+                        .font(.caption)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                    Button("Clear") { tab.filters = FilterSet() }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                }
+                .transition(.opacity.combined(with: .move(edge: .leading)))
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
+        .rbwmAnimate(!tab.filters.isEmpty, using: RBWMMotion.disclosure)
     }
 
     private var activeDescription: String {

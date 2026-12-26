@@ -82,6 +82,7 @@ private struct PaneResizeHandle: NSViewRepresentable {
         context.coordinator.edge = edge
     }
 
+    @MainActor
     final class Coordinator: NSObject {
         var width: Binding<CGFloat>
         var range: ClosedRange<CGFloat>

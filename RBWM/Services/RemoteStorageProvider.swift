@@ -175,7 +175,7 @@ struct OpenSSHSFTPCommandRunner: SFTPCommandRunning {
 actor SFTPProcessRegistry {
     static let shared = SFTPProcessRegistry()
     private var controllers: [UUID: SFTPProcessController] = [:]
-    func register(_ controller: SFTPProcessController, id: UUID) { controllers[id] = controller }
+    fileprivate func register(_ controller: SFTPProcessController, id: UUID) { controllers[id] = controller }
     func remove(id: UUID) { _ = controllers.removeValue(forKey: id) }
     func cancelAll() {
         for process in controllers.values { process.cancel() }

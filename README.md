@@ -30,12 +30,12 @@ RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory en
 
 - macOS 26.0 or later.
 - An Xcode release with a macOS SDK that supports deployment to macOS 26.0, plus command-line build tools.
-- XcodeGen, SwiftLint and ShellCheck.
+- XcodeGen, SwiftLint, ShellCheck and Node.js 20+ with npm.
 
 Install the tools with Homebrew:
 
 ~~~sh
-brew install xcodegen swiftlint shellcheck
+brew install xcodegen swiftlint shellcheck node
 ~~~
 
 ## Build and test
@@ -44,16 +44,16 @@ From the project root:
 
 ~~~sh
 ./scripts/setup_local_signing.sh
-xcodegen generate
-swiftlint lint --strict
 ./scripts/ci.sh
 ~~~
 
-The checked-in Shiki bundle runs offline in the app. After changing `scripts/build-diff-highlighter.js`, regenerate it with `npm ci && npm run build:diff-highlighter`; run `npm run test:diff-highlighter` to verify token and added/removed-line rendering.
+The checked-in Shiki bundle runs offline in the app. The CI script runs `npm ci` and `npm run test:diff-highlighter` before regenerating the Xcode project, validating the plist and shell scripts, running ShellCheck and strict SwiftLint, enabling code coverage, and building/testing the shared RBWM scheme (unit and UI tests). Set RESULT_BUNDLE=/path/to/results.xcresult to preserve an Xcode result bundle.
 
-The CI script regenerates RBWM.xcodeproj from project.yml, validates the plist and shell scripts, runs ShellCheck and strict SwiftLint, enables code coverage, and builds/tests the shared RBWM scheme, including unit and UI tests. Set RESULT_BUNDLE=/path/to/results.xcresult to preserve an Xcode result bundle.
+After changing `scripts/build-diff-highlighter.js`, run `npm ci && npm run build:diff-highlighter` to regenerate the checked-in bundle, then `npm run test:diff-highlighter` for a focused token and added/removed-line rendering check.
 
-The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon for pushes to main and further_development and pull requests to main. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
+
+
+The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon for pushes to `main`, `further_development` and `alfa`, and pull requests to `main`. CI uses a pinned Node.js toolchain and disables code signing on hosted runners; local builds retain the configured development signing identity. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
 
 ~~~sh
 ./scripts/benchmark.sh

@@ -86,7 +86,7 @@ final class QuickOpenServiceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let tracked = root.appendingPathComponent("tracked.swift")
-        try Data("tracked\\n".utf8).write(to: tracked)
+        try Data("tracked\n".utf8).write(to: tracked)
         try runGit(["add", "--", "tracked.swift"], in: root)
         try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
 
@@ -96,7 +96,7 @@ final class QuickOpenServiceTests: XCTestCase {
         XCTAssertTrue(first.entries.contains { $0.path == "tracked.swift" })
 
         let newFile = root.appendingPathComponent("new.swift")
-        try Data("untracked\\n".utf8).write(to: newFile)
+        try Data("untracked\n".utf8).write(to: newFile)
         let second = try await service.index(startingAt: root)
         XCTAssertTrue(second.entries.contains { $0.path == "new.swift" })
 
@@ -104,8 +104,8 @@ final class QuickOpenServiceTests: XCTestCase {
         let third = try await service.index(startingAt: root)
         XCTAssertTrue(third.entries.contains { $0.path == "new.swift" })
 
-        try Data("ignored-*.txt\\n".utf8).write(to: root.appendingPathComponent(".gitignore"))
-        try Data("ignore\\n".utf8).write(to: root.appendingPathComponent("ignored-a.txt"))
+        try Data("ignored-*.txt\n".utf8).write(to: root.appendingPathComponent(".gitignore"))
+        try Data("ignore\n".utf8).write(to: root.appendingPathComponent("ignored-a.txt"))
         let fourth = try await service.index(startingAt: root)
         XCTAssertFalse(fourth.entries.contains { $0.path == "ignored-a.txt" })
 
@@ -119,7 +119,7 @@ final class QuickOpenServiceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let nested = root.appendingPathComponent("Sources/Feature", isDirectory: true)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        try Data("struct A {}\\n".utf8).write(to: nested.appendingPathComponent("A.swift"))
+        try Data("struct A {}\n".utf8).write(to: nested.appendingPathComponent("A.swift"))
         try runGit(["add", "--", "Sources"], in: root)
         try runGit(["commit", "--quiet", "-m", "Add nested file"], in: root)
         let index = try await QuickOpenService().index(startingAt: nested)

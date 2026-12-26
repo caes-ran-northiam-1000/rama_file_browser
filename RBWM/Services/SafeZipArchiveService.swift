@@ -417,7 +417,7 @@ struct SafeZipArchiveService: Sendable {
         }
 
         let staging = parent.appendingPathComponent(
-            ".rbwm-extract-\\(UUID().uuidString)",
+            ".rbwm-extract-\(UUID().uuidString)",
             isDirectory: true
         )
         let contents = staging.appendingPathComponent("contents", isDirectory: true)

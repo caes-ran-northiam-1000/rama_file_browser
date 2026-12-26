@@ -133,6 +133,7 @@ struct BrowserTabSwitcher: View {
             selected ? Color.cardSelected : Color.clear,
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
+        .rbwmAnimate(selected, using: RBWMMotion.selection)
         .contextMenu {
             Button("Move Tab Left") { window.moveTab(tab.id, by: -1) }
                 .disabled(window.tabs.first?.id == tab.id)

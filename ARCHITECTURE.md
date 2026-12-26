@@ -78,3 +78,6 @@ RemoteStorageProvider is a separate read-only contract. Its first SFTPReadOnlyPr
 ## Explicitly unchanged performance architecture
 
 The current Foundation directory enumerator, complete per-tab snapshots, sort/filter publication semantics and hybrid directory watcher remain. They are change-gated on Instruments and same-machine A/B evidence. This is deliberate: enumeration, snapshot virtualization or watcher replacement can alter file metadata, folder-first order, Git rank, selection, scroll anchoring and cancellation semantics.
+
+
+Quick Open's tracked-path index cache is capped at 16 repositories. Successful reads refresh an access sequence; insertion beyond the limit evicts the least recently used repository. Untracked paths remain uncached and are enumerated per query so ignore-rule changes stay current.

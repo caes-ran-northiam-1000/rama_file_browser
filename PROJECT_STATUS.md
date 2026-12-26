@@ -41,7 +41,7 @@
 
 The historical project notes record a local macOS 27.3 Debug build observation of 78.9 MB idle and 189.4 MB while browsing a 50,000-file fixture, and a historical CI pass of 119 unit tests and 4 UI tests. These are earlier observations, not measurements or test results for the current Batches 1–6 head.
 
-The first non-cancelled CI attempt reached strict SwiftLint and found four style violations; all four were corrected in commit 122ffad. A fresh run for the follow-up head is queued. Do not treat source inspection or workflow configuration as a passing build. After a macOS 26 run completes, record the commit SHA, runner architecture, Xcode version, test counts, result-bundle artifact and performance metrics in TESTING.md.
+The first completed alfa workflow run (#93, commit 671eb911) failed at strict SwiftLint with 35 findings before Xcode compilation or tests began. Those findings were addressed with declaration-scoped lint corrections and source refactoring in commit 4856983c. The macOS 26 workflow for that follow-up was queued as run #94; this is not a passing build. Do not treat source inspection or workflow configuration as verification. Record the final commit SHA, runner architecture, Xcode version, test counts, result-bundle artifact and performance metrics in TESTING.md only after a complete run succeeds.
 
 Directory loading now uses cancellable, back-pressured direct-child batches. The first page is published immediately, subsequent snapshots are coalesced, and navigation cancellation stops the enumerator. The active tab still accumulates a complete FileItem snapshot and each published presentation is fully sorted/filtered, so an indexed incremental model and full virtualization remain unimplemented. Volume fingerprint polling now adapts its interval and entry cap for local, removable and network storage. The 10k/50k performance jobs are measurement harnesses, not a performance claim until results are recorded.
 
@@ -73,3 +73,12 @@ Implementation added and queued for macOS CI:
 - Read-only SFTP prototype using system OpenSSH and the user's existing SSH authentication setup.
 
 Verification status: source and test additions are committed separately from any claim of a passing CI run. macOS Instruments, VoiceOver, live SFTP and target-volume watcher measurements remain manual gates. See `TESTING.md` and the audit documents.
+
+
+## alfa follow-up hardening (2026-12-26)
+
+The second implementation pass also wired the preserved-session recovery notice into the main browser window. A debug-only UI-test fixture seeds future-version session JSON, the banner exposes Save Recovery Copy, and the test compares the exported bytes with the original untouched payload. UI automation also covers tab order/selection after relaunch.
+
+Additional hardening includes paged per-file Git history/blame, exact ZIP extracted-tree verification after no-follow archive copying, ignored-file protection before worktree removal, non-empty SSH username validation, and the exact maximum-line boundary in diff policy. The Quick Open tracked-index cache is bounded to 16 repositories with least-recently-used eviction.
+
+The current verification boundary remains unchanged: the follow-up CI is pending, and Instruments, VoiceOver, live SFTP and target-volume watcher measurements require a macOS environment. No performance, accessibility or release-readiness claim is inferred from the code additions.

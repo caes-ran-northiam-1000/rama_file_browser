@@ -69,3 +69,12 @@ This pass was edited and checked without Xcode. Every changed Swift file parses 
 Added Quick Open tracked-index caching, developer search syntax, folder-size calculation, sparse large-file preview, ZIP archive inspection/extraction safeguards, diff limits/responsive sheets, safe Git worktrees, per-file history/blame, read-only GitHub PR/check status and the read-only OpenSSH SFTP prototype.
 
 Added targeted service/UI/performance test coverage, branch-specific macOS CI, repeatable three-pass performance automation, and accessibility/profiling/remote-storage acceptance documents. macOS test execution, Instruments, VoiceOver, live SFTP integration and target-volume measurements remain pending the dedicated environment and are not recorded as completed.
+
+
+## 2026-12-26 — follow-up hardening
+
+- Wired the preserved-session recovery notice and byte-preserving Save Recovery Copy action into the main window, with UI coverage for future-version session data.
+- Added tab order/selection relaunch UI coverage and paged Git history/blame.
+- Added exact ZIP post-extraction tree verification and protected worktree removal when ignored files are present.
+- Added bounded LRU eviction for Quick Open's tracked index cache.
+- Narrowed SwiftLint suppressions to individual declarations and corrected the first macOS 26 strict-lint findings. The latest CI status is recorded in PROJECT_STATUS.md; no passing build is claimed until a complete run finishes.

@@ -13,7 +13,7 @@ Q10: Design v1.1 and Coding Agent Brief v3 were referenced but not present in th
 Q11: Large-folder performance and accessibility. Status: automated 10k/50k measurements and accessibility UI checks are now authored. Actual macOS CI artifacts, VoiceOver, Increase Contrast, Reduce Motion and keyboard-only manual sweeps remain pending.
 Q12: Distribution outside personal use. Default: no. Status: out of scope until signing, sandbox, hardened runtime, notarization and entitlement strategy are redesigned.
 Q13: Do any supported filesystems omit important metadata? Status: unknown/optional metadata is displayed as Unknown; verify network/removable volumes, APFS snapshots and permission-restricted paths manually.
-Q15: Does macOS 26 CI pass for the current further_development head? Status: the current head's CI run is queued. Earlier branch runs were cancelled by later pushes; the only completed failures stopped at strict lint before compilation. Inspect the current Xcode result bundle and all macOS tests before considering this revision verified. The 10k/50k performance job is manual opt-in.
+Q15: Does macOS 26 CI pass for the current alfa head? Status: run #93 for 671eb911 completed with a strict SwiftLint failure before compilation; 35 findings were addressed in 4856983c. Run #94 for that follow-up was queued, and the latest cache-hardening commit will require its own complete run. Inspect the Xcode result bundle and all macOS tests before considering this revision verified. The 10k/50k performance job runs on alfa pushes and manual dispatches.
 
 Q16: Does formula-neutralized CSV behave as text in the spreadsheet applications used on macOS? Status: regression tests cover formula-like leading values; manually verify Numbers and Excel import behavior.
 

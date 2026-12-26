@@ -211,7 +211,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 New focused tests cover Quick Open cache freshness and ranking, folder sizes and hard links, diff size/type policies, developer search syntax, large-file seeking, ZIP adversarial inputs, Git worktrees, file history/blame, SFTP parsing and GitHub status lookups.
 
-The branch CI now runs on pushes to `alfa`. A dedicated performance job runs three 10k/50k benchmark passes for `alfa` pushes and manual dispatches. Result bundles and logs are uploaded as Actions artifacts.
+The branch CI now runs on pushes to `alfa`. A dedicated performance job runs three 10k/50k benchmark passes for every `alfa` push and manual dispatches. Result bundles and logs are uploaded as Actions artifacts.
 
 ### macOS-only verification still required
 
@@ -225,3 +225,13 @@ The branch CI now runs on pushes to `alfa`. A dedicated performance job runs thr
 - Reaffirm the documented personal-use, ad-hoc and unnotarized release decision before any wider distribution.
 
 This environment did not provide macOS/Xcode, Instruments, VoiceOver or live SFTP credentials. Those verifications remain open rather than being counted as passes.
+
+
+## Follow-up UI and cache regression coverage
+
+- `testCorruptSessionRecoveryNoticeExportsUntouchedJSON` launches a future-version session fixture, verifies the recovery banner, triggers Save Recovery Copy and asserts the exported bytes and source fixture are unchanged.
+- `testTabOrderAndSelectionRestoreAfterRelaunch` reorders tabs, terminates/relaunches the app under a stable test session ID, and checks order plus selected tab.
+- Quick Open cache tests verify the repository-count bound, least-recently-used eviction and explicit invalidation.
+- Git worktree tests verify ignored data is treated as dirty and is not removed.
+- Diff boundary tests verify exactly 100,000 lines are displayable and the next line exceeds the limit.
+- ZIP extraction validates the complete extracted directory/file path set, file sizes and aggregate bytes before publishing the destination.

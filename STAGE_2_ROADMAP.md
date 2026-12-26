@@ -17,11 +17,11 @@ Stage 2 has been implemented on further_development. The items below separate so
 
 ### P0 — Verification and recovery polish
 
-1. Run the macOS 26 XcodeGen/lint/build/unit/UI suite on this branch and fix every failure. The first non-cancelled attempt reported four SwiftLint violations before compilation; they are fixed, and a follow-up CI run is pending.
+1. **CI verification remains open.** Run #93 on commit 671eb911 stopped at strict SwiftLint with 35 findings before compilation/tests. Commit 4856983c addresses those findings; the macOS 26 workflow was queued as run #94. The latest follow-up commit must also pass its complete build, unit and UI suite before this gate is closed.
 2. Manually verify actual Git workflows against a disposable remote and a repository with staged, unstaged, untracked, renamed and conflicted files.
 3. Exercise Undo/Redo across multiple windows, failed restores, name collisions, cross-volume moves, and grouped batch renames with an interactive app window.
-4. Add UI automation proving the recovery notice preserves its recovery bytes and that Save Recovery Copy exports the original JSON without altering it. Consider an import/restore path only with explicit replacement confirmation.
-5. Complete UI automation for tab reorder, Control-Tab/Control-Shift-Tab cycling, reopen, relaunch restoration and selection preservation; Git-panel smoke coverage is authored. Smart Folders are intentionally excluded as extra sophistication.
+4. **Recovery UI automation authored.** The corrupt/future-session UI test verifies the notice, Save Recovery Copy action, original fixture bytes and exported bytes. A recovery import/restore flow remains intentionally excluded until explicit replacement confirmation and rollback semantics are designed.
+5. **Tab UI automation authored.** Tests cover reorder without selection change, Control-Tab/Control-Shift-Tab cycling, reopen-closed, relaunch restoration, and persisted order/selection. The macOS UI test run must pass before this gate is verified. Git-panel smoke coverage is also authored. Smart Folders are intentionally excluded as extra sophistication.
 
 ### P1 — Scale and observation
 

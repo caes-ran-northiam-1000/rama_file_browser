@@ -14,33 +14,61 @@ actor QuickOpenIndexCache {
     struct Metrics: Equatable, Sendable {
         let hits: Int
         let builds: Int
+        let cachedRepositories: Int
     }
 
     static let shared = QuickOpenIndexCache()
+    static let maximumCachedRepositories = 16
 
     private struct Entry: Sendable {
         let fingerprint: QuickOpenIndexCacheFingerprint
         let paths: [String]
+        var lastAccess: UInt64
     }
 
     private var entries: [String: Entry] = [:]
     private var hitCount = 0
     private var buildCount = 0
+    private var accessSequence: UInt64 = 0
 
     func paths(for repositoryPath: String, fingerprint: QuickOpenIndexCacheFingerprint) -> [String]? {
-        guard let entry = entries[repositoryPath], entry.fingerprint == fingerprint else { return nil }
+        guard var entry = entries[repositoryPath], entry.fingerprint == fingerprint else { return nil }
+        accessSequence &+= 1
+        entry.lastAccess = accessSequence
+        entries[repositoryPath] = entry
         hitCount += 1
         return entry.paths
     }
 
     func store(_ paths: [String], for repositoryPath: String, fingerprint: QuickOpenIndexCacheFingerprint) {
-        entries[repositoryPath] = Entry(fingerprint: fingerprint, paths: paths)
+        accessSequence &+= 1
+        entries[repositoryPath] = Entry(
+            fingerprint: fingerprint,
+            paths: paths,
+            lastAccess: accessSequence
+        )
         buildCount += 1
+        evictLeastRecentlyUsedEntries()
     }
 
     func invalidate(repositoryPath: String? = nil) {
-        if let repositoryPath { entries.removeValue(forKey: repositoryPath) } else { entries.removeAll() }
+        if let repositoryPath {
+            entries.removeValue(forKey: repositoryPath)
+        } else {
+            entries.removeAll()
+        }
     }
 
-    func metrics() -> Metrics { Metrics(hits: hitCount, builds: buildCount) }
+    func metrics() -> Metrics {
+        Metrics(hits: hitCount, builds: buildCount, cachedRepositories: entries.count)
+    }
+
+    private func evictLeastRecentlyUsedEntries() {
+        while entries.count > Self.maximumCachedRepositories {
+            guard let oldest = entries.min(by: {
+                $0.value.lastAccess < $1.value.lastAccess
+            })?.key else { return }
+            entries.removeValue(forKey: oldest)
+        }
+    }
 }

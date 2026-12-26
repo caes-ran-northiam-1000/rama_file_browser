@@ -58,8 +58,10 @@ struct SidebarView: View {
                         Text("NAVIGATION")
                             .font(MainFontCatalog.font(faceName: fontFace, size: 11, weight: .semibold))
                         Spacer()
-                        Image(systemName: navigationExpanded ? "chevron.down" : "chevron.right")
+                        Image(systemName: "chevron.down")
                             .font(MainFontCatalog.font(faceName: fontFace, size: 11))
+                            .rotationEffect(.degrees(navigationExpanded ? 0 : -90))
+                            .rbwmAnimate(navigationExpanded, using: RBWMMotion.disclosure)
                     }
                     .foregroundStyle(Color.textSecondary)
                     .padding(.horizontal, 8)
@@ -113,6 +115,10 @@ struct SidebarView: View {
             }
             .padding(8)
         }
+        .rbwmAnimate(
+            (navigationExpanded, devicesExpanded, ramaExpanded, favoritesExpanded, recentExpanded),
+            using: RBWMMotion.disclosure
+        )
         .background(
             Color.cardBackground,
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -194,8 +200,10 @@ struct SidebarView: View {
                 Text(text)
                     .font(MainFontCatalog.font(faceName: fontFace, size: 12))
                 Spacer()
-                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
+                Image(systemName: "chevron.down")
                     .font(MainFontCatalog.font(faceName: fontFace, size: 10))
+                    .rotationEffect(.degrees(expanded.wrappedValue ? 0 : -90))
+                    .rbwmAnimate(expanded.wrappedValue, using: RBWMMotion.disclosure)
             }
             .foregroundStyle(Color.textSecondary)
             .contentShape(Rectangle())
@@ -251,6 +259,7 @@ struct SidebarView: View {
         .onHover { hovered in
             hoveredLocation = hovered ? location : (hoveredLocation == location ? nil : hoveredLocation)
         }
+        .rbwmAnimate((isCurrent, isHovered), using: isCurrent ? RBWMMotion.selection : RBWMMotion.hover)
 
         return Group {
             if let folderURL {

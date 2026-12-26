@@ -14,6 +14,20 @@ struct FolderSizeProgress: Equatable, Sendable {
 /// Allocated bytes use filesystem block metadata and deduplicate hard links by device/inode.
 /// APFS clones can share extents even when metadata reports blocks per inode; this is an estimate,
 /// not exclusive physical ownership. Symbolic links are counted as link objects, never followed.
+struct FolderSizeTypeUsage: Identifiable, Equatable, Sendable {
+    let fileExtension: String
+    let files: Int
+    let logicalBytes: Int64
+    var id: String { fileExtension }
+}
+
+struct FolderSizeLargestFile: Identifiable, Equatable, Sendable {
+    let url: URL
+    let logicalBytes: Int64
+    var id: URL { url }
+    var name: String { url.lastPathComponent }
+}
+
 struct FolderSizeResult: Equatable, Sendable {
     let files: Int
     let directories: Int
@@ -21,6 +35,13 @@ struct FolderSizeResult: Equatable, Sendable {
     let unreadableEntries: Int
     let logicalBytes: Int64
     let allocatedBytes: Int64
+    let typeUsage: [FolderSizeTypeUsage]
+    let largestFiles: [FolderSizeLargestFile]
+}
+
+private struct FolderSizeTypeAccumulator {
+    var files = 0
+    var logicalBytes: Int64 = 0
 }
 
 enum FolderSizeError: LocalizedError, Equatable {
@@ -59,6 +80,8 @@ struct FolderSizeService: Sendable {
         var logicalBytes: Int64 = 0
         var allocatedBytes: Int64 = 0
         var identities = Set<String>()
+        var byExtension: [String: FolderSizeTypeAccumulator] = [:]
+        var largestFiles: [FolderSizeLargestFile] = []
 
         var progress: FolderSizeProgress {
             FolderSizeProgress(
@@ -79,7 +102,16 @@ struct FolderSizeService: Sendable {
                 symbolicLinks: symbolicLinks,
                 unreadableEntries: unreadableEntries,
                 logicalBytes: logicalBytes,
-                allocatedBytes: allocatedBytes
+                allocatedBytes: allocatedBytes,
+                typeUsage: byExtension.map { key, value in
+                    FolderSizeTypeUsage(fileExtension: key, files: value.files, logicalBytes: value.logicalBytes)
+                }.sorted {
+                    if $0.logicalBytes == $1.logicalBytes {
+                        return $0.fileExtension.localizedStandardCompare($1.fileExtension) == .orderedAscending
+                    }
+                    return $0.logicalBytes > $1.logicalBytes
+                }.prefix(8).map { $0 },
+                largestFiles: largestFiles
             )
         }
     }
@@ -125,8 +157,17 @@ struct FolderSizeService: Sendable {
                     totals.directories += 1
                 case S_IFREG:
                     totals.files += 1
-                    totals.logicalBytes = saturatedAdd(totals.logicalBytes, max(0, Int64(metadata.st_size)))
+                    let logicalBytes = max(0, Int64(metadata.st_size))
+                    totals.logicalBytes = saturatedAdd(totals.logicalBytes, logicalBytes)
                     if totals.identities.insert(identity).inserted { totals.allocatedBytes = saturatedAdd(totals.allocatedBytes, blocks) }
+                    let fileExtension = url.pathExtension.isEmpty ? "No extension" : ".\(url.pathExtension.lowercased())"
+                    var usage = totals.byExtension[fileExtension] ?? FolderSizeTypeAccumulator()
+                    usage.files += 1
+                    usage.logicalBytes = saturatedAdd(usage.logicalBytes, logicalBytes)
+                    totals.byExtension[fileExtension] = usage
+                    totals.largestFiles.append(FolderSizeLargestFile(url: url, logicalBytes: logicalBytes))
+                    totals.largestFiles.sort { $0.logicalBytes > $1.logicalBytes }
+                    if totals.largestFiles.count > 8 { totals.largestFiles.removeLast() }
                 case S_IFLNK:
                     totals.symbolicLinks += 1
                     totals.logicalBytes = saturatedAdd(totals.logicalBytes, max(0, Int64(metadata.st_size)))

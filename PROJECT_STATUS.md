@@ -23,7 +23,7 @@
 | M10 — Search and filters | Implemented in source; Spotlight verification required | Current-folder, recursive and Spotlight search; opt-in bounded local UTF-8 text search and Spotlight indexed-content search; hidden-file option; type/date/size/Finder-tag/comment filters and Recents. Smart Folders are intentionally excluded as extra sophistication. |
 | M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with bounded text/details, search/type filter/formula-neutralized CSV export/clear and inspector. |
 | M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
-| M13 — Advanced file management | Implemented in source; macOS verification required | Extended metadata inspector and expanded activity history. |
+| M13 — Advanced file management | Implemented in source; macOS verification required | Extended metadata inspector, expanded activity history and cancellable folder storage analysis with top file-type usage and largest-file Finder reveal. |
 | M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 Apple Silicon CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
 
 ## Safety characteristics

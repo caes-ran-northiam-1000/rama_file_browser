@@ -60,6 +60,10 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 - scripts/release.sh verifies the tag against MARKETING_VERSION, runs CI, archives an ad-hoc signed app and creates a ZIP/checksum.
 - The release workflow creates a draft release only. No Developer ID signing, notarization, sandbox or App Store packaging is configured.
 
+## Folder storage analysis
+
+The cancellable FolderSizeService walk counts logical bytes by file extension and retains only the eight largest regular files. Hard links remain deduplicated for allocated-byte totals; symbolic links are counted as link objects and never followed. The inspector presents a bounded top-extension breakdown and the five largest files, whose rows reveal the original item in Finder. APFS clone extent sharing is still reported as an estimate rather than exclusive physical ownership.
+
 ## Finder metadata and filters
 
 Finder tags are read with the file item resource-value snapshot and carried as immutable metadata through Grid, List, Columns and Gallery. Context-menu state uses the snapshot rather than performing synchronous disk reads while a menu is rendered. Tag mutations write native Finder tag names through URL resource values and preserve tags not targeted by the action. The tab's optional Finder-tag filter matches any selected tag; that tag group is AND-combined with type, date, size, Git and comment filters. Missing fields in older persisted FilterSet values decode as no tag filter.

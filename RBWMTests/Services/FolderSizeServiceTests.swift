@@ -32,6 +32,21 @@ final class FolderSizeServiceTests: XCTestCase {
         XCTAssertEqual(finalProgress?.visitedEntries, 4)
     }
 
+    func testReportsTopFileTypesAndLargestFiles() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("a".utf8).write(to: root.appendingPathComponent("small.txt"))
+        try Data(repeating: 0x41, count: 32).write(to: root.appendingPathComponent("large.md"))
+        try Data(repeating: 0x42, count: 16).write(to: root.appendingPathComponent("medium.md"))
+
+        let result = try await FolderSizeService().calculate(root)
+        XCTAssertEqual(result.typeUsage.first?.fileExtension, ".md")
+        XCTAssertEqual(result.typeUsage.first?.files, 2)
+        XCTAssertEqual(result.typeUsage.first?.logicalBytes, 48)
+        XCTAssertEqual(result.largestFiles.first?.name, "large.md")
+        XCTAssertEqual(result.largestFiles.first?.logicalBytes, 32)
+    }
+
     func testHardLinksAreCountedAsPathsButAllocatedBlocksOnlyOnce() async throws {
         let root = try makeFolder()
         defer { try? FileManager.default.removeItem(at: root) }

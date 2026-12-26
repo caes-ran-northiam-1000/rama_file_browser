@@ -201,6 +201,39 @@ struct InfoInspector: View {
                 metadataRow("Symbolic links", value: folderSizeResult.symbolicLinks.formatted())
                 metadataRow("Logical size", value: ByteFormat.string(from: folderSizeResult.logicalBytes))
                 metadataRow("Size on disk", value: ByteFormat.string(from: folderSizeResult.allocatedBytes))
+                if !folderSizeResult.typeUsage.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("By file type").font(.caption.weight(.semibold))
+                        ForEach(folderSizeResult.typeUsage) { usage in
+                            HStack(spacing: 8) {
+                                Text(usage.fileExtension).lineLimit(1)
+                                Text("\(usage.files) files").foregroundStyle(Color.textSecondary)
+                                Spacer(minLength: 0)
+                                Text(ByteFormat.string(from: usage.logicalBytes)).monospacedDigit()
+                            }
+                            .font(.caption)
+                        }
+                    }
+                }
+                if !folderSizeResult.largestFiles.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Largest files").font(.caption.weight(.semibold))
+                        ForEach(folderSizeResult.largestFiles.prefix(5)) { file in
+                            Button {
+                                NSWorkspace.shared.activateFileViewerSelecting([file.url])
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(file.name).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(ByteFormat.string(from: file.logicalBytes)).monospacedDigit()
+                                }
+                                .font(.caption)
+                            }
+                            .buttonStyle(.plain)
+                            .help(file.url.path)
+                        }
+                    }
+                }
                 if folderSizeResult.unreadableEntries > 0 {
                     metadataRow("Unreadable entries", value: folderSizeResult.unreadableEntries.formatted())
                 }

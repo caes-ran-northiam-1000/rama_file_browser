@@ -87,6 +87,11 @@ extension FileOperations {
             && !name.unicodeScalars.contains(where: { $0.value == 0 })
     }
 
+    static func isAlreadyInFolder(_ itemURL: URL, in folderURL: URL) -> Bool {
+        itemURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+            == folderURL.resolvingSymlinksInPath().standardizedFileURL
+    }
+
     static func validateTransfer(_ sourceURL: URL, into destinationFolder: URL) throws {
         var destinationIsDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: destinationFolder.path, isDirectory: &destinationIsDirectory),

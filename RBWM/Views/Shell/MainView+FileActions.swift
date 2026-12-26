@@ -630,10 +630,19 @@ extension MainView {
 
     func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (([URL]) -> Void)? = nil) {
         guard !urls.isEmpty else { return }
+        var seenPaths = Set<String>()
+        let uniqueURLs = urls.filter { seenPaths.insert($0.standardizedFileURL.path).inserted }
+        let alreadyInDestination = uniqueURLs.filter { FileOperations.isAlreadyInFolder($0, in: folder) }
+        let alreadyInDestinationPaths = Set(alreadyInDestination.map { $0.standardizedFileURL.path })
+        let urlsToMove = uniqueURLs.filter { !alreadyInDestinationPaths.contains($0.standardizedFileURL.path) }
+        guard !urlsToMove.isEmpty else {
+            onSuccess?(alreadyInDestination)
+            return
+        }
         Task {
             var moved: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let didStart = await fileOperationCenter.runBatch(title: "Moving items", items: urls) { url in
+            let didStart = await fileOperationCenter.runBatch(title: "Moving items", items: urlsToMove) { url in
                 let undoOperation = try await transferOneItem(url, into: folder)
                 undoOperations.append(undoOperation)
                 moved.append(url)
@@ -643,7 +652,14 @@ extension MainView {
                 return
             }
             registerUndoBatch(undoOperations, action: "Move")
-            await finishTransfer(moved, into: folder, in: tab, onSuccess: onSuccess)
+            if moved.isEmpty {
+                onSuccess?(alreadyInDestination)
+            } else {
+                let completion: (([URL]) -> Void)? = onSuccess.map { callback in
+                    { completed in callback(completed + alreadyInDestination) }
+                }
+                await finishTransfer(moved, into: folder, in: tab, onSuccess: completion)
+            }
             if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
                 showErrorMessage(message)
             }

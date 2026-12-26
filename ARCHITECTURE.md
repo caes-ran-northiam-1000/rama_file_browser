@@ -45,6 +45,7 @@ Store actors post narrowly named notifications after mutations. Each window obse
 - New-file creation uses exclusive create rather than a check-then-create sequence.
 - Transfer validation resolves source and destination symlinks before rejecting a directory transfer into its descendant.
 - Copy/move destinations are allocated with case-aware filesystem existence checks and published using atomic no-replace operations. If another process wins the name between enumeration and publish, the operation retries up to seven times with a fresh name; it never replaces the competing item.
+- Dragging, pasting or moving an item into its own resolved parent folder is a no-op. Duplicate payload URLs are filtered, and already-in-place clipboard items are removed from the cut list while genuine failures remain retryable.
 - Batch rename checks the entire preview, verifies collisions, stages sources under unique temporary names, then finalizes destinations. If staging or finalization fails, rollback first stages every surviving item away from the rename namespace and then restores original names, allowing swaps and longer cycles to recover without transient name collisions.
 - Undo restoration refuses to overwrite a new item occupying the original path.
 - Compression writes to a unique hidden staging archive and only moves it to the selected final name after successful completion; a destination that appears during compression is not replaced.

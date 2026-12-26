@@ -140,6 +140,14 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(Set(remainingNames), Set(["source.txt", "occupied.txt"]))
     }
 
+    func testRecognizesItemsAlreadyInTheDestinationFolder() throws {
+        let folder = root.appendingPathComponent("same-folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let item = try makeFile("already-here.txt", in: folder)
+        XCTAssertTrue(FileOperations.isAlreadyInFolder(item, in: folder))
+        XCTAssertFalse(FileOperations.isAlreadyInFolder(item, in: root))
+    }
+
     func testMoveOnSameVolumeRemovesOriginal() throws {
         let source = try makeFile("move-me.txt")
         let destinationFolder = root.appendingPathComponent("dest", isDirectory: true)

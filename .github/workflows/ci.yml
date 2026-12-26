@@ -57,7 +57,7 @@ jobs:
           retention-days: 14
 
   performance:
-    if: (github.event_name == 'workflow_dispatch' && github.event.inputs.run_performance == 'true') || (github.event_name == 'push' && github.ref == 'refs/heads/alfa')
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_performance == 'true'
     name: Performance benchmarks (macOS 26)
     runs-on: macos-26
     timeout-minutes: 90

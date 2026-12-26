@@ -211,7 +211,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 New focused tests cover Quick Open cache freshness and ranking, folder sizes and hard links, diff size/type policies, developer search syntax, large-file seeking, ZIP adversarial inputs, Git worktrees, file history/blame, SFTP parsing and GitHub status lookups.
 
-The branch CI now runs on pushes to `alfa`. A dedicated performance job runs three 10k/50k benchmark passes for every `alfa` push and manual dispatches. Result bundles and logs are uploaded as Actions artifacts.
+The branch CI now runs on pushes to `alfa`. The performance job runs three 10k/50k benchmark passes only when explicitly requested through `workflow_dispatch` with `run_performance=true`. The main macOS build/lint/unit/UI job still runs on every push to `alfa`. Result bundles and logs are uploaded as Actions artifacts.
 
 ### macOS-only verification still required
 

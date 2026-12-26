@@ -120,6 +120,7 @@ struct ColumnsContentView: View {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func columnRow(_ item: FileItem, columnIndex: Int, columnItems: [FileItem]) -> some View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id

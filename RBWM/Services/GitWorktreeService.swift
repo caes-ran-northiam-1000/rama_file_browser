@@ -76,7 +76,11 @@ struct GitWorktreeService: Sendable {
             $0.path.standardizedFileURL.resolvingSymlinksInPath() == target
         }) else { throw GitWorktreeError.missingWorktree }
 
-        let status = try await git.runGitOutput(["status", "--porcelain=v1", "-z"], in: target, overridePath: overridePath)
+        let status = try await git.runGitOutput(
+            ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "-z"],
+            in: target,
+            overridePath: overridePath
+        )
         guard status.isEmpty else { throw GitWorktreeError.dirtyWorktree }
         try await git.runGit(["worktree", "remove", "--", target.path], in: repository, overridePath: overridePath)
         try await git.runGit(["worktree", "prune"], in: repository, overridePath: overridePath)

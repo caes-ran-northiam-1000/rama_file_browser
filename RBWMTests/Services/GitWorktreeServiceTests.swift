@@ -92,4 +92,31 @@ final class GitWorktreeServiceTests: XCTestCase {
         XCTAssertTrue(parsed[1].isLocked)
         XCTAssertEqual(parsed[1].lockReason, "maintenance")
     }
+    func testRefusesWorktreesContainingIgnoredData() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let exclude = root.appendingPathComponent(".git/info/exclude")
+        let existing = (try? String(contentsOf: exclude, encoding: .utf8)) ?? ""
+        try (existing + "\nignored-cache/\n").write(to: exclude, atomically: true, encoding: .utf8)
+
+        let path = root.deletingLastPathComponent()
+            .appendingPathComponent("rbwm-worktree-ignored-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let service = GitWorktreeService()
+        try await service.addNewBranch(at: path, branch: "ignored-worktree", in: root)
+
+        let ignoredFolder = path.appendingPathComponent("ignored-cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: ignoredFolder, withIntermediateDirectories: true)
+        let protectedFile = ignoredFolder.appendingPathComponent("important.bin")
+        try Data("keep me".utf8).write(to: protectedFile)
+
+        do {
+            try await service.remove(at: path, activeWorktree: root, in: root)
+            XCTFail("Ignored data must be treated as dirty and protected.")
+        } catch let error as GitWorktreeError {
+            XCTAssertEqual(error, .dirtyWorktree)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: protectedFile.path))
+    }
+
 }

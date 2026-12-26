@@ -1,4 +1,3 @@
-// swiftlint:disable function_body_length
 import Foundation
 
 struct GitHubCheckRun: Decodable, Equatable, Identifiable, Sendable {
@@ -14,7 +13,7 @@ struct GitHubCheckRun: Decodable, Equatable, Identifiable, Sendable {
 }
 
 struct GitHubPullRequestStatus: Decodable, Equatable, Identifiable, Sendable {
-    struct Head: Decodable, Equatable, Sendable { let sha: String }
+    struct Head: Decodable, Equatable, Sendable { let sha: String; let ref: String? }
     let number: Int
     let title: String
     let htmlURL: URL
@@ -26,6 +25,11 @@ struct GitHubPullRequestStatus: Decodable, Equatable, Identifiable, Sendable {
         case number, title, state, draft, head
         case htmlURL = "html_url"
     }
+}
+
+private struct GitHubCheckRunEnvelope: Decodable {
+    let checkRuns: [GitHubCheckRun]
+    enum CodingKeys: String, CodingKey { case checkRuns = "check_runs" }
 }
 
 struct GitHubRepositoryStatus: Equatable, Sendable {
@@ -97,8 +101,7 @@ struct GitHubStatusService: Sendable {
             path: "/repos/\(repository.owner)/\(repository.repository)/pulls",
             query: [
                 URLQueryItem(name: "state", value: "open"),
-                URLQueryItem(name: "head", value: "\(repository.owner):\(branch)"),
-                URLQueryItem(name: "per_page", value: "10")
+                URLQueryItem(name: "per_page", value: "100")
             ]
         )
         let pullData = try await request(pullURL, token: token)
@@ -108,7 +111,7 @@ struct GitHubStatusService: Sendable {
         } catch {
             throw GitHubStatusError.invalidResponse
         }
-        guard let pullRequest = pullRequests.first(where: { $0.state == "open" && $0.head.sha.count >= 7 }) else {
+        guard let pullRequest = pullRequests.first(where: { $0.state == "open" && $0.head.ref == branch && $0.head.sha.count >= 7 }) else {
             return GitHubRepositoryStatus(
                 owner: repository.owner,
                 repository: repository.repository,
@@ -118,10 +121,6 @@ struct GitHubStatusService: Sendable {
             )
         }
 
-        struct Envelope: Decodable {
-            let checkRuns: [GitHubCheckRun]
-            enum CodingKeys: String, CodingKey { case checkRuns = "check_runs" }
-        }
         let checksURL = try makeURL(
             path: "/repos/\(repository.owner)/\(repository.repository)/commits/\(pullRequest.head.sha)/check-runs",
             query: [URLQueryItem(name: "per_page", value: "50")]
@@ -129,7 +128,7 @@ struct GitHubStatusService: Sendable {
         let checkData = try await request(checksURL, token: token)
         let checks: [GitHubCheckRun]
         do {
-            checks = try JSONDecoder().decode(Envelope.self, from: checkData).checkRuns
+            checks = try JSONDecoder().decode(GitHubCheckRunEnvelope.self, from: checkData).checkRuns
         } catch {
             throw GitHubStatusError.invalidResponse
         }

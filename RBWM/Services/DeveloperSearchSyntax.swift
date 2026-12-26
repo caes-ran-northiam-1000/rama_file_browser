@@ -102,6 +102,7 @@ struct DeveloperSearchQuery: Equatable, Sendable {
         return Set(values)
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func tokenize(_ source: String) throws -> [String] {
         var tokens: [String] = []
         var current = ""
@@ -129,28 +130,29 @@ struct DeveloperSearchQuery: Equatable, Sendable {
         return tokens
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func globMatches(_ pattern: String, _ value: String) -> Bool {
-        let p = Array(pattern.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
-        let v = Array(value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
+        let patternCharacters = Array(pattern.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
+        let valueCharacters = Array(value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
         var memo: [UInt64: Bool] = [:]
 
-        func match(_ pi: Int, _ vi: Int) -> Bool {
-            let key = (UInt64(pi) << 32) | UInt64(vi)
+        func match(_ patternIndex: Int, _ valueIndex: Int) -> Bool {
+            let key = (UInt64(patternIndex) << 32) | UInt64(valueIndex)
             if let result = memo[key] { return result }
             let result: Bool
-            if pi == p.count {
-                result = vi == v.count
-            } else if p[pi] == "*" {
-                let doubleStar = pi + 1 < p.count && p[pi + 1] == "*"
-                let next = pi + (doubleStar ? 2 : 1)
-                if doubleStar && next < p.count && p[next] == "/" {
-                    if match(next + 1, vi) {
+            if patternIndex == patternCharacters.count {
+                result = valueIndex == valueCharacters.count
+            } else if patternCharacters[patternIndex] == "*" {
+                let doubleStar = patternIndex + 1 < patternCharacters.count && patternCharacters[patternIndex + 1] == "*"
+                let next = patternIndex + (doubleStar ? 2 : 1)
+                if doubleStar && next < patternCharacters.count && patternCharacters[next] == "/" {
+                    if match(next + 1, valueIndex) {
                         result = true
                     } else {
-                        var cursor = vi
+                        var cursor = valueIndex
                         var found = false
-                        while cursor < v.count {
-                            if v[cursor] == "/", match(next + 1, cursor + 1) {
+                        while cursor < valueCharacters.count {
+                            if valueCharacters[cursor] == "/", match(next + 1, cursor + 1) {
                                 found = true
                                 break
                             }
@@ -158,21 +160,21 @@ struct DeveloperSearchQuery: Equatable, Sendable {
                         }
                         result = found
                     }
-                } else if match(next, vi) {
+                } else if match(next, valueIndex) {
                     result = true
                 } else {
-                    var cursor = vi
+                    var cursor = valueIndex
                     var found = false
-                    while cursor < v.count && (doubleStar || v[cursor] != "/") {
+                    while cursor < valueCharacters.count && (doubleStar || valueCharacters[cursor] != "/") {
                         cursor += 1
                         if match(next, cursor) { found = true; break }
                     }
                     result = found
                 }
-            } else if p[pi] == "?" {
-                result = vi < v.count && v[vi] != "/" && match(pi + 1, vi + 1)
+            } else if patternCharacters[patternIndex] == "?" {
+                result = valueIndex < valueCharacters.count && valueCharacters[valueIndex] != "/" && match(patternIndex + 1, valueIndex + 1)
             } else {
-                result = vi < v.count && p[pi] == v[vi] && match(pi + 1, vi + 1)
+                result = valueIndex < valueCharacters.count && patternCharacters[patternIndex] == valueCharacters[valueIndex] && match(patternIndex + 1, valueIndex + 1)
             }
             memo[key] = result
             return result

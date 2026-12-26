@@ -131,6 +131,17 @@ final class WindowModel {
         self.recentlyClosed = []
 
         let defaults = UserDefaults.standard
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-rbwmTestSessionID"),
+           let fixtureIndex = arguments.firstIndex(of: "-rbwmTestSessionFixture"),
+           arguments.indices.contains(fixtureIndex + 1) {
+            let fixtureURL = URL(fileURLWithPath: arguments[fixtureIndex + 1])
+            if let fixtureData = try? Data(contentsOf: fixtureURL) {
+                defaults.set(fixtureData, forKey: sessionStorageKey)
+            }
+        }
+        #endif
         let hasStartFolderArgument = ProcessInfo.processInfo.arguments.contains("-rbwmStartFolder")
         restoreSession(defaults: defaults, hasStartFolderArgument: hasStartFolderArgument)
 

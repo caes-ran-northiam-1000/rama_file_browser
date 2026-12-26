@@ -12,6 +12,19 @@ extension MainView {
             showErrorMessage(String(localized: "There is no preserved session recovery copy to export."))
             return
         }
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-rbwmTestRecoveryExportPath"),
+           arguments.indices.contains(index + 1) {
+            let destination = URL(fileURLWithPath: arguments[index + 1])
+            do {
+                try SessionRecoveryCopyWriter.write(data, to: destination)
+            } catch {
+                showError(error)
+            }
+            return
+        }
+        #endif
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Rama File Browser Session Recovery.json"
         panel.allowedContentTypes = [.json]

@@ -57,8 +57,11 @@ struct SFTPReadOnlyProvider: RemoteStorageProvider {
         let value = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._@-")
         let atCount = value.filter { $0 == "@" }.count
-        let hostPart = value.split(separator: "@", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+        let hostParts = value.split(separator: "@", omittingEmptySubsequences: false).map(String.init)
+        let username = hostParts.count == 2 ? hostParts[0] : nil
+        let hostPart = hostParts.last ?? ""
         guard !value.isEmpty, !value.hasPrefix("-"), atCount <= 1,
+              username.map({ !$0.isEmpty && !$0.hasPrefix("-") }) ?? true,
               !hostPart.isEmpty, !hostPart.hasPrefix("-"),
               value.unicodeScalars.allSatisfy(allowed.contains) else {
             throw RemoteProviderError.invalidHost

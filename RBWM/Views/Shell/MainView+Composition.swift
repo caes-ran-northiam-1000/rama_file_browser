@@ -83,6 +83,13 @@ extension MainView {
     private func browserStackView(for current: TabModel) -> some View {
         return VStack(spacing: 0) {
             browserTopControls(for: current)
+            StoreNoticeBanner(
+                message: combinedStoreNotice,
+                onExportRecovery: window.sessionRecoveryData == nil ? nil : {
+                    exportSessionRecoveryCopy()
+                }
+            )
+            .accessibilityIdentifier("store.notice.banner")
             browserMainArea(for: current)
         }
         .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
@@ -93,6 +100,13 @@ extension MainView {
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
         }
+    }
+
+    private var combinedStoreNotice: String? {
+        let messages = [window.sessionRecoveryNotice, storeNotice]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+        return messages.isEmpty ? nil : messages.joined(separator: " ")
     }
 
     @ViewBuilder

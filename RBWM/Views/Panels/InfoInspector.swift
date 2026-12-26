@@ -204,9 +204,13 @@ struct InfoInspector: View {
                 if folderSizeResult.unreadableEntries > 0 {
                     metadataRow("Unreadable entries", value: folderSizeResult.unreadableEntries.formatted())
                 }
-                Text("Hard links are counted once for allocated size. APFS clones may share physical extents, so allocated bytes are an estimate rather than exclusive disk ownership.")
-                    .font(.caption2).foregroundStyle(Color.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hard links are counted once for allocated size. APFS clones may share physical extents.")
+                    Text("Allocated bytes are an estimate rather than exclusive disk ownership.")
+                }
+                .font(.caption2)
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

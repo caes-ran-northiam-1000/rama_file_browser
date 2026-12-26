@@ -1,4 +1,3 @@
-// swiftlint:disable function_body_length
 import Darwin
 import Foundation
 
@@ -139,6 +138,7 @@ struct LargeTextFileService: Sendable {
         )
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func read(
         from url: URL,
         index: LargeTextFileIndex,

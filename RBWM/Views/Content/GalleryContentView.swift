@@ -173,6 +173,7 @@ struct GalleryContentView: View {
         .accessibilityIdentifier("gallery.filmstrip")
     }
 
+    // swiftlint:disable:next function_body_length
     private func filmstripItem(_ item: FileItem) -> some View {
         let isSelected = selection.contains(item.id)
         return Button {

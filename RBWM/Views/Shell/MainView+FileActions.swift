@@ -358,6 +358,7 @@ extension MainView {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func pasteItems(into folder: URL, in tab: TabModel, moving: Bool = false) {
         let urls = NSPasteboard.general.readObjects(
             forClasses: [NSURL.self],

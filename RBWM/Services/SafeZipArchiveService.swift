@@ -112,6 +112,7 @@ struct SafeZipArchiveService: Sendable {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     static func validate(_ entries: [ZipArchiveEntry]) throws {
         guard entries.count <= maximumEntryCount else {
             throw ZipArchiveError.resourceLimit("more than \(maximumEntryCount.formatted()) entries")
@@ -167,6 +168,7 @@ struct SafeZipArchiveService: Sendable {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func inspect(_ archiveURL: URL) throws -> ZipArchiveListing {
         try Task.checkCancellation()
         let descriptor = archiveURL.path.withCString {
@@ -323,6 +325,7 @@ struct SafeZipArchiveService: Sendable {
         return nil
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func validateLocalHeader(
         in handle: FileHandle,
         archiveSize: UInt64,
@@ -531,6 +534,25 @@ struct SafeZipArchiveService: Sendable {
     }
 
     private static func validateExtractedTree(_ root: URL, listing: ZipArchiveListing) throws {
+        var expectedFiles: [String: UInt64] = [:]
+        var expectedDirectories = Set<String>()
+
+        for entry in listing.entries {
+            let path = try canonicalPath(entry.path)
+            if entry.isDirectory {
+                expectedDirectories.insert(path)
+            } else {
+                expectedFiles[path] = entry.uncompressedSize
+            }
+
+            let components = path.split(separator: "/").map(String.init)
+            if components.count > 1 {
+                for end in 1..<components.count {
+                    expectedDirectories.insert(components.prefix(end).joined(separator: "/"))
+                }
+            }
+        }
+
         let rootPath = root.standardizedFileURL.path
         let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
         guard let enumerator = FileManager.default.enumerator(
@@ -540,33 +562,59 @@ struct SafeZipArchiveService: Sendable {
             throw ZipArchiveError.extractionFailed("the staging directory could not be checked")
         }
 
-        var fileCount = 0
+        var actualFiles: [String: UInt64] = [:]
+        var actualDirectories = Set<String>()
         var actualBytes: UInt64 = 0
+
         while let url = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
-            let path = url.standardizedFileURL.path
-            guard path.hasPrefix(prefix) else { throw ZipArchiveError.unsafeEntryPath(url.path) }
-            let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey])
+            let fullPath = url.standardizedFileURL.path
+            guard fullPath.hasPrefix(prefix) else {
+                throw ZipArchiveError.unsafeEntryPath(url.path)
+            }
+            let relativePath = String(fullPath.dropFirst(prefix.count))
+            let values = try url.resourceValues(
+                forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey]
+            )
             guard values.isSymbolicLink != true else {
                 throw ZipArchiveError.symbolicLinkNotAllowed(url.path)
             }
+
             if values.isRegularFile == true {
-                fileCount += 1
+                let canonical = try canonicalPath(relativePath)
                 let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
                 let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+                guard expectedFiles[canonical] == size,
+                      actualFiles[canonical] == nil else {
+                    throw ZipArchiveError.extractionFailed(
+                        "the extracted file path or byte count did not match the inspected archive: \(relativePath)"
+                    )
+                }
+                actualFiles[canonical] = size
                 let (sum, overflow) = actualBytes.addingReportingOverflow(size)
                 guard !overflow, sum <= maximumTotalBytes else {
                     throw ZipArchiveError.resourceLimit("extracted data is larger than 4 GiB")
                 }
                 actualBytes = sum
-            } else if values.isDirectory != true {
+            } else if values.isDirectory == true {
+                let canonical = try canonicalPath(relativePath + "/")
+                guard expectedDirectories.contains(canonical),
+                      actualDirectories.insert(canonical).inserted else {
+                    throw ZipArchiveError.extractionFailed(
+                        "the extracted directory path did not match the inspected archive: \(relativePath)"
+                    )
+                }
+            } else {
                 throw ZipArchiveError.specialFileNotAllowed(url.path)
             }
         }
 
-        let expectedFiles = listing.entries.filter { !$0.isDirectory }.count
-        guard fileCount == expectedFiles, actualBytes <= listing.uncompressedBytes else {
-            throw ZipArchiveError.extractionFailed("the extracted tree did not match the inspected archive entries")
+        guard actualFiles == expectedFiles,
+              actualDirectories == expectedDirectories,
+              actualBytes == listing.uncompressedBytes else {
+            throw ZipArchiveError.extractionFailed(
+                "the extracted tree did not exactly match the inspected archive entries"
+            )
         }
     }
 }

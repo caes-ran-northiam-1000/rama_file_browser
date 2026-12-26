@@ -1,7 +1,7 @@
-// swiftlint:disable file_length type_body_length
 import AppKit
 import SwiftUI
 
+// swiftlint:disable:next type_body_length
 struct GitBranchesPanel: View {
     let status: GitStatus
     let branches: [GitBranch]

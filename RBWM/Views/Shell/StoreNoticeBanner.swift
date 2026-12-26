@@ -20,6 +20,7 @@ struct StoreNoticeBanner: View {
                         Button("Save Recovery Copy", action: onExportRecovery)
                             .font(.caption)
                             .buttonStyle(.borderless)
+                            .accessibilityIdentifier("store.notice.exportRecovery")
                     }
                     Button {
                         dismissed = true

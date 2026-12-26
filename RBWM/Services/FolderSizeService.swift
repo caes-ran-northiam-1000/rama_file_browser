@@ -1,4 +1,3 @@
-// swiftlint:disable function_body_length
 import Darwin
 import Foundation
 
@@ -85,6 +84,7 @@ struct FolderSizeService: Sendable {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func perform(
         _ directory: URL,
         onProgress: @escaping @MainActor @Sendable (FolderSizeProgress) -> Void
@@ -118,18 +118,21 @@ struct FolderSizeService: Sendable {
             } else {
                 let kind = metadata.st_mode & S_IFMT
                 let identity = "\(metadata.st_dev):\(metadata.st_ino)"
-                let blocks = max(0, Int64(metadata.st_blocks)) * 512
+                let blockCount = max(0, Int64(metadata.st_blocks))
+                let blocks = blockCount > Int64.max / 512 ? Int64.max : blockCount * 512
                 switch kind {
                 case S_IFDIR:
                     totals.directories += 1
                 case S_IFREG:
                     totals.files += 1
-                    totals.logicalBytes += max(0, Int64(metadata.st_size))
-                    if totals.identities.insert(identity).inserted { totals.allocatedBytes += blocks }
+                    totals.logicalBytes = saturatedAdd(totals.logicalBytes, max(0, Int64(metadata.st_size)))
+                    if totals.identities.insert(identity).inserted { totals.allocatedBytes = saturatedAdd(totals.allocatedBytes, blocks) }
                 case S_IFLNK:
                     totals.symbolicLinks += 1
-                    totals.logicalBytes += max(0, Int64(metadata.st_size))
-                    if totals.identities.insert(identity).inserted { totals.allocatedBytes += blocks }
+                    totals.logicalBytes = saturatedAdd(totals.logicalBytes, max(0, Int64(metadata.st_size)))
+                    if totals.identities.insert(identity).inserted {
+                        totals.allocatedBytes = saturatedAdd(totals.allocatedBytes, blocks)
+                    }
                     enumerator.skipDescendants()
                 default:
                     break
@@ -145,6 +148,11 @@ struct FolderSizeService: Sendable {
         try Task.checkCancellation()
         await onProgress(totals.progress)
         return totals.result
+    }
+
+    private static func saturatedAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+        let (sum, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? Int64.max : sum
     }
 }
 

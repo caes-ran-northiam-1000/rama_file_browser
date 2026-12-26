@@ -489,6 +489,7 @@ struct GitService: Sendable {
         var entries: [GitEntry] = []
     }
 
+    // swiftlint:disable:next function_body_length
     static func parseStatus(
         _ output: String,
         root: URL,

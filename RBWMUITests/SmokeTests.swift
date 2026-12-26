@@ -345,14 +345,14 @@ final class SmokeTests: XCTestCase {
 
     func testQuickOpenKeyboardFlowFiltersNavigatesAndDismisses() throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-quick-open-ui-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("rbwm-quick-open-ui-\(UUID().uuidString)", isDirectory: true)
         let sources = root.appendingPathComponent("Sources", isDirectory: true)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         temporaryFolder = root
-        try Data("build/\\nignored.txt\\n".utf8).write(to: root.appendingPathComponent(".gitignore"))
-        try Data("struct QuickOpenPanel {}\\n".utf8)
+        try Data("build/\nignored.txt\n".utf8).write(to: root.appendingPathComponent(".gitignore"))
+        try Data("struct QuickOpenPanel {}\n".utf8)
             .write(to: sources.appendingPathComponent("QuickOpenPanel.swift"))
-        try Data("struct OtherType {}\\n".utf8)
+        try Data("struct OtherType {}\n".utf8)
             .write(to: sources.appendingPathComponent("OtherType.swift"))
 
         func runGit(_ arguments: [String]) throws {
@@ -364,7 +364,7 @@ final class SmokeTests: XCTestCase {
             process.standardError = FileHandle.nullDevice
             try process.run()
             process.waitUntilExit()
-            XCTAssertEqual(process.terminationStatus, 0, "Git fixture command failed: \\(arguments)")
+            XCTAssertEqual(process.terminationStatus, 0, "Git fixture command failed: \(arguments)")
         }
         try runGit(["init", "--quiet", "--initial-branch=main"])
         try runGit(["config", "user.name", "RBWM UI Test"])
@@ -395,6 +395,91 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(query.waitForExistence(timeout: 10))
         query.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(query.waitForNonExistence(timeout: 5))
+    }
+
+    func testCorruptSessionRecoveryNoticeExportsUntouchedJSON() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-recovery-ui-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        temporaryFolder = root
+
+        let sessionID = "recovery-ui-\(UUID().uuidString)"
+        let fixture = root.appendingPathComponent("future-session.json")
+        let exported = root.appendingPathComponent("recovery-export.json")
+        let original = Data(
+            #"{"version":99,"tabs":[],"selectedTabIndex":0,"recentlyClosed":[],"futureField":{"bytes":[1,2,3]}}"#.utf8
+        )
+        try original.write(to: fixture)
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-rbwmTestSessionID", sessionID,
+            "-rbwmTestSessionFixture", fixture.path,
+            "-rbwmTestRecoveryExportPath", exported.path
+        ]
+        app.launch()
+
+        let exportButton = app.buttons["store.notice.exportRecovery"]
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "newer version")
+        ).firstMatch.exists || app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "recovery copy")
+        ).firstMatch.exists)
+
+        exportButton.click()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: exported.path))
+        XCTAssertEqual(try Data(contentsOf: exported), original)
+        XCTAssertEqual(try Data(contentsOf: fixture), original)
+    }
+
+    func testTabOrderAndSelectionRestoreAfterRelaunch() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-tab-relaunch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        temporaryFolder = root
+        let sessionID = "tab-relaunch-\(UUID().uuidString)"
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-rbwmTestSessionID", sessionID, "-rbwmStartFolder", root.path]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
+
+        app.buttons["New tab"].click()
+        app.buttons["Tab switcher"].click()
+        let tabs = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        )
+        XCTAssertEqual(tabs.count, 2)
+        let firstID = tabs.element(boundBy: 0).identifier
+        let secondID = tabs.element(boundBy: 1).identifier
+        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
+
+        app.buttons[secondID].rightClick()
+        let moveLeft = app.menuItems["Move Tab Left"]
+        XCTAssertTrue(moveLeft.waitForExistence(timeout: 5))
+        moveLeft.click()
+        let reordered = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        )
+        XCTAssertEqual(reordered.element(boundBy: 0).identifier, secondID)
+        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
+
+        app.terminate()
+
+        let relaunched = XCUIApplication()
+        relaunched.launchArguments = ["-rbwmTestSessionID", sessionID]
+        relaunched.launch()
+        XCTAssertTrue(relaunched.windows.firstMatch.waitForExistence(timeout: 10))
+        relaunched.buttons["Tab switcher"].click()
+
+        let restored = relaunched.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        )
+        XCTAssertEqual(restored.count, 2)
+        XCTAssertEqual(restored.element(boundBy: 0).identifier, secondID)
+        XCTAssertEqual(restored.element(boundBy: 1).identifier, firstID)
+        XCTAssertEqual(relaunched.buttons[secondID].value as? String, "Selected")
     }
 
 }

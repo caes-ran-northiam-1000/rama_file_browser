@@ -65,8 +65,11 @@ struct ZipArchiveBrowserSheet: View {
                 Button {
                     chooseDestinationAndExtract()
                 } label: {
-                    if isExtracting { ProgressView().controlSize(.small) }
-                    else { Label("Extract to…", systemImage: "arrow.down.doc") }
+                    if isExtracting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Extract to…", systemImage: "arrow.down.doc")
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(listing == nil || isExtracting || destinationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

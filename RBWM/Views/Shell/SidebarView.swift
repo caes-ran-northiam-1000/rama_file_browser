@@ -206,6 +206,7 @@ struct SidebarView: View {
         .padding(.horizontal, 8)
     }
 
+    // swiftlint:disable:next function_body_length
     private func row(
         _ title: String,
         symbol: String,
@@ -304,7 +305,7 @@ struct SidebarView: View {
             Button("Open Pinned Items") { onSelect(location) }
         case .recents:
             Button("Open Recent Items") { onSelect(location) }
-        case .search(_):
+        case .search:
             Button("Open Search") { onSelect(location) }
         }
     }

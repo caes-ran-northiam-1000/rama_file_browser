@@ -363,6 +363,7 @@ struct SearchService: Sendable {
         let truncated: Bool
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func spotlight(
         arguments: [String],
         showHidden: Bool,
@@ -405,6 +406,7 @@ struct SearchService: Sendable {
         return .completed(truncated: result.truncated)
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func readSpotlightOutput(
         process: Process,
         reader: FileHandle,

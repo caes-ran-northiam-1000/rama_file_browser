@@ -20,6 +20,10 @@ final class GitDiffPolicyTests: XCTestCase {
         )
         XCTAssertEqual(
             GitDiffPolicy.assess(String(repeating: "x\n", count: GitDiffPolicy.maximumLines)),
+            .displayable
+        )
+        XCTAssertEqual(
+            GitDiffPolicy.assess(String(repeating: "x\n", count: GitDiffPolicy.maximumLines + 1)),
             .exceedsLineLimit
         )
     }

@@ -87,6 +87,7 @@ struct BrowserTabSwitcher: View {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func tabRow(_ tab: TabModel) -> some View {
         let selected = tab.id == window.selectedTabID
         return HStack(spacing: 6) {

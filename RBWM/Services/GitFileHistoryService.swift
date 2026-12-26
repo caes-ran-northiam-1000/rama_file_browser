@@ -1,4 +1,3 @@
-// swiftlint:disable function_body_length
 import Foundation
 
 struct GitBlameLine: Identifiable, Equatable, Sendable {
@@ -25,6 +24,12 @@ enum GitFileHistoryError: LocalizedError, Equatable {
         case .invalidBlameOutput: "Git returned an invalid blame response."
         }
     }
+}
+
+private struct GitBlameHeader {
+    let hash: String
+    let original: Int
+    let final: Int
 }
 
 struct GitFileHistoryService: Sendable {
@@ -77,6 +82,7 @@ struct GitFileHistoryService: Sendable {
         return try Self.parseBlame(output)
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     static func parseBlame(_ output: String) throws -> [GitBlameLine] {
         struct PendingLine {
             let hash: String
@@ -130,7 +136,7 @@ struct GitFileHistoryService: Sendable {
         return result
     }
 
-    private static func parseHeader(_ line: String) -> (hash: String, original: Int, final: Int)? {
+    private static func parseHeader(_ line: String) -> GitBlameHeader? {
         let fields = line.split(whereSeparator: \.isWhitespace)
         guard fields.count >= 3 else { return nil }
         let hash = fields[0].hasPrefix("^") ? fields[0].dropFirst() : fields[0][...]
@@ -138,7 +144,7 @@ struct GitFileHistoryService: Sendable {
               hash.allSatisfy(\.isHexDigit),
               let original = Int(fields[1]),
               let final = Int(fields[2]) else { return nil }
-        return (String(hash), original, final)
+        return GitBlameHeader(hash: String(hash), original: original, final: final)
     }
 
     private func validate(_ path: String) throws {

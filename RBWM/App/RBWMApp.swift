@@ -84,6 +84,17 @@ private struct MainWindowRoot: View {
     @SceneStorage("rbwm.windowSessionID") private var sessionID = UUID().uuidString
     @State private var windowModel: WindowModel?
 
+    private var effectiveSessionID: String {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-rbwmTestSessionID"),
+           arguments.indices.contains(index + 1) {
+            return arguments[index + 1]
+        }
+        #endif
+        return sessionID
+    }
+
     var body: some View {
         Group {
             if let windowModel {
@@ -97,7 +108,7 @@ private struct MainWindowRoot: View {
         .task {
             guard windowModel == nil else { return }
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
-            windowModel = WindowModel(initialTab: initialTab, sessionID: sessionID)
+            windowModel = WindowModel(initialTab: initialTab, sessionID: effectiveSessionID)
         }
     }
 }

@@ -28,7 +28,8 @@ enum GitDiffPolicy {
             return .binary
         }
         guard data.count <= maximumBytes else { return .exceedsByteLimit }
-        let lineCount = diff.utf8.reduce(into: 0) { if $1 == 0x0A { $0 += 1 } } + 1
+        let newlineCount = diff.utf8.reduce(into: 0) { if $1 == 0x0A { $0 += 1 } }
+        let lineCount = newlineCount + (diff.hasSuffix("\n") ? 0 : 1)
         return lineCount <= maximumLines ? .displayable : .exceedsLineLimit
     }
 }

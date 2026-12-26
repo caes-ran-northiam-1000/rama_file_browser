@@ -207,6 +207,7 @@ struct GridContentView: View {
         selectionAnchorID = update.anchorID
     }
 
+    // swiftlint:disable:next function_body_length
     private func gridSection<Card: View>(
         title: String,
         items: [FileItem],

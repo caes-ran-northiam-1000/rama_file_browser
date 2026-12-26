@@ -1,4 +1,5 @@
-// swiftlint:disable:next file_length\nimport AppKit
+// swiftlint:disable:next file_length
+import AppKit
 import SwiftUI
 
 // swiftlint:disable:next type_body_length

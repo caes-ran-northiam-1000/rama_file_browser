@@ -1,5 +1,10 @@
 # Changes: hardening pass
 
+## 2026-12-27 — UI coverage for new integrated workflows
+
+- Added UI regression coverage for named workspace save/restore, Search-window recent query history and Settings diagnostics export entry point.
+- Added stable accessibility identifiers for workspace save naming, the Workspaces menu, Recent Searches and diagnostics export.
+
 ## 2026-12-27 — Privacy-safe diagnostics export
 
 - Added a user-initiated diagnostics JSON export with app/OS/build details, CPU/memory, feature flags and aggregate activity/workspace/search-history counts.

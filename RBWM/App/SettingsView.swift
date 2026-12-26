@@ -172,6 +172,7 @@ struct SettingsView: View {
                     Label("Export Diagnostics…", systemImage: "doc.text.magnifyingglass")
                 }
                 .buttonStyle(.bordered)
+                .accessibilityIdentifier("settings.diagnostics.export")
                 Text(
                     "The JSON report includes app/OS versions, architecture, memory and aggregate local counts. " +
                     "It excludes file paths, filenames, search terms, comments, credentials and file contents."

@@ -191,6 +191,9 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Run only trusted custom commands and verify output/error handling.
 
 - [ ] Export Diagnostics from Settings → Info; verify the user chooses the destination and the JSON contains only app/OS/build/system metadata, feature flags and aggregate counts.
+- [ ] UI automation saves and restores a named two-tab workspace after an extra tab is created.
+- [ ] UI automation completes a Search-window query and finds it in Recent Searches.
+- [ ] UI automation opens Settings → Info and finds the privacy-safe diagnostics export action.
 - [ ] Seed activity text/location/details, search terms and workspace paths with unique private markers; verify none appear in the diagnostics JSON.
 - [ ] Verify diagnostics export failure is surfaced and does not leave a partial destination file.
 

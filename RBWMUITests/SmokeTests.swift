@@ -482,4 +482,88 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(relaunched.buttons[secondID].value as? String, "Selected")
     }
 
+    func testWorkspaceCanBeSavedAndRestoredFromOptionsPanel() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+
+        let newTab = app.buttons["New tab"]
+        XCTAssertTrue(newTab.waitForExistence(timeout: 10))
+        newTab.click()
+        XCTAssertEqual(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")).count,
+            2
+        )
+
+        app.buttons["more.options"].click()
+        let workspaces = app.buttons["options.workspaces"]
+        XCTAssertTrue(workspaces.waitForExistence(timeout: 5))
+        workspaces.click()
+        let saveWorkspace = app.menuItems["Save Current Workspace…"]
+        XCTAssertTrue(saveWorkspace.waitForExistence(timeout: 5))
+        saveWorkspace.click()
+
+        let nameField = app.textFields["workspace.name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.click()
+        app.typeKey("a", modifierFlags: .command)
+        nameField.typeText("UI Research Workspace")
+        app.buttons["Save"].click()
+
+        XCTAssertTrue(app.buttons["more.options"].waitForExistence(timeout: 5))
+        app.buttons["more.options"].click()
+        newTab.click()
+        XCTAssertEqual(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")).count,
+            3
+        )
+
+        app.buttons["more.options"].click()
+        workspaces.click()
+        let restoreWorkspace = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "UI Research Workspace")
+        ).firstMatch
+        XCTAssertTrue(restoreWorkspace.waitForExistence(timeout: 5))
+        restoreWorkspace.click()
+
+        let restoredTwoTabs = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                app.buttons.matching(
+                    NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+                ).count == 2
+            },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [restoredTwoTabs], timeout: 10), .completed)
+    }
+
+    func testSearchWindowExposesRecentSearchHistory() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+        app.buttons["Search files"].click()
+
+        let query = app.textFields["search.window.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        let token = "history-ui-\(UUID().uuidString)"
+        query.click()
+        query.typeText(token)
+
+        let historyButton = app.buttons["search.history"]
+        XCTAssertTrue(historyButton.waitForExistence(timeout: 5))
+        historyButton.click()
+        let recentQuery = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", token)
+        ).firstMatch
+        XCTAssertTrue(recentQuery.waitForExistence(timeout: 10))
+    }
+
+    func testSettingsInfoExposesPrivacySafeDiagnosticsExport() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+        app.typeKey(",", modifierFlags: .command)
+        let exportButton = app.buttons["settings.diagnostics.export"]
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(exportButton.isEnabled)
+    }
+
+
 }

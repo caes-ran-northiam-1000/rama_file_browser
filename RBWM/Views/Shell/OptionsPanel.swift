@@ -108,6 +108,7 @@ struct OptionsPanel: View {
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
+                .accessibilityIdentifier("options.workspaces")
                 row("terminal", "Open Folder in Terminal", action: onOpenFolderInTerminal)
                 row(window.showHidden ? "eye.slash" : "eye",
                     window.showHidden ? "Hide Hidden Files" : "Show Hidden Files") {
@@ -286,6 +287,7 @@ private struct WorkspaceNameSheet: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             TextField("Workspace name", text: $name)
+                .accessibilityIdentifier("workspace.name")
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(performSave)
             HStack {

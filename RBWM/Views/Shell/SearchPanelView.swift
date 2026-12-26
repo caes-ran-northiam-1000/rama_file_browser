@@ -236,6 +236,7 @@ struct SearchPanelView: View {
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
+        .accessibilityIdentifier("search.history")
         .accessibilityLabel("Recent Searches")
         .help("Reopen a recent search")
     }

@@ -19,11 +19,13 @@ struct ThumbnailView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: size, height: size)
+                    .transition(.opacity)
                     .accessibilityLabel("Preview of \(item.name)")
             } else {
                 SystemFileIcon(item: item, size: size)
             }
         }
+        .rbwmAnimate(thumbnailImage != nil, using: RBWMMotion.content)
         .task(id: requestID) {
             thumbnailImage = nil
             guard FeatureFlags.thumbnailsEnabled, !item.isDirectory else { return }

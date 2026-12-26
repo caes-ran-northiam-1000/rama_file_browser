@@ -158,7 +158,7 @@ struct ColumnsContentView: View {
         .draggable(dragPayload(for: item, in: columnItems))
         .dropDestination(for: FileURLBatch.self) { batches, _ in
             guard item.isDirectory else { return false }
-            let urls = batches.flatMap(\\.urls)
+            let urls = batches.flatMap(\.urls)
             guard !urls.isEmpty else { return false }
             onDrop(urls, item.url)
             return true
@@ -179,7 +179,7 @@ struct ColumnsContentView: View {
     private func dragPayload(for item: FileItem, in columnItems: [FileItem]) -> FileURLBatch {
         let selected = columnItems.filter { selection.contains($0.id) }
         return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
-                            ? selected.map(\\.url) : [item.url])
+                            ? selected.map(\.url) : [item.url])
     }
 
     private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {

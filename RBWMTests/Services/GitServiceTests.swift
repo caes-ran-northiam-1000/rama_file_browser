@@ -145,7 +145,7 @@ final class GitServiceTests: XCTestCase {
             return
         }
         XCTAssertEqual(initialStatus.branch, "main")
-        XCTAssertFalse(initialStatus.shortHead.isEmpty)
+        XCTAssertFalse(initialStatus.shortHead?.isEmpty ?? true)
         XCTAssertEqual(initialStatus.entries.count, 2)
         XCTAssertTrue(initialStatus.entries.contains { $0.path == newlineName && $0.isUntracked })
         XCTAssertTrue(initialStatus.entries.contains { $0.path == tabName && $0.isUntracked })
@@ -158,7 +158,7 @@ final class GitServiceTests: XCTestCase {
             return
         }
         XCTAssertEqual(stagedStatus.branch, "main")
-        XCTAssertFalse(stagedStatus.shortHead.isEmpty)
+        XCTAssertFalse(stagedStatus.shortHead?.isEmpty ?? true)
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == newlineName && $0.index == .added })
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == tabName && $0.isUntracked })
         XCTAssertTrue(stagedStatus.entries.contains { $0.path == "renamed\ninitial.txt" && $0.index == .renamed })
@@ -189,10 +189,91 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(unstagedStatus?.entries.first?.worktree, .modified)
     }
 
+    func testStageAllIncludesTrackedAndUntrackedChanges() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tracked = try writeFile("tracked.txt", content: "base\n", in: root)
+        try runGit(["add", "--", "tracked.txt"], in: root)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
+        try Data("changed\n".utf8).write(to: tracked)
+        _ = try writeFile("new.txt", content: "new\n", in: root)
+
+        let service = GitService()
+        try await service.stageAll(in: root)
+
+        let status = try await service.status(for: root)
+        XCTAssertEqual(status?.entries.count, 2)
+        XCTAssertTrue(status?.entries.allSatisfy { $0.index != nil } == true)
+        XCTAssertTrue(status?.entries.contains { $0.path == "new.txt" && $0.index == .added } == true)
+    }
+
+    func testListsLocalBranchesAndRemotesAndSwitchesBranches() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try writeFile("initial.txt", content: "initial\n", in: root)
+        try runGit(["add", "--", "initial.txt"], in: root)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
+        try runGit(["branch", "feature"], in: root)
+
+        let service = GitService()
+        let branches = try await service.localBranches(in: root)
+        let remotes = try await service.remotes(in: root)
+        XCTAssertEqual(Set(branches), Set(["main", "feature"]))
+        XCTAssertTrue(remotes.isEmpty)
+
+        try await service.checkoutBranch("feature", in: root)
+        let status = try await service.status(for: root)
+        XCTAssertEqual(status?.branch, "feature")
+    }
+
+    func testPublishingBranchConfiguresItsUpstream() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        try runGit(["switch", "-c", "feature"], in: pair.local)
+
+        let service = GitService()
+        try await service.publishBranch(to: "origin", in: pair.local)
+
+        let status = try await service.status(for: pair.local)
+        XCTAssertEqual(status?.upstream, "origin/feature")
+        let localHead = try gitOutput(["rev-parse", "HEAD"], in: pair.local)
+        let remoteHead = try gitOutput(
+            ["--git-dir", pair.remote.path, "rev-parse", "refs/heads/feature"],
+            in: pair.local
+        )
+        XCTAssertEqual(localHead, remoteHead)
+    }
+
+    func testGitHubAskPassOnlyAnswersGitHubCredentialPrompts() {
+        let credential = GitHubCredential(login: "x-access-token", token: "test-token")
+
+        XCTAssertEqual(
+            GitHubGitAskPass.answer(to: "Username for 'https://github.com':", credential: credential),
+            "x-access-token"
+        )
+        XCTAssertEqual(
+            GitHubGitAskPass.answer(to: "Password for 'https://x-access-token@github.com':", credential: credential),
+            "test-token"
+        )
+        XCTAssertNil(
+            GitHubGitAskPass.answer(to: "Password for 'https://gitlab.com':", credential: credential)
+        )
+        XCTAssertNil(
+            GitHubGitAskPass.answer(to: "Password for 'https://github.com.evil.example':", credential: credential)
+        )
+        XCTAssertNil(
+            GitHubGitAskPass.answer(to: "Password for 'https://github.com@evil.example':", credential: credential)
+        )
+        XCTAssertNil(
+            GitHubGitAskPass.answer(to: "Password for 'http://github.com':", credential: credential)
+        )
+        XCTAssertNil(GitHubGitAskPass.answer(to: "Passphrase:", credential: credential))
+    }
+
     func testGitServiceFastForwardPullAndPushUseLocalRemote() async throws {
         let pair = try makePublishedRemote()
         defer { removeRemotePair(pair) }
-        try writeFile("peer.txt", content: "from peer\n", in: pair.peer)
+        _ = try writeFile("peer.txt", content: "from peer\n", in: pair.peer)
         try runGit(["add", "--", "peer.txt"], in: pair.peer)
         try runGit(["commit", "--quiet", "-m", "Peer update"], in: pair.peer)
         try runGit(["push", "--quiet"], in: pair.peer)
@@ -201,7 +282,7 @@ final class GitServiceTests: XCTestCase {
         try await service.pullFastForward(in: pair.local)
         XCTAssertTrue(FileManager.default.fileExists(atPath: pair.local.appendingPathComponent("peer.txt").path))
 
-        try writeFile("local.txt", content: "from local\n", in: pair.local)
+        _ = try writeFile("local.txt", content: "from local\n", in: pair.local)
         try await service.stage("local.txt", in: pair.local)
         try await service.commit("Local update", in: pair.local)
         try await service.push(in: pair.local)
@@ -218,12 +299,12 @@ final class GitServiceTests: XCTestCase {
     func testGitServiceRejectsNonFastForwardPullWithoutChangingLocalHead() async throws {
         let pair = try makePublishedRemote()
         defer { removeRemotePair(pair) }
-        try writeFile("local-only.txt", content: "local\n", in: pair.local)
+        _ = try writeFile("local-only.txt", content: "local\n", in: pair.local)
         try runGit(["add", "--", "local-only.txt"], in: pair.local)
         try runGit(["commit", "--quiet", "-m", "Local divergence"], in: pair.local)
         let localHead = try gitOutput(["rev-parse", "HEAD"], in: pair.local)
 
-        try writeFile("peer-only.txt", content: "peer\n", in: pair.peer)
+        _ = try writeFile("peer-only.txt", content: "peer\n", in: pair.peer)
         try runGit(["add", "--", "peer-only.txt"], in: pair.peer)
         try runGit(["commit", "--quiet", "-m", "Remote divergence"], in: pair.peer)
         try runGit(["push", "--quiet"], in: pair.peer)
@@ -293,7 +374,10 @@ final class GitServiceTests: XCTestCase {
 
     func testNULPorcelainPreservesNewlineAndTabCharactersInPaths() {
         let output = [
+            "# branch.oid 0123456789abcdef",
             "# branch.head main",
+            "# branch.upstream origin/main",
+            "# branch.ab +1 -2",
             "? report\nfinal.txt",
             "2 R. N... 100644 100644 100644 aaa bbb R100 renamed\twith tab.txt",
             "old name.txt"
@@ -302,6 +386,10 @@ final class GitServiceTests: XCTestCase {
         let status = GitService.parseStatus(output, root: root)
 
         XCTAssertEqual(status.branch, "main")
+        XCTAssertEqual(status.shortHead, "01234567")
+        XCTAssertEqual(status.upstream, "origin/main")
+        XCTAssertEqual(status.ahead, 1)
+        XCTAssertEqual(status.behind, 2)
         XCTAssertTrue(status.entries.contains { $0.path == "report\nfinal.txt" && $0.isUntracked })
         XCTAssertTrue(status.entries.contains { $0.path == "renamed\twith tab.txt" && $0.index == .renamed })
         XCTAssertEqual(status.entries.count, 2)

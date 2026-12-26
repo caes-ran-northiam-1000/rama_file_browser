@@ -24,7 +24,7 @@ final class SmokeTests: XCTestCase {
         app.launch()
     }
 
-    func testAppLaunchesWithTitle() {
+    func testAppLaunchesWithTitle() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
         let mainWindow = app.windows.firstMatch
@@ -99,6 +99,7 @@ final class SmokeTests: XCTestCase {
         let newTab = app.buttons["New tab"]
         XCTAssertTrue(newTab.waitForExistence(timeout: 10))
         newTab.click()
+        app.buttons["Tab switcher"].click()
         XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "Close tab").count, 2)
     }
 
@@ -119,6 +120,18 @@ final class SmokeTests: XCTestCase {
         searchField.click()
         searchField.typeText("report")
         XCTAssertEqual(searchField.value as? String, "report")
+    }
+
+    func testMoreOptionsButtonOpensOptionsPanel() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+
+        let moreOptions = app.buttons["more.options"]
+        XCTAssertTrue(moreOptions.waitForExistence(timeout: 10))
+        moreOptions.click()
+
+        XCTAssertTrue(app.descendants(matching: .any)["options.panel"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Refresh"].exists)
     }
 
     func testNavigateIntoFolderAndBack() throws {
@@ -178,7 +191,7 @@ final class SmokeTests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [shrinks], timeout: 5), .completed)
     }
-    func testTabStripCanSwitchAndCloseTabs() throws {
+    func testTabDropdownCanSwitchAndCloseTabs() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
 
@@ -186,9 +199,13 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(newTab.waitForExistence(timeout: 10))
         newTab.click()
 
+        let switcher = app.buttons["Tab switcher"]
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5))
+        switcher.click()
         let openTabs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open."))
         XCTAssertEqual(openTabs.count, 2)
         openTabs.element(boundBy: 0).click()
+        switcher.click()
         XCTAssertEqual(openTabs.element(boundBy: 0).value as? String, "Selected")
 
         let closeTabs = app.buttons.matching(identifier: "Close tab")
@@ -220,7 +237,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["gallery.open"].exists)
     }
 
-    func testRecentlyClosedTabCanBeReopenedFromTabStrip() throws {
+    func testRecentlyClosedTabCanBeReopenedFromTabDropdown() throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("rbwm-reopen-tab-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -233,6 +250,7 @@ final class SmokeTests: XCTestCase {
         let newTab = app.buttons["New tab"]
         XCTAssertTrue(newTab.waitForExistence(timeout: 10))
         newTab.click()
+        app.buttons["Tab switcher"].click()
         let closeTabs = app.buttons.matching(identifier: "Close tab")
         XCTAssertEqual(closeTabs.count, 2)
         closeTabs.element(boundBy: 1).click()
@@ -278,47 +296,11 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Refresh Git status"].exists)
     }
 
-    func testSmartFolderCanBeSavedFromSearchOptions() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-smart-folder-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try "needle".write(
-            to: folder.appendingPathComponent("needle.txt"),
-            atomically: true,
-            encoding: .utf8
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
-
-        let app = XCUIApplication()
-        app.launchArguments = ["-rbwmStartFolder", folder.path]
-        app.launch()
-
-        app.buttons["Search files"].click()
-        let searchField = app.textFields["Search files"]
-        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
-        searchField.typeText("needle")
-        searchField.typeKey(.return, modifierFlags: [])
-
-        let moreOptions = app.buttons["More options"]
-        XCTAssertTrue(moreOptions.waitForExistence(timeout: 5))
-        moreOptions.click()
-
-        let saveSmartFolder = app.buttons["options.saveSmartFolder"]
-        XCTAssertTrue(saveSmartFolder.waitForExistence(timeout: 5))
-        saveSmartFolder.click()
-
-        let nameField = app.textFields["options.smartFolderName"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-        nameField.typeText("Needle Notes")
-        app.buttons["options.saveSmartFolder.confirm"].click()
-
-        XCTAssertTrue(app.staticTexts["Needle Notes"].waitForExistence(timeout: 10))
-    }
-
     func testControlTabShortcutsCycleInBothDirections() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
         app.buttons["New tab"].click()
+        app.buttons["Tab switcher"].click()
 
         let tabs = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
@@ -339,6 +321,7 @@ final class SmokeTests: XCTestCase {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
         app.buttons["New tab"].click()
+        app.buttons["Tab switcher"].click()
 
         let tabs = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")

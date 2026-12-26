@@ -26,8 +26,30 @@ struct GitService: Sendable {
         try await runGit(["restore", "--staged", "--", relativePath], in: root, overridePath: overridePath)
     }
 
+    func stageAll(in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(["add", "--all"], in: root, overridePath: overridePath)
+    }
+
     func discardTrackedChanges(_ relativePath: String, in root: URL, overridePath: String? = nil) async throws {
         try await runGit(["restore", "--worktree", "--", relativePath], in: root, overridePath: overridePath)
+    }
+
+    func localBranches(in root: URL, overridePath: String? = nil) async throws -> [String] {
+        let output = try await runGitOutput(
+            ["branch", "--format=%(refname:short)"],
+            in: root,
+            overridePath: overridePath
+        )
+        return output.split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    func remotes(in root: URL, overridePath: String? = nil) async throws -> [String] {
+        let output = try await runGitOutput(["remote"], in: root, overridePath: overridePath)
+        return output.split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    func checkoutBranch(_ branch: String, in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(["switch", branch], in: root, overridePath: overridePath)
     }
 
     func commit(_ message: String, in root: URL, overridePath: String? = nil) async throws {
@@ -37,18 +59,57 @@ struct GitService: Sendable {
     }
 
     func pullFastForward(in root: URL, overridePath: String? = nil) async throws {
-        try await runGit(["pull", "--ff-only"], in: root, overridePath: overridePath)
+        try await runGit(
+            ["pull", "--ff-only"],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
     }
 
     func push(in root: URL, overridePath: String? = nil) async throws {
-        try await runGit(["push"], in: root, overridePath: overridePath)
+        try await runGit(["push"], in: root, overridePath: overridePath, authenticateWithGitHub: true)
     }
 
-    func runGit(_ arguments: [String], in root: URL, overridePath: String? = nil) async throws {
+    func publishBranch(to remote: String, in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(
+            ["push", "--set-upstream", remote, "HEAD"],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
+    }
+
+    func runGit(
+        _ arguments: [String],
+        in root: URL,
+        overridePath: String? = nil,
+        authenticateWithGitHub: Bool = false
+    ) async throws {
+        _ = try await runGitOutput(
+            arguments,
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: authenticateWithGitHub
+        )
+    }
+
+    private func runGitOutput(
+        _ arguments: [String],
+        in root: URL,
+        overridePath: String? = nil,
+        authenticateWithGitHub: Bool = false
+    ) async throws -> String {
         try await Task.detached(priority: .userInitiated) {
             guard let gitURL = Self.locateGit(overridePath: overridePath) else { throw GitServiceError.gitNotFound }
-            let result = try Self.execute(gitURL, arguments: arguments, directory: root)
+            let result = try Self.execute(
+                gitURL,
+                arguments: arguments,
+                directory: root,
+                authenticateWithGitHub: authenticateWithGitHub
+            )
             guard result.status == 0 else { throw GitServiceError.commandFailed(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            return result.output
         }.value
     }
 
@@ -103,22 +164,24 @@ struct GitService: Sendable {
         let records: [String]
 
         if isNULTerminated {
-            var remainder = output[...]
-            // Porcelain-v2 branch headers remain LF-terminated even when file records use -z.
-            while remainder.hasPrefix("# ") {
-                let line: String
-                if let newline = remainder.firstIndex(of: "\n") {
-                    line = String(remainder[..<newline]).trimmingCharacters(in: .newlines)
-                    remainder = remainder[remainder.index(after: newline)...]
-                } else {
-                    line = String(remainder).trimmingCharacters(in: .newlines)
-                    remainder = remainder[remainder.endIndex...]
-                }
-                updateBranchMetadata(line, parsed: &parsed)
-            }
-            records = remainder
+            records = output
                 .split(separator: "\0", omittingEmptySubsequences: true)
-                .map(String.init)
+                .flatMap { record in
+                    guard record.hasPrefix("# ") else { return [String(record)] }
+                    var remainder = record[...]
+                    var headers: [String] = []
+                    while remainder.hasPrefix("# ") {
+                        if let newline = remainder.firstIndex(of: "\n") {
+                            headers.append(String(remainder[..<newline]))
+                            remainder = remainder[remainder.index(after: newline)...]
+                        } else {
+                            headers.append(String(remainder))
+                            remainder = remainder[remainder.endIndex...]
+                        }
+                    }
+                    if !remainder.isEmpty { headers.append(String(remainder)) }
+                    return headers
+                }
         } else {
             records = output.split(whereSeparator: \.isNewline).map(String.init)
         }
@@ -126,7 +189,7 @@ struct GitService: Sendable {
         var index = 0
         while index < records.count {
             let record = records[index]
-            if !isNULTerminated && record.hasPrefix("# branch.") {
+            if record.hasPrefix("# branch.") {
                 updateBranchMetadata(record, parsed: &parsed)
             } else if let entry = parseEntry(
                 record,
@@ -216,7 +279,12 @@ struct GitService: Sendable {
         }
     }
 
-    private static func execute(_ gitURL: URL, arguments: [String], directory: URL) throws -> (status: Int32, output: String) {
+    private static func execute(
+        _ gitURL: URL,
+        arguments: [String],
+        directory: URL,
+        authenticateWithGitHub: Bool = false
+    ) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = gitURL
         process.arguments = arguments
@@ -224,6 +292,9 @@ struct GitService: Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GCM_INTERACTIVE"] = "Never"
+        if authenticateWithGitHub {
+            try GitHubGitAskPass.configure(environment: &environment)
+        }
         process.environment = environment
         let pipe = Pipe()
         process.standardOutput = pipe

@@ -15,11 +15,6 @@ struct OptionsPanel: View {
     let onNewFolder: () -> Void
     let onOpenFolderInTerminal: () -> Void
     let openSearch: () -> Void
-    let canSaveCurrentSearch: Bool
-    let onSaveSearch: (String) -> Void
-
-    @State private var savedSearchName = ""
-    @State private var showingSaveSearchPrompt = false
 
     // MARK: - Layout constants
 
@@ -116,16 +111,6 @@ struct OptionsPanel: View {
                 .menuIndicator(.hidden)
                 if FeatureFlags.searchEnabled {
                     row("magnifyingglass", "Search", action: openSearch)
-                    if canSaveCurrentSearch {
-                        Button {
-                            savedSearchName = ""
-                            showingSaveSearchPrompt = true
-                        } label: {
-                            PanelRowLabel(icon: "bookmark", title: "Save as Smart Folder")
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("options.saveSmartFolder")
-                    }
                 }
             }
         }
@@ -135,17 +120,7 @@ struct OptionsPanel: View {
         .overlay(panelShape.strokeBorder(Color.primary.opacity(0.3), lineWidth: 1))
         .clipShape(panelShape)
         .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 8)
-        .alert("Save Smart Folder", isPresented: $showingSaveSearchPrompt) {
-            TextField("Name", text: $savedSearchName)
-                .accessibilityIdentifier("options.smartFolderName")
-            Button("Save") {
-                let name = savedSearchName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty { onSaveSearch(name) }
-                isShowing = false
-            }
-            .accessibilityIdentifier("options.saveSmartFolder.confirm")
-            Button("Cancel", role: .cancel) { isShowing = false }
-        }
+        .accessibilityIdentifier("options.panel")
     }
 
     private static func title(for key: SortKey) -> String {
@@ -221,9 +196,7 @@ private struct PanelDivider: View {
         onRefresh: {},
         onNewFolder: {},
         onOpenFolderInTerminal: {},
-        openSearch: {},
-        canSaveCurrentSearch: true,
-        onSaveSearch: { _ in }
+        openSearch: {}
     )
     .padding(30)
 }

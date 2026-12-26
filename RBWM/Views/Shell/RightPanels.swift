@@ -11,7 +11,7 @@ struct RightPanels: View {
         ZStack {
             switch panel {
             case .git:
-                GitPanel(folderURL: folderURL)
+                gitCard
             case .comments:
                 CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
             case .info:
@@ -19,6 +19,18 @@ struct RightPanels: View {
             }
         }
         .background(Color.sidePanelBackground)
+    }
+
+    private var gitCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return GitPanel(folderURL: folderURL)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.cardBackground, in: shape)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+            .padding(8)
     }
 }
 

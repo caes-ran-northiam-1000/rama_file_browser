@@ -155,7 +155,7 @@ final class FolderColorStore {
     ) -> UndoableOperation {
         UndoableOperation(label: "Folder Color") {
             if removesCopiedLabels {
-                await self.removeSubtrees(at: copies.map(\\.destination))
+                await self.removeSubtrees(at: copies.map(\.destination))
             } else {
                 await self.copySubtrees(copies)
             }
@@ -168,7 +168,7 @@ final class FolderColorStore {
 
     /// Produces an inverse that keeps folder labels aligned when the user undoes or redoes a move.
     func remapUndoCommand(moves: [FolderColorPathMove]) -> UndoableOperation {
-        let inverseMoves = moves.map(\\.reversed)
+        let inverseMoves = moves.map(\.reversed)
         return UndoableOperation(label: "Folder Color") {
             await self.remapSubtrees(inverseMoves)
             return await self.remapUndoCommand(moves: inverseMoves)

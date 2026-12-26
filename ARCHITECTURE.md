@@ -8,14 +8,14 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 
 | Area | Responsibility |
 |---|---|
-| RBWM/Models | Plain data models, Codable session snapshots, filters, locations, activity and Smart Folder definitions. |
+| RBWM/Models | Plain data models, Codable session snapshots, filters, locations and activity. |
 | RBWM/Services/FileSystemService | Folder enumeration, FileItem construction and filesystem error mapping. |
 | RBWM/Services/FileOperations | Safe create, rename, transfer, Bin, compression, duplicate and undo primitives. |
 | RBWM/Services/FileMetadataService | Read-only extended metadata retrieval for the inspector. |
 | RBWM/Services/PersistenceStore | Atomic versioned JSON envelopes, legacy JSON decoding, backup and recovery notice. |
 | RBWM/Services/CommentsStore | Per-folder comment JSON in private Application Support, actor serialization and advisory cross-process locking. |
 | RBWM/Services/FileOperationCenter | Sequential multi-item operation lifecycle, progress and cancellation between filesystem primitives. |
-| RBWM/Services/SearchService and SavedSearchStore | Local search execution and persisted Smart Folder definitions. |
+| RBWM/Services/SearchService | Local search execution. |
 | RBWM/Views/Shell | Window composition, selected-tab lifecycle, sidebar/inspector sizing and action routing. |
 | RBWM/Views/Content | Grid/List/Columns/Gallery presentations over a tab's current snapshot. |
 | RBWM/Views/Panels | Comments, metadata, batch rename and activity history. |

@@ -3,7 +3,7 @@ import Foundation
 
 /// macOS Services bridge for Finder's “Open Files in RBWM” command.
 final class ServiceProvider: NSObject {
-    static let shared = ServiceProvider()
+    nonisolated(unsafe) static let shared = ServiceProvider()
 
     @objc func openFiles(
         _ pasteboard: NSPasteboard,

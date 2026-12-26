@@ -91,8 +91,12 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 - [ ] Git status refreshes when the active folder/tab, folder contents or configured executable changes.
 - [ ] Branch, upstream, ahead/behind, clean, staged, unstaged, untracked and conflict states match Git CLI.
+- [ ] All local branches are listed; switching a branch preserves dirty work or reports Git's refusal without force.
 - [ ] Porcelain parsing covers modified, staged, untracked, renamed and conflicted paths.
-- [ ] Stage, Unstage, Commit, Pull --ff-only and Push are tested in a disposable local remote.
+- [ ] Per-file Stage/Unstage, Stage All, and Commit are tested in a disposable repository.
+- [ ] Pull --ff-only, Push, and publishing a branch to a configured remote are tested with a disposable local remote.
+- [ ] GitHub Device Flow requests only `public_repo`, stores the account credential in Keychain, and can disconnect it.
+- [ ] A connected account authenticates HTTPS remotes on `github.com` only; other hosts and SSH remotes never receive the GitHub token.
 - [ ] Discard tracked changes preserves staged state.
 - [ ] An explicit Git executable override takes priority; invalid paths produce a clear panel error.
 - [ ] Untracked discard moves to the Bin; git clean is never invoked.
@@ -129,11 +133,10 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 - [ ] Current-folder and recursive filename search return expected local results.
 - [ ] Optional local content search matches allow-listed UTF-8 text files up to 2 MiB, remains off by default, and skips binary/oversized files.
-- [ ] Whole-Mac content search queries Spotlight's existing text index; saved Smart Folders preserve the content-search mode.
+- [ ] Whole-Mac content search queries Spotlight's existing text index.
 - [ ] Hidden files follow the Show Hidden preference in browse and search.
 - [ ] Spotlight name and natural-language search are verified on macOS 26.
 - [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.
-- [ ] Smart Folders survive relaunch, preserve query and filters, update by case-insensitive name and can be deleted.
 - [ ] Recents survive relaunch; stale bookmarks are pruned.
 
 ## M11 — Quick Actions, Activity and Settings
@@ -163,7 +166,6 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Metadata inspector reads size/allocated size, dates, UTI, permissions, owner/group, volume, inode/link count and symlink target where supported.
 - [ ] Unsupported metadata appears as Unknown/unavailable and does not break the inspector.
 - [ ] Activity History search, kind filter, export and clear behavior are verified with real events.
-- [ ] A filename search can be saved as a Smart Folder from the options panel; it appears in the sidebar and reopens with its original query/scope.
 - [ ] A corrupt/future-session banner exports the untouched recovery JSON through Save Recovery Copy.
 
 ## M14 — Production quality

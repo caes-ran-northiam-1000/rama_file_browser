@@ -1,57 +1,13 @@
 import SwiftUI
 
-/// Navigation controls and browser tools in the top bar.
+/// Hosts the single toolbar row.
 struct TabBar: View {
     let toolbar: BrowserToolbar
-    let canGoBack: Bool
-    let canGoForward: Bool
-    let onBack: () -> Void
-    let onForward: () -> Void
-    let showSidebar: Bool
-    let onToggleSidebar: () -> Void
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                toolbar
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                HStack(spacing: 2) {
-                    Button(action: onToggleSidebar) {
-                        Image(systemName: "sidebar.left")
-                            .foregroundStyle(showSidebar ? Color.textPrimary : Color.textSecondary)
-                            .frame(width: 30, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Toggle sidebar")
-                    .help("Toggle sidebar")
-                    Button(action: onBack) {
-                        Image(systemName: "chevron.left")
-                    }
-                    .buttonStyle(.borderless)
-                    .frame(width: 26, height: 28)
-                    .contentShape(Rectangle())
-                    .disabled(!canGoBack)
-                    .accessibilityLabel("Back")
-                    .help("Back")
-                    Button(action: onForward) {
-                        Image(systemName: "chevron.right")
-                    }
-                    .buttonStyle(.borderless)
-                    .frame(width: 26, height: 28)
-                    .contentShape(Rectangle())
-                    .disabled(!canGoForward)
-                    .accessibilityLabel("Forward")
-                    .help("Forward")
-                }
-                .frame(width: min(110, max(96, geometry.size.width * 0.12)), alignment: .leading)
-                .padding(.leading, 8)
-                .zIndex(1)
-            }
-            .padding(.horizontal, 8)
-        }
-        .frame(height: 60)
-        .frame(maxWidth: .infinity)
+        toolbar
+            .frame(height: 60)
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -59,19 +15,34 @@ struct TabBar: View {
 #Preview {
     let first = TabModel(location: PreviewFixtures.location, viewMode: .grid)
     let window = WindowModel(initialTab: first)
-    return TabBar(
+    TabBar(
         toolbar: BrowserToolbar(
             tab: first,
             window: window,
-            onSearch: { _, _, _ in },
-            toolbarSearchModel: .constant(nil)
-        ),
-        canGoBack: false,
-        canGoForward: false,
-        onBack: {},
-        onForward: {},
-        showSidebar: true,
-        onToggleSidebar: {},
+            onOpenSearchWindow: { _ in },
+            onNewTab: {},
+            tabSwitcher: BrowserTabSwitcher(
+                window: window,
+                onClose: { _ in },
+                onReopen: {},
+                onNewTab: {}
+            ),
+            optionsPanel: OptionsPanel(
+                isShowing: .constant(true),
+                window: window,
+                tab: first,
+                onUp: {},
+                onHome: {},
+                onRefresh: {},
+                onNewFolder: {},
+                onOpenFolderInTerminal: {},
+                openSearch: {}
+            ),
+            canGoBack: false,
+            canGoForward: false,
+            onBack: {},
+            onForward: {}
+        )
     )
     .frame(width: 600)
 }

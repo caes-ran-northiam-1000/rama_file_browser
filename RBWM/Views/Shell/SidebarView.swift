@@ -10,9 +10,7 @@ private struct SidebarVolume: Identifiable {
 
 struct SidebarView: View {
     let current: Location
-    let savedSearches: [SavedSearch]
     let onSelect: (Location) -> Void
-    let onDeleteSavedSearch: (SavedSearch) -> Void
     let onDropIntoFavorite: ([URL], URL) -> Void
 
     @Environment(\.rbwmTextScale) private var textScale
@@ -24,7 +22,6 @@ struct SidebarView: View {
     @AppStorage("rbwm.sidebar.ramaExpanded") private var ramaExpanded = true
     @AppStorage("rbwm.sidebar.favoritesExpanded") private var favoritesExpanded = true
     @AppStorage("rbwm.sidebar.recentExpanded") private var recentExpanded = true
-    @AppStorage("rbwm.sidebar.smartFoldersExpanded") private var smartFoldersExpanded = true
     @State private var volumes: [SidebarVolume] = []
     @State private var favoriteNames: [URL: String] = [:]
     @State private var customFavorites: [URL] = []
@@ -112,29 +109,20 @@ struct SidebarView: View {
                     if recentExpanded {
                         row("Recent", symbol: "clock", location: .recents)
                     }
-
-                    sectionHeader("Smart Folders", expanded: $smartFoldersExpanded)
-                    if smartFoldersExpanded {
-                        ForEach(savedSearches) { savedSearch in
-                            row(
-                                savedSearch.name,
-                                symbol: "folder.badge.magnifyingglass",
-                                location: .smartFolder(savedSearch)
-                            )
-                        }
-                    }
-
                 }
             }
             .padding(8)
         }
-        .background(Color.sidePanelBackground)
-        .clipShape(
-            UnevenRoundedRectangle(
-                cornerRadii: .init(topLeading: 0, bottomLeading: 0, bottomTrailing: 0, topTrailing: 12),
-                style: .continuous
-            )
+        .background(
+            Color.cardBackground,
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .padding(8)
         .frame(maxHeight: .infinity)
         .accessibilityIdentifier("sidebar")
         .task {
@@ -252,6 +240,11 @@ struct SidebarView: View {
             isCurrent ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
             in: Capsule()
         )
+        .overlay {
+            if isCurrent {
+                Capsule().strokeBorder(Color.themeAccent.opacity(0.72), lineWidth: 1)
+            }
+        }
         .contentShape(Capsule())
         .onTapGesture { onSelect(location) }
         .onHover { hovered in
@@ -263,10 +256,12 @@ struct SidebarView: View {
                 row
                     .draggable(FileURLBatch(urls: [folderURL]))
                     .dropDestination(for: FileURLBatch.self) { batches, _ in
-                        handleDrop(batches.flatMap(\\.urls), on: location, isCustomFavorite: isCustomFavorite)
+                        _ = handleDrop(batches.flatMap(\.urls), on: location, isCustomFavorite: isCustomFavorite)
+                        return true
                     }
                     .dropDestination(for: URL.self) { urls, _ in
-                        handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite)
+                        _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite)
+                        return true
                     }
             } else {
                 row
@@ -305,15 +300,12 @@ struct SidebarView: View {
                 }
             }
             FolderColorMenu(url: url)
-        case .smartFolder(let savedSearch):
-            Button("Open Smart Folder") { onSelect(location) }
-            Button("Delete Smart Folder", systemImage: "trash", role: .destructive) {
-                onDeleteSavedSearch(savedSearch)
-            }
         case .pinned:
             Button("Open Pinned Items") { onSelect(location) }
         case .recents:
             Button("Open Recent Items") { onSelect(location) }
+        case .search(_):
+            Button("Open Search") { onSelect(location) }
         }
     }
 
@@ -353,8 +345,7 @@ struct SidebarView: View {
 
 #if DEBUG
 #Preview {
-    SidebarView(current: PreviewFixtures.location, savedSearches: [], onSelect: { _ in },
-                onDeleteSavedSearch: { _ in }, onDropIntoFavorite: { _, _ in })
+    SidebarView(current: PreviewFixtures.location, onSelect: { _ in }, onDropIntoFavorite: { _, _ in })
         .environment(FolderColorStore.shared)
         .frame(width: 250, height: 600)
 }

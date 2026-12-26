@@ -64,51 +64,54 @@ extension MainView {
 
     private var browserLayout: some View {
         let current = selectedTab
+        return browserStackView(for: current)
+            .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
+    }
+
+    private func browserStackView(for current: TabModel) -> some View {
         return VStack(spacing: 0) {
-            StoreNoticeBanner(
-                message: window.sessionRecoveryNotice ?? storeNotice,
-                onExportRecovery: window.sessionRecoveryData == nil ? nil : exportSessionRecoveryCopy
-            )
-            if let operationProgress = fileOperationCenter.progress {
-                FileOperationBanner(
-                    progress: operationProgress,
-                    onCancel: { fileOperationCenter.cancelCurrent() },
-                    onDismiss: { fileOperationCenter.dismiss() }
-                )
-            }
+            browserTopControls(for: current)
+            browserMainArea(for: current)
+        }
+        .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
+        .onChange(of: current.selection) { _, selection in
+            if !selection.isEmpty { window.inspectedFolderURL = nil }
+        }
+        .onChange(of: window.selectedTabID) { _, _ in
+            window.inspectedFolderURL = nil
+            toolbarSearchModel = nil
+        }
+    }
+
+    @ViewBuilder
+    private func browserTopControls(for current: TabModel) -> some View {
+        VStack(spacing: 0) {
             if window.showToolbar {
                 TabBar(
-                    toolbar: browserToolbar(for: current),
-                    canGoBack: !current.backStack.isEmpty,
-                    canGoForward: !current.forwardStack.isEmpty,
-                    onBack: { current.goBack() },
-                    onForward: { current.goForward() },
-                    showSidebar: window.showSidebar,
-                    onToggleSidebar: { window.showSidebar.toggle() }
+                    toolbar: browserToolbar(for: current)
                 )
+            } else {
+                browserTabSwitcher
+                    .frame(width: 210, height: 36, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
             }
-            BrowserTabStrip(
-                window: window,
-                onNewTab: addTab,
-                onClose: closeTab,
-                onReopen: { _ = window.restoreRecentlyClosed() }
-            )
+        }
+    }
+
+    private func browserMainArea(for current: TabModel) -> some View {
+        GeometryReader { geometry in
             HStack(spacing: 0) {
                 if window.showSidebar {
-                    ResizablePane(width: $sidebarWidth, range: Metrics.sidebarRange, handleEdge: .trailing) {
-                        SidebarView(
-                            current: current.location,
-                            savedSearches: savedSearches,
-                            onSelect: { location in
-                                current.navigate(to: location)
-                                if case .smartFolder(let savedSearch) = location {
-                                    current.filters = savedSearch.filters
-                                }
-                            },
-                            onDeleteSavedSearch: deleteSavedSearch,
-                            onDropIntoFavorite: { urls, folder in transfer(urls, into: folder, in: current) }
-                        )
-                    }
+                    SidebarView(
+                        current: current.location,
+                        onSelect: { location in
+                            current.navigate(to: location)
+                        },
+                        onDropIntoFavorite: { urls, folder in transfer(urls, into: folder, in: current) }
+                    )
+                    .frame(width: geometry.size.width * 0.2)
                 }
                 browserContentArea(for: current)
                 if let panel = window.rightPanel {
@@ -123,107 +126,7 @@ extension MainView {
                 }
             }
         }
-        .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
-        .task { await loadSavedSearches() }
-        .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
-        .onChange(of: current.selection) { _, selection in
-            if !selection.isEmpty { window.inspectedFolderURL = nil }
-        }
-        .onChange(of: window.selectedTabID) { _, _ in
-            window.inspectedFolderURL = nil
-            toolbarSearchModel = nil
-        }
-        .overlay(alignment: .topTrailing) {
-            if window.quickActionsOpen {
-                QuickActionsPanel(
-                    selectedURLs: selectedItems(in: current).map(\.url),
-                    customActions: Self.loadCustomQuickActions(from: storedQuickActionsJSON),
-                    recentActivity: recentActivity,
-                    onClose: { window.quickActionsOpen = false },
-                    onOpenTerminal: {
-                        guard FeatureFlags.terminalEnabled else { return }
-                        window.terminalOpen = true
-                        window.quickActionsOpen = false
-                    },
-                    onRunCustomAction: { runQuickAction($0, in: current) },
-                    onBatchRename: { beginBatchRename(in: current) },
-                    onClearActivity: clearActivityHistory
-                )
-                .padding(16)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                .shadow(radius: 16)
-                .padding(.top, 42)
-                .padding(.trailing, 12)
-                .zIndex(10)
-            }
-            if window.showingOptionsPanel {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        window.showingOptionsPanel = false
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        OptionsPanel(
-                            isShowing: $window.showingOptionsPanel,
-                            window: window,
-                            tab: current,
-                            onUp: { current.goUp() },
-                            onHome: { current.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
-                            onRefresh: { Task { await load(current, recordRecent: false) } },
-                            onNewFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
-                            onOpenFolderInTerminal: { openFolderInTerminal(in: current) },
-                            openSearch: {
-                                NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil)
-                            },
-                            canSaveCurrentSearch: {
-                                if case .search = current.location { return true }
-                                return false
-                            }(),
-                            onSaveSearch: { saveCurrentSearch(named: $0, in: current) }
-                        )
-                        .padding(.trailing, 20)
-                        .padding(.top, 60)
-                        .zIndex(100)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .zIndex(99)
-            }
-        }
-        .focusedValue(\.searchRootURL, folderURL(of: current))
-        .focusedValue(\.windowActions, WindowActions(
-            newTab: addTab,
-            closeTab: {
-                if window.tabs.count > 1 {
-                    closeTab(window.activeTabID)
-                } else {
-                    dismiss()
-                }
-            },
-            reopenTab: { _ = window.restoreRecentlyClosed() },
-            selectNextTab: { window.selectAdjacentTab(by: 1) },
-            selectPreviousTab: { window.selectAdjacentTab(by: -1) },
-            newFolder: { beginCreateFolder(in: folderURL(of: current), tab: current) },
-            refresh: { Task { await load(current, recordRecent: false) } },
-            goHome: { current.navigate(to: .folder(FileManager.default.homeDirectoryForCurrentUser)) },
-            goUp: { current.goUp() },
-            goRecents: { current.navigate(to: .recents) },
-            toggleSidebar: { window.showSidebar.toggle() },
-            togglePathBar: { window.showPathBar.toggle() },
-            setViewMode: { current.viewMode = $0 },
-            zoomIn: { window.cardSize = window.cardSize.larger },
-            zoomOut: { window.cardSize = window.cardSize.smaller },
-            toggleTerminal: { window.terminalOpen.toggle() },
-            toggleQuickActions: { window.quickActionsOpen.toggle() },
-            toggleInfo: { window.rightPanel = window.rightPanel == .info ? nil : .info },
-            openFolder: { presentOpenPanel() },
-            openSearchWindow: { naturalLanguage in
-                openWindow(value: SearchWindow(
-                    root: folderURL(of: current) ?? FileManager.default.homeDirectoryForCurrentUser,
-                    naturalLanguage: naturalLanguage
-                ))
-            },
-            perform: { performBrowserCommand($0, in: current) }
-        ))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func browserContentArea(for tab: TabModel) -> some View {
@@ -243,6 +146,17 @@ extension MainView {
             onDrop: { urls, folder in transfer(urls, into: folder, in: tab) },
             toolbarSearchModel: $toolbarSearchModel
         )
+        .padding(8)
+        .background(
+            Color.cardBackground,
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .padding(8)
     }
 
     private func browserToolbar(for tab: TabModel) -> BrowserToolbar {
@@ -255,7 +169,43 @@ extension MainView {
                     naturalLanguage: naturalLanguage
                 ))
             },
+            onNewTab: addTab,
+            tabSwitcher: browserTabSwitcher,
+            optionsPanel: optionsPanel(for: tab),
+            canGoBack: !tab.backStack.isEmpty,
+            canGoForward: !tab.forwardStack.isEmpty,
+            onBack: { tab.goBack() },
+            onForward: { tab.goForward() },
             gitStatus: gitStatus
+        )
+    }
+
+    private var browserTabSwitcher: BrowserTabSwitcher {
+        BrowserTabSwitcher(
+            window: window,
+            onClose: closeTab,
+            onReopen: { _ = window.restoreRecentlyClosed() },
+            onNewTab: addTab
+        )
+    }
+
+    private func optionsPanel(for tab: TabModel) -> OptionsPanel {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return OptionsPanel(
+            isShowing: $window.showingOptionsPanel,
+            window: window,
+            tab: tab,
+            onUp: { tab.goUp() },
+            onHome: { tab.navigate(to: .folder(home)) },
+            onRefresh: { Task { await load(tab, recordRecent: false) } },
+            onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
+            onOpenFolderInTerminal: { openFolderInTerminal(in: tab) },
+            openSearch: {
+                openWindow(value: SearchWindow(
+                    root: folderURL(of: tab) ?? home,
+                    naturalLanguage: false
+                ))
+            }
         )
     }
 
@@ -316,9 +266,6 @@ extension MainView {
             }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreActivityChanged)) { _ in
                 Task { recentActivity = await activityLog.entries }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreSavedSearchesChanged)) { _ in
-                Task { await loadSavedSearches() }
             }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmUndoFailed)) { notification in
                 if let message = notification.object as? String {

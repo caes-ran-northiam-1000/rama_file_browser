@@ -75,6 +75,8 @@ struct SearchPanelView: View {
             resultsTable
         }
         .frame(minWidth: showsHeader ? 520 : nil, minHeight: showsHeader ? 320 : nil)
+        .rbwmAppearance()
+        .tint(Color.themeAccent)
         .navigationTitle(showsHeader ? "Search" : "")
         .navigationSubtitle(showsHeader ? (model.isGlobal ? "This Mac" : displayName(model.root)) : "")
         .focusedValue(\.searchRootURL, model.root)

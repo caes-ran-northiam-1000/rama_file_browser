@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct RBWMApp: App {
     init() {
+        GitHubGitAskPass.handleIfRequested()
         NSApplication.shared.servicesProvider = ServiceProvider.shared
     }
 
@@ -92,6 +93,7 @@ private struct MainWindowRoot: View {
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
             }
         }
+        .rbwmAppearance()
         .task {
             guard windowModel == nil else { return }
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
@@ -118,6 +120,7 @@ private struct FolderWindowRoot: View {
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
             }
         }
+        .rbwmAppearance()
         .task {
             guard windowModel == nil else { return }
             let startLocation = Location.folder(folderWindow.url)
@@ -142,6 +145,7 @@ private struct DetachedTabWindowRoot: View {
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
             }
         }
+        .rbwmAppearance()
         .task {
             guard windowModel == nil else { return }
             let tab = TabModel(snapshot: detachedWindow.snapshot)

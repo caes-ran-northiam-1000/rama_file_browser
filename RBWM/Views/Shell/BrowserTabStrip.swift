@@ -1,65 +1,113 @@
 import SwiftUI
 
-/// Compact tab strip. Tabs remain independently navigable, closable and discoverable
-/// without relying on keyboard shortcuts or hidden window state.
-struct BrowserTabStrip: View {
+/// A compact tab selector with close, reorder and recently-closed actions.
+struct BrowserTabSwitcher: View {
     @Bindable var window: WindowModel
-    let onNewTab: () -> Void
     let onClose: (TabModel.ID) -> Void
     let onReopen: () -> Void
+    let onNewTab: () -> Void
+    @State private var isPresented = false
 
-    var body: some View {
-        HStack(spacing: 8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(window.tabs) { tab in
-                        tabItem(tab)
-                    }
-                }
-                .padding(.leading, 10)
-            }
-            .scrollIndicators(.hidden)
-
-            if !window.recentlyClosed.isEmpty {
-                Button(action: onReopen) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Reopen closed tab")
-                .help("Reopen the most recently closed tab")
-            }
-
-            Button(action: onNewTab) {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("New tab")
-            .accessibilityIdentifier("New tab")
-            .help("New tab")
-            .padding(.trailing, 10)
-        }
-        .frame(height: 38)
-        .background(Color.clear)
-        .accessibilityIdentifier("tab.strip")
+    private var selectedTitle: String {
+        window.tabs.first(where: { $0.id == window.selectedTabID })?.location.displayName ?? "Tabs"
     }
 
-    private func tabItem(_ tab: TabModel) -> some View {
-        let selected = tab.id == window.selectedTabID
-        return HStack(spacing: 3) {
-            Button {
-                window.selectTab(tab.id)
-            } label: {
-                Text(tab.location.displayName)
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Text(selectedTitle)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 150, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.themeAccent)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Color.searchAddressBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tabs")
+        .accessibilityValue(selectedTitle)
+        .accessibilityIdentifier("Tab switcher")
+        .help("Switch tabs")
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            tabPanel
+        }
+    }
+
+    private var tabPanel: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Tabs")
+                    .font(.headline)
+                Spacer()
+                Text("\(window.tabs.count)")
+                    .font(.caption)
+                    .foregroundStyle(Color.textSecondary)
+            }
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(window.tabs) { tab in
+                        tabRow(tab)
+                    }
+                }
+            }
+            .frame(height: min(300, max(42, CGFloat(window.tabs.count) * 42)))
+
+            Divider()
+
+            HStack {
+                if !window.recentlyClosed.isEmpty {
+                    Button(action: onReopen) {
+                        Label("Reopen closed", systemImage: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reopen closed tab")
+                }
+                Spacer()
+                Button(action: onNewTab) {
+                    Label("New tab", systemImage: "plus")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("New tab")
+            }
+        }
+        .padding(12)
+        .frame(width: 300)
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+        }
+    }
+
+    private func tabRow(_ tab: TabModel) -> some View {
+        let selected = tab.id == window.selectedTabID
+        return HStack(spacing: 6) {
+            Button {
+                window.selectTab(tab.id)
+                isPresented = false
+            } label: {
+                HStack(spacing: 8) {
+                    Text(tab.location.displayName)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.themeAccent)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open tab \(tab.location.displayName)")
@@ -70,8 +118,8 @@ struct BrowserTabStrip: View {
                 onClose(tab.id)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .frame(width: 18, height: 18)
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 28, height: 30)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -80,12 +128,9 @@ struct BrowserTabStrip: View {
             .accessibilityIdentifier("Close tab")
             .help("Close \(tab.location.displayName)")
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 5)
-        .frame(height: 28)
         .background(
-            selected ? Color.cardSelected : Color.cardBackground,
-            in: Capsule()
+            selected ? Color.cardSelected : Color.clear,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
         .contextMenu {
             Button("Move Tab Left") { window.moveTab(tab.id, by: -1) }

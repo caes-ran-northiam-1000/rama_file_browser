@@ -62,7 +62,7 @@ struct ContentArea: View {
             .background(Color.clear.contentShape(Rectangle()))
             .dropDestination(for: FileURLBatch.self) { batches, _ in
                 guard let destination = currentFolderURL else { return false }
-                let urls = batches.flatMap(\\.urls)
+                let urls = batches.flatMap(\.urls)
                 guard !urls.isEmpty else { return false }
                 onDrop(urls, destination)
                 return true
@@ -235,8 +235,6 @@ struct ContentArea: View {
             url
         case .search(let query):
             query.root
-        case .smartFolder(let savedSearch):
-            savedSearch.query.root
         case .pinned, .recents:
             nil
         }
@@ -271,7 +269,7 @@ struct ContentArea: View {
 
     private var isSearch: Bool {
         switch tab.location {
-        case .search, .smartFolder: true
+        case .search: true
         default: false
         }
     }
@@ -284,7 +282,7 @@ struct ContentArea: View {
     private var contentBackground: some View {
         switch window.backgroundStyle {
         case .default:
-            Color.clear
+            Color.cardBackground
         case .colour:
             Color(hex: window.backgroundColor) ?? .white
         case .picture:
@@ -357,13 +355,13 @@ struct ContentArea: View {
                     pinnedPaths: pinnedPaths,
                     folderURL: currentFolderURL,
                     onBackgroundAction: onBackgroundAction,
+                    onDrop: onDrop,
                     showHidden: window.showHidden,
                     sortKey: tab.sortKey,
                     sortAscending: tab.sortAscending,
                     filters: tab.filters,
                     gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
-                    backgroundStyle: window.backgroundStyle,
-                    onDrop: onDrop
+                    backgroundStyle: window.backgroundStyle
                 )
             case .gallery:
                 GalleryContentView(

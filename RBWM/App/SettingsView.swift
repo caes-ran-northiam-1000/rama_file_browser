@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Native preferences for browsing, appearance, terminal and local integrations.
 struct SettingsView: View {
+    @AppStorage("rbwm.appearance") private var appearance = AppAppearance.dark.rawValue
     @AppStorage("rbwm.defaultViewMode") private var defaultViewMode = ViewMode.grid.rawValue
     @AppStorage("rbwm.cardSize") private var cardSize = CardSizePreset.medium.rawValue
     @AppStorage("rbwm.cornerStyle") private var cornerStyle = CornerStyle.medium.rawValue
@@ -42,6 +43,8 @@ struct SettingsView: View {
         }
         .environment(\.rbwmFontFace, mainFontFace)
         .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
+        .tint(Color.themeAccent)
+        .rbwmAppearance()
         .onAppear {
             loadQuickActions()
             normalizeMainFontFace()
@@ -105,6 +108,11 @@ struct SettingsView: View {
 
     private var appearanceSettings: some View {
         Form {
+            Picker("Appearance", selection: $appearance) {
+                ForEach(AppAppearance.allCases) { mode in
+                    Text(mode.title).tag(mode.rawValue)
+                }
+            }
             Picker("Icon size", selection: $cardSize) {
                 Text("Small").tag(CardSizePreset.small.rawValue)
                 Text("Medium").tag(CardSizePreset.medium.rawValue)
@@ -171,6 +179,8 @@ struct SettingsView: View {
 
     private var integrationSettings: some View {
         Form {
+            GitHubConnectionSettings()
+            Divider()
             TextField("Comments display name", text: $commentsDisplayName)
                 .textFieldStyle(.roundedBorder)
             TextField("Git executable path (optional)", text: $gitPathOverride)

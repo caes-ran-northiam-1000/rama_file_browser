@@ -116,10 +116,10 @@ struct GalleryContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("gallery.preview")
         .draggable(FileURLBatch(urls: selection.contains(item.id)
-                                ? items.filter { selection.contains($0.id) }.map(\\.url) : [item.url]))
+                                ? items.filter { selection.contains($0.id) }.map(\.url) : [item.url]))
         .dropDestination(for: FileURLBatch.self) { batches, _ in
             guard item.isDirectory else { return false }
-            let urls = batches.flatMap(\\.urls)
+            let urls = batches.flatMap(\.urls)
             guard !urls.isEmpty else { return false }
             onDrop(urls, item.url)
             return true
@@ -212,10 +212,10 @@ struct GalleryContentView: View {
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityIdentifier("gallery.item.\(item.id.hashValue)")
         .draggable(FileURLBatch(urls: selection.contains(item.id)
-                                ? items.filter { selection.contains($0.id) }.map(\\.url) : [item.url]))
+                                ? items.filter { selection.contains($0.id) }.map(\.url) : [item.url]))
         .dropDestination(for: FileURLBatch.self) { batches, _ in
             guard item.isDirectory else { return false }
-            let urls = batches.flatMap(\\.urls)
+            let urls = batches.flatMap(\.urls)
             guard !urls.isEmpty else { return false }
             onDrop(urls, item.url)
             return true

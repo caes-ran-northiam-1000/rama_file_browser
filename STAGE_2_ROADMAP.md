@@ -21,7 +21,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 2. Manually verify actual Git workflows against a disposable remote and a repository with staged, unstaged, untracked, renamed and conflicted files.
 3. Exercise Undo/Redo across multiple windows, failed restores, name collisions, cross-volume moves, and grouped batch renames with an interactive app window.
 4. Add UI automation proving the recovery notice preserves its recovery bytes and that Save Recovery Copy exports the original JSON without altering it. Consider an import/restore path only with explicit replacement confirmation.
-5. Complete UI automation for tab reorder, Control-Tab/Control-Shift-Tab cycling, reopen, relaunch restoration and selection preservation; Smart Folder save/reopen and Git-panel smoke coverage are now authored.
+5. Complete UI automation for tab reorder, Control-Tab/Control-Shift-Tab cycling, reopen, relaunch restoration and selection preservation; Git-panel smoke coverage is authored. Smart Folders are intentionally excluded as extra sophistication.
 
 ### P1 — Scale and observation
 

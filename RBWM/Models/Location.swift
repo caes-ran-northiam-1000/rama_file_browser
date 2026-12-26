@@ -6,10 +6,9 @@ enum Location: Hashable, Codable, Sendable {
     case pinned
     case recents
     case search(SearchQuery)
-    case smartFolder(SavedSearch)
 
     private enum CodingKeys: String, CodingKey {
-        case folder, pinned, recents, retiredTag = "tag", search, smartFolder
+        case folder, pinned, recents, retiredTag = "tag", search, retiredSmartFolder = "smartFolder"
     }
 
     private enum AssociatedValueKeys: String, CodingKey {
@@ -42,12 +41,12 @@ enum Location: Hashable, Codable, Sendable {
             let value = try container.nestedContainer(keyedBy: AssociatedValueKeys.self, forKey: .retiredTag)
             _ = try value.decode(String.self, forKey: .value)
             self = .recents
+        case .retiredSmartFolder:
+            _ = try container.nestedContainer(keyedBy: AssociatedValueKeys.self, forKey: .retiredSmartFolder)
+            self = .recents
         case .search:
             let value = try container.nestedContainer(keyedBy: AssociatedValueKeys.self, forKey: .search)
             self = .search(try value.decode(SearchQuery.self, forKey: .value))
-        case .smartFolder:
-            let value = try container.nestedContainer(keyedBy: AssociatedValueKeys.self, forKey: .smartFolder)
-            self = .smartFolder(try value.decode(SavedSearch.self, forKey: .value))
         }
     }
 
@@ -64,9 +63,6 @@ enum Location: Hashable, Codable, Sendable {
         case .search(let query):
             var value = container.nestedContainer(keyedBy: AssociatedValueKeys.self, forKey: .search)
             try value.encode(query, forKey: .value)
-        case .smartFolder(let savedSearch):
-            var value = container.nestedContainer(keyedBy: AssociatedValueKeys.self, forKey: .smartFolder)
-            try value.encode(savedSearch, forKey: .value)
         }
     }
 }

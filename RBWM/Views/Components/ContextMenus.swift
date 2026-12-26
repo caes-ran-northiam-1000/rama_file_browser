@@ -95,7 +95,6 @@ struct FolderBackgroundContextMenu: View {
     }
 }
 
-
 struct FolderColorMenu: View {
     let url: URL
 

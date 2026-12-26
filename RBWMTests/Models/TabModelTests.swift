@@ -153,6 +153,11 @@ final class WindowModelSessionTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Location.self, from: data), .recents)
     }
 
+    func testRetiredSmartFolderLocationRestoresAsRecents() throws {
+        let data = Data(#"{"smartFolder":{"_0":{}}}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(Location.self, from: data), .recents)
+    }
+
     func testSupportedLocationsRoundTripThroughCodable() throws {
         let folder = URL(fileURLWithPath: "/tmp/location")
         let query = SearchQuery(text: "report", scope: .recursive, root: folder, naturalLanguage: false)
@@ -160,8 +165,7 @@ final class WindowModelSessionTests: XCTestCase {
             .folder(folder),
             .pinned,
             .recents,
-            .search(query),
-            .smartFolder(SavedSearch(name: "Reports", query: query))
+            .search(query)
         ]
 
         for location in locations {

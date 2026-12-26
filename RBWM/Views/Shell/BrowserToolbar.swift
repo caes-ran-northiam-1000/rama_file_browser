@@ -6,6 +6,13 @@ struct BrowserToolbar: View {
     @Bindable var tab: TabModel
     @Bindable var window: WindowModel
     let onOpenSearchWindow: (Bool) -> Void
+    let onNewTab: () -> Void
+    let tabSwitcher: BrowserTabSwitcher
+    let optionsPanel: OptionsPanel
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let onBack: () -> Void
+    let onForward: () -> Void
     var gitStatus: GitStatus?
     @State private var addressText = ""
     @State private var isEditingAddress = false
@@ -14,40 +21,22 @@ struct BrowserToolbar: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    searchButton
-                    if let gitStatus {
-                        GitStatusPill(status: gitStatus) {
-                            window.rightPanel = window.rightPanel == .git ? nil : .git
-                        }
-                    }
-                    Button {
-                        window.showingOptionsPanel.toggle()
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(Color.textPrimary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                            .rotationEffect(.degrees(90))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 8)
-                    .accessibilityLabel("More options")
-                }
-                .frame(maxWidth: .infinity)
-
+            HStack(spacing: 8) {
+                drawerPill
+                navigationPill
                 if window.showPathBar {
                     addressBar
-                        .frame(width: min(500, max(0, geometry.size.width * 0.3)))
+                        .frame(width: addressBarWidth(for: geometry.size.width))
                 }
+                tabSwitcher
+                    .frame(width: tabSwitcherWidth(for: geometry.size.width))
+                Spacer(minLength: 4)
+                toolbarActions
             }
+            .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: 56)
-        .padding(.horizontal, 12)
         .onReceive(NotificationCenter.default.publisher(for: .rbwmFocusSearch)) { _ in
             onOpenSearchWindow(false)
         }
@@ -63,6 +52,99 @@ struct BrowserToolbar: View {
         }
         .onAppear { updateAddressField() }
         .onChange(of: tab.location) { _, _ in updateAddressField() }
+    }
+
+    private var drawerPill: some View {
+        Button {
+            window.showSidebar.toggle()
+        } label: {
+            Image(systemName: "sidebar.left")
+                .foregroundStyle(window.showSidebar ? Color.textPrimary : Color.textSecondary)
+                .frame(width: 36, height: 36)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .background(Color.searchAddressBackground, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+        .accessibilityLabel("Toggle sidebar")
+        .accessibilityIdentifier("Toggle sidebar")
+        .help("Toggle sidebar")
+    }
+
+    private var toolbarActions: some View {
+        HStack(spacing: 8) {
+            Button(action: onNewTab) {
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New tab")
+            .accessibilityIdentifier("New tab")
+            .help("New tab")
+
+            searchButton
+            if let gitStatus {
+                GitStatusPill(status: gitStatus) {
+                    window.rightPanel = window.rightPanel == .git ? nil : .git
+                }
+            }
+            Button {
+                window.showingOptionsPanel.toggle()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .rotationEffect(.degrees(90))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More options")
+            .accessibilityIdentifier("more.options")
+            .popover(isPresented: $window.showingOptionsPanel, arrowEdge: .bottom) {
+                optionsPanel
+            }
+        }
+    }
+
+    private func addressBarWidth(for width: CGFloat) -> CGFloat {
+        min(420, max(180, width * 0.28))
+    }
+
+    private func tabSwitcherWidth(for width: CGFloat) -> CGFloat {
+        min(210, max(140, width * 0.17))
+    }
+
+    private var navigationPill: some View {
+        HStack(spacing: 0) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGoBack)
+            .accessibilityLabel("Back")
+            .help("Back")
+
+            Button(action: onForward) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGoForward)
+            .accessibilityLabel("Forward")
+            .help("Forward")
+        }
+        .padding(.horizontal, 3)
+        .background(Color.searchAddressBackground, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
     }
 
     private var addressBar: some View {
@@ -119,6 +201,7 @@ struct BrowserToolbar: View {
             addressError ? Color.red.opacity(0.1) : Color.searchAddressBackground,
             in: Capsule()
         )
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
         .onChange(of: addressFocused) { _, focused in
             if !focused {
                 isEditingAddress = false
@@ -135,8 +218,6 @@ struct BrowserToolbar: View {
             return "/pinned"
         case .recents:
             return "/recents"
-        case .smartFolder(let savedSearch):
-            return "/smartfolder/\(savedSearch.name)"
         case .search(let query):
             return "/search/\(query.text)"
         }
@@ -293,10 +374,28 @@ private struct GitStatusPill: View {
 #if DEBUG
 #Preview {
     let tab = TabModel(location: PreviewFixtures.location, viewMode: .grid)
+    let window = WindowModel(initialTab: tab)
     BrowserToolbar(
         tab: tab,
-        window: WindowModel(initialTab: tab),
-        onOpenSearchWindow: { _ in }
+        window: window,
+        onOpenSearchWindow: { _ in },
+        onNewTab: {},
+        tabSwitcher: BrowserTabSwitcher(window: window, onClose: { _ in }, onReopen: {}, onNewTab: {}),
+        optionsPanel: OptionsPanel(
+            isShowing: .constant(true),
+            window: window,
+            tab: tab,
+            onUp: {},
+            onHome: {},
+            onRefresh: {},
+            onNewFolder: {},
+            onOpenFolderInTerminal: {},
+            openSearch: {}
+        ),
+        canGoBack: false,
+        canGoForward: false,
+        onBack: {},
+        onForward: {}
     )
     .frame(width: 1200)
 }

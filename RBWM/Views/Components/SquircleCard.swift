@@ -11,6 +11,11 @@ struct SquircleCard: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background(fill, in: shape)
+            .overlay {
+                if isSelected {
+                    shape.strokeBorder(Color.themeAccent.opacity(0.9), lineWidth: 1.5)
+                }
+            }
             .contentShape(shape)
     }
 

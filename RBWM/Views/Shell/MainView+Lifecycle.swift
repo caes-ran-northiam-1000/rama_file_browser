@@ -23,7 +23,6 @@ extension MainView {
     func attachLayoutPreferences<V: View>(to view: V) -> some View {
         view
             .onAppear(perform: restoreLayoutWidths)
-            .onChange(of: sidebarWidth) { _, value in UserDefaults.standard.set(Double(value), forKey: "rbwm.sidebarWidth") }
             .onChange(of: panelWidth) { _, value in UserDefaults.standard.set(Double(value), forKey: "rbwm.panelWidth") }
     }
 
@@ -113,9 +112,7 @@ extension MainView {
 
     private func restoreLayoutWidths() {
         let defaults = UserDefaults.standard
-        let savedSidebarWidth = defaults.double(forKey: "rbwm.sidebarWidth")
         let savedPanelWidth = defaults.double(forKey: "rbwm.panelWidth")
-        if savedSidebarWidth > 0 { sidebarWidth = CGFloat(savedSidebarWidth).clamped(to: Metrics.sidebarRange) }
         if savedPanelWidth > 0 { panelWidth = CGFloat(savedPanelWidth).clamped(to: Metrics.inspectorRange) }
     }
 

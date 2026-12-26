@@ -239,9 +239,6 @@ extension MainView {
             switch tab.location {
             case .search(let query):
                 tab.navigate(to: query.root.map(Location.folder) ?? .folder(FileManager.default.homeDirectoryForCurrentUser))
-            case .smartFolder(let savedSearch):
-                tab.filters = FilterSet()
-                tab.navigate(to: .folder(savedSearch.query.root ?? FileManager.default.homeDirectoryForCurrentUser))
             default:
                 break
             }
@@ -371,8 +368,6 @@ extension MainView {
             return await makeItems(try await recentsStore.resolvedURLs())
         case .search(let query):
             return try await searchService.search(query, showHidden: window.showHidden)
-        case .smartFolder(let savedSearch):
-            return try await searchService.search(savedSearch.query, showHidden: window.showHidden)
         }
     }
 

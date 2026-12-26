@@ -15,7 +15,6 @@ struct MainView: View {
     @AppStorage("rbwm.cornerStyle") var storedCornerStyle = CornerStyle.medium.rawValue
     @AppStorage("rbwm.quickActionsJSON") var storedQuickActionsJSON = "[]"
 
-    @State var sidebarWidth = Metrics.sidebarIdealWidth
     @State var panelWidth = Metrics.inspectorDefaultWidth
     @State var directoryWatcher = DirectoryWatcher()
     @State var directoryRefreshTask: Task<Void, Never>?
@@ -45,7 +44,6 @@ struct MainView: View {
     @State var commentCounts: [String: Int] = [:]
     @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
-    @State var savedSearches: [SavedSearch] = []
     @State var fileOperationCenter = FileOperationCenter()
     @State var isBatchRenamePresented = false
     @State var batchRenameURLs: [URL] = []
@@ -56,21 +54,21 @@ struct MainView: View {
     let fileSystem = FileSystemService()
     let searchService = SearchService()
     let recentsStore: RecentsStore
-    let savedSearchStore: SavedSearchStore
 
     init(window: WindowModel) {
         self.window = window
         recentsStore = RecentsStore.shared
         activityLog = ActivityLog.shared
-        savedSearchStore = SavedSearchStore.shared
     }
 
     var selectedTab: TabModel { window.activeTab }
 
     var body: some View {
         finalBrowserView
+            .tint(Color.themeAccent)
+            .background(Color.canvasBackground.ignoresSafeArea())
             .background {
-                WindowTitleAccessor(title: selectedTab.location.displayName)
+                WindowTitleAccessor(title: "Rama File Browser")
                     .frame(width: 0, height: 0)
             }
     }

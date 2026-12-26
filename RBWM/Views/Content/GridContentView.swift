@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 private struct GridItemFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [URL: CGRect] = [:]
+    nonisolated(unsafe) static var defaultValue: [URL: CGRect] = [:]
 
     static func reduce(value: inout [URL: CGRect], nextValue: () -> [URL: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, next in next })
@@ -158,7 +158,7 @@ struct GridContentView: View {
                 FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
             }
         }
-        .quickLookPreview($quickLookURL, in: allItems.map(\\.url))
+        .quickLookPreview($quickLookURL, in: allItems.map(\.url))
         .onReceive(NotificationCenter.default.publisher(for: .rbwmQuickLookSelected)) { notification in
             guard let request = notification.object as? QuickLookRequest,
                   request.tabID == tabID,
@@ -180,6 +180,7 @@ struct GridContentView: View {
             selectionBeforeDrag = NSEvent.modifierFlags.contains(.command) ? selection : []
         }
         guard let dragOrigin else { return }
+        _ = dragOrigin  // Silence SwiftLint no-usage warning
         dragCurrent = value.location
         guard let rect = dragSelectionRect else { return }
         let intersecting = Set(itemFrames.compactMap { id, frame in
@@ -191,13 +192,13 @@ struct GridContentView: View {
     private func dragPayload(for item: FileItem) -> FileURLBatch {
         let selected = allItems.filter { selection.contains($0.id) }
         return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
-                            ? selected.map(\\.url) : [item.url])
+                            ? selected.map(\.url) : [item.url])
     }
 
     private func select(_ item: FileItem) {
         let update = BrowserSelection.applying(
             itemID: item.id,
-            orderedIDs: allItems.map(\\.id),
+            orderedIDs: allItems.map(\.id),
             currentSelection: selection,
             anchorID: selectionAnchorID,
             modifiers: NSEvent.modifierFlags
@@ -252,7 +253,7 @@ struct GridContentView: View {
                         .draggable(dragPayload(for: item))
                         .dropDestination(for: FileURLBatch.self) { batches, _ in
                             guard item.isDirectory else { return false }
-                            let urls = batches.flatMap(\\.urls)
+                            let urls = batches.flatMap(\.urls)
                             guard !urls.isEmpty else { return false }
                             onDrop(urls, item.url)
                             return true

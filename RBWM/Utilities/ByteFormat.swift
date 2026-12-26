@@ -2,7 +2,7 @@ import Foundation
 
 /// Human-readable sizes (design parts 2 and 3). Units are B, KB, MB and GB.
 enum ByteFormat {
-    private static let formatter: ByteCountFormatter = {
+    private nonisolated(unsafe) static let formatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
         formatter.countStyle = .file

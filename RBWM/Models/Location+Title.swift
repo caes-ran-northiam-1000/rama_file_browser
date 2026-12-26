@@ -8,7 +8,6 @@ extension Location {
         case .pinned: "Pin Me Homepage"
         case .recents: String(localized: "location.recents", defaultValue: "Recents")
         case .search(let query): "Search: \(query.text)"
-        case .smartFolder(let savedSearch): savedSearch.name
         }
     }
 }

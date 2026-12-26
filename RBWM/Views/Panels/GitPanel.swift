@@ -6,6 +6,8 @@ struct GitPanel: View {
     let folderURL: URL?
 
     @State private var status: GitStatus?
+    @State private var localBranches: [String] = []
+    @State private var remotes: [String] = []
     @State private var errorMessage: String?
     @State private var commitMessage = ""
     @State private var isBusy = false
@@ -26,20 +28,63 @@ struct GitPanel: View {
                 Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Refresh Git status")
+                    .disabled(isBusy)
             }
             if let status {
-                HStack(spacing: 6) {
-                    Image(systemName: status.pillState == .conflicts ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
-                    Text(status.branch ?? status.shortHead ?? "Detached HEAD")
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                Menu {
+                    ForEach(localBranches, id: \.self) { branch in
+                        Button {
+                            guard branch != status.branch else { return }
+                            Task {
+                                _ = await perform {
+                                    try await service.checkoutBranch(branch, in: status.root, overridePath: gitOverridePath)
+                                }
+                            }
+                        } label: {
+                            if branch == status.branch {
+                                Label(branch, systemImage: "checkmark")
+                            } else {
+                                Text(branch)
+                            }
+                        }
+                        .disabled(isBusy || branch == status.branch)
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: status.pillState == .conflicts ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
+                        Text(status.branch ?? status.shortHead ?? "Detached HEAD")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.themeAccent)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .background(Color.searchAddressBackground, in: Capsule())
                 }
-                Text("\(status.entries.count) working-tree changes · ↑\(status.ahead) ↓\(status.behind)")
+                .menuStyle(.borderlessButton)
+                .accessibilityLabel("Local branches")
+                .accessibilityIdentifier("git.branch.selector")
+
+                let stagedCount = status.entries.filter { $0.index != nil }.count
+                let unstagedCount = status.entries.filter { $0.worktree != nil || $0.isUntracked }.count
+                Text("\(status.entries.count) changed files · \(stagedCount) staged · \(unstagedCount) unstaged · ↑\(status.ahead) ↓\(status.behind)")
                     .font(.caption).foregroundStyle(Color.textSecondary)
+                    .lineLimit(2)
                 if let upstream = status.upstream {
                     Text("Tracking \(upstream)").font(.caption2).foregroundStyle(Color.textSecondary)
+                } else if remotes.isEmpty {
+                    Text("No remote configured").font(.caption2).foregroundStyle(Color.textSecondary)
                 } else {
                     Text("No upstream branch configured").font(.caption2).foregroundStyle(Color.textSecondary)
+                }
+                if !remotes.isEmpty {
+                    Text("Remotes: \(remotes.joined(separator: ", "))")
+                        .font(.caption2)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
                 }
                 Divider()
                 if status.entries.isEmpty {
@@ -51,6 +96,22 @@ struct GitPanel: View {
                             : "No staged, modified or untracked files.")
                     )
                 } else {
+                    HStack {
+                        Text("Changes")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.textSecondary)
+                        Spacer()
+                        Button("Stage All") {
+                            Task {
+                                _ = await perform {
+                                    try await service.stageAll(in: status.root, overridePath: gitOverridePath)
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(unstagedCount == 0 || isBusy)
+                        .accessibilityIdentifier("git.stageAll")
+                    }
                     List(status.entries) { entry in
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -112,6 +173,25 @@ struct GitPanel: View {
                         .disabled(status.upstream == nil || isBusy)
                     Button("Push") { Task { _ = await perform { try await service.push(in: status.root, overridePath: gitOverridePath) } } }
                         .disabled(status.upstream == nil || status.ahead == 0 || isBusy)
+                    if status.upstream == nil, !remotes.isEmpty {
+                        Menu("Publish Branch") {
+                            ForEach(remotes, id: \.self) { remote in
+                                Button(remote) {
+                                    Task {
+                                        _ = await perform {
+                                            try await service.publishBranch(
+                                                to: remote,
+                                                in: status.root,
+                                                overridePath: gitOverridePath
+                                            )
+                                        }
+                                    }
+                                }
+                                .disabled(isBusy || status.branch == nil || status.shortHead == nil)
+                            }
+                        }
+                        .accessibilityIdentifier("git.publishBranch")
+                    }
                 }
             } else if let errorMessage {
                 Text(errorMessage).font(.callout).foregroundStyle(.secondary)
@@ -182,13 +262,28 @@ struct GitPanel: View {
     }
 
     private func refresh() async {
-        guard let folderURL else { status = nil; return }
+        guard let folderURL else {
+            status = nil
+            localBranches = []
+            remotes = []
+            return
+        }
         do {
-            status = try await service.status(for: folderURL, overridePath: gitOverridePath)
-            errorMessage = status == nil ? "This folder is not inside a Git repository." : nil
+            let updatedStatus = try await service.status(for: folderURL, overridePath: gitOverridePath)
+            status = updatedStatus
+            if let updatedStatus {
+                localBranches = try await service.localBranches(in: updatedStatus.root, overridePath: gitOverridePath)
+                remotes = try await service.remotes(in: updatedStatus.root, overridePath: gitOverridePath)
+            } else {
+                localBranches = []
+                remotes = []
+            }
+            errorMessage = updatedStatus == nil ? "This folder is not inside a Git repository." : nil
             NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
         } catch {
             status = nil
+            localBranches = []
+            remotes = []
             errorMessage = error.localizedDescription
         }
     }

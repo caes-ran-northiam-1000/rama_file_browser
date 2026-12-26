@@ -109,6 +109,63 @@ final class FolderColorStore {
         NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: nil)
     }
 
+    /// Copies app-local labels without changing the source folder's labels.
+    func copySubtrees(_ copies: [FolderColorPathMove]) {
+        guard !copies.isEmpty else { return }
+        var copied: [String: FolderColor] = [:]
+
+        for copy in copies {
+            let source = copy.source.standardizedFileURL.path
+            let destination = copy.destination.standardizedFileURL.path
+            let prefix = source.hasSuffix("/") ? source : source + "/"
+            for (path, color) in colors where path == source || path.hasPrefix(prefix) {
+                let suffix = path == source ? "" : String(path.dropFirst(source.count))
+                copied[destination + suffix] = color
+            }
+        }
+
+        guard !copied.isEmpty else { return }
+        copied.forEach { colors[$0.key] = $0.value }
+        persist()
+        NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: nil)
+    }
+
+    /// Removes labels under copied destinations after the copied item itself is undone.
+    func removeSubtrees(at urls: [URL]) {
+        let roots = urls.map { $0.standardizedFileURL.path }
+        let removed = colors.keys.filter { path in
+            roots.contains { root in
+                path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+            }
+        }
+        guard !removed.isEmpty else { return }
+        removed.forEach { colors.removeValue(forKey: $0) }
+        persist()
+        NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: nil)
+    }
+
+    /// Creates an inverse for duplicated folder labels: undo removes the copied labels; redo restores them.
+    func copyUndoCommand(copies: [FolderColorPathMove]) -> UndoableOperation {
+        copyUndoCommand(copies: copies, removesCopiedLabels: true)
+    }
+
+    private func copyUndoCommand(
+        copies: [FolderColorPathMove],
+        removesCopiedLabels: Bool
+    ) -> UndoableOperation {
+        UndoableOperation(label: "Folder Color") {
+            if removesCopiedLabels {
+                await self.removeSubtrees(at: copies.map(\\.destination))
+            } else {
+                await self.copySubtrees(copies)
+            }
+            return await self.copyUndoCommand(
+                copies: copies,
+                removesCopiedLabels: !removesCopiedLabels
+            )
+        }
+    }
+
     /// Produces an inverse that keeps folder labels aligned when the user undoes or redoes a move.
     func remapUndoCommand(moves: [FolderColorPathMove]) -> UndoableOperation {
         let inverseMoves = moves.map(\\.reversed)

@@ -153,10 +153,17 @@ extension MainView {
     func duplicate(_ item: FileItem, in tab: TabModel) {
         Task {
             let didStart = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
-                let (_, undoOperation) = try await Task.detached {
+                let (duplicateURL, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                let colorCopies = [FolderColorPathMove(source: url, destination: duplicateURL)]
+                FolderColorStore.shared.copySubtrees(colorCopies)
+                let colorUndo = FolderColorStore.shared.copyUndoCommand(copies: colorCopies)
+                let combinedUndo = UndoableOperation.grouped(
+                    label: undoOperation.label,
+                    operations: [undoOperation, colorUndo]
+                )
+                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
             }
             guard didStart else {
                 showErrorMessage(String(localized: "Another file operation is already running in this window."))
@@ -252,10 +259,17 @@ extension MainView {
         Task {
             var successful: [URL] = []
             let didStart = await fileOperationCenter.runBatch(title: "Duplicating items", items: items.map(\.url)) { url in
-                let (_, undoOperation) = try await Task.detached {
+                let (duplicateURL, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                let colorCopies = [FolderColorPathMove(source: url, destination: duplicateURL)]
+                FolderColorStore.shared.copySubtrees(colorCopies)
+                let colorUndo = FolderColorStore.shared.copyUndoCommand(copies: colorCopies)
+                let combinedUndo = UndoableOperation.grouped(
+                    label: undoOperation.label,
+                    operations: [undoOperation, colorUndo]
+                )
+                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
                 successful.append(url)
             }
             guard didStart else {
@@ -377,10 +391,17 @@ extension MainView {
         Task {
             var successful: [URL] = []
             let didStart = await fileOperationCenter.runBatch(title: "Copying items", items: urls) { url in
-                let (_, undoOperation) = try await Task.detached {
+                let (copiedURL, undoOperation) = try await Task.detached {
                     try FileOperations().transferUndoable(url, into: folder, copy: true)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                let colorCopies = [FolderColorPathMove(source: url, destination: copiedURL)]
+                FolderColorStore.shared.copySubtrees(colorCopies)
+                let colorUndo = FolderColorStore.shared.copyUndoCommand(copies: colorCopies)
+                let combinedUndo = UndoableOperation.grouped(
+                    label: undoOperation.label,
+                    operations: [undoOperation, colorUndo]
+                )
+                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
                 successful.append(url)
             }
             guard didStart else {

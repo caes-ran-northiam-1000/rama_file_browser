@@ -17,10 +17,17 @@ struct GalleryContentView: View {
     @Environment(\.rbwmFontFace) private var fontFace
     @Environment(FolderColorStore.self) private var folderColors
     @State private var quickLookURL: URL?
+    @State private var selectionAnchorID: FileItem.ID?
+    @State private var focusedSelectionID: FileItem.ID?
     @FocusState private var galleryFocused: Bool
 
     private var selectedItem: FileItem? {
-        items.first(where: { selection.contains($0.id) }) ?? items.first
+        if let focusedSelectionID,
+           selection.contains(focusedSelectionID),
+           let focused = items.first(where: { $0.id == focusedSelectionID }) {
+            return focused
+        }
+        return items.first(where: { selection.contains($0.id) }) ?? items.first
     }
 
     var body: some View {
@@ -50,6 +57,9 @@ struct GalleryContentView: View {
             if selection.isEmpty, let first = items.first {
                 selection = [first.id]
             }
+            let initial = items.first(where: { selection.contains($0.id) }) ?? items.first
+            focusedSelectionID = initial?.id
+            selectionAnchorID = initial?.id
         }
         .onChange(of: items.map(\.id)) { _, ids in
             guard !ids.isEmpty else {
@@ -59,6 +69,10 @@ struct GalleryContentView: View {
             if !selection.contains(where: { ids.contains($0) }) {
                 selection = [ids[0]]
             }
+            let retainedFocus = items.first(where: { $0.id == focusedSelectionID && selection.contains($0.id) })
+                ?? items.first(where: { selection.contains($0.id) })
+            focusedSelectionID = retainedFocus?.id
+            selectionAnchorID = retainedFocus?.id
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmQuickLookSelected)) { notification in
             guard let request = notification.object as? QuickLookRequest,
@@ -180,7 +194,16 @@ struct GalleryContentView: View {
     private func filmstripItem(_ item: FileItem) -> some View {
         let isSelected = selection.contains(item.id)
         return Button {
-            selection = [item.id]
+            let update = BrowserSelection.applying(
+                itemID: item.id,
+                orderedIDs: items.map(\.id),
+                currentSelection: selection,
+                anchorID: selectionAnchorID,
+                modifiers: NSEvent.modifierFlags
+            )
+            selection = update.selectedIDs
+            selectionAnchorID = update.anchorID
+            focusedSelectionID = item.id
             galleryFocused = true
         } label: {
             VStack(spacing: 5) {
@@ -255,6 +278,8 @@ struct GalleryContentView: View {
         let next = index + offset
         guard items.indices.contains(next) else { return .handled }
         selection = [items[next].id]
+        selectionAnchorID = items[next].id
+        focusedSelectionID = items[next].id
         return .handled
     }
 }

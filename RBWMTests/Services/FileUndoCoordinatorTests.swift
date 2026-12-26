@@ -35,6 +35,64 @@ final class FileUndoCoordinatorTests: XCTestCase {
         XCTAssertTrue(manager.canUndo)
     }
 
+    func testGroupedMultiItemMoveSupportsUndoAndRedo() throws {
+        let sourceOne = directory.appendingPathComponent("one.txt")
+        let sourceTwo = directory.appendingPathComponent("two.txt")
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try Data("one".utf8).write(to: sourceOne)
+        try Data("two".utf8).write(to: sourceTwo)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: false)
+
+        let (movedOne, undoOne) = try FileOperations().transferUndoable(sourceOne, into: destinationFolder, copy: false)
+        let (movedTwo, undoTwo) = try FileOperations().transferUndoable(sourceTwo, into: destinationFolder, copy: false)
+        let batch = UndoableOperation.grouped(label: "Move 2 Items", operations: [undoOne, undoTwo])
+        let manager = UndoManager()
+
+        manager.beginUndoGrouping()
+        FileUndoCoordinator.shared.register(batch, with: manager)
+        manager.endUndoGrouping()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movedOne.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movedTwo.path))
+        manager.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceOne.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceTwo.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movedOne.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movedTwo.path))
+        XCTAssertTrue(manager.canRedo)
+
+        manager.redo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sourceOne.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sourceTwo.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movedOne.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movedTwo.path))
+        XCTAssertTrue(manager.canUndo)
+    }
+
+    func testClipboardCopyUndoAndRedoPreservesSource() throws {
+        let source = directory.appendingPathComponent("source.txt")
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try Data("copy me".utf8).write(to: source)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: false)
+
+        let (copiedURL, operation) = try FileOperations().transferUndoable(source, into: destinationFolder, copy: true)
+        let manager = UndoManager()
+        manager.beginUndoGrouping()
+        FileUndoCoordinator.shared.register(operation, with: manager)
+        manager.endUndoGrouping()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copiedURL.path))
+        manager.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copiedURL.path))
+        XCTAssertTrue(manager.canRedo)
+
+        manager.redo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copiedURL.path))
+    }
+
     func testChangedCreatedItemMakesUndoFailWithoutRemovingReplacement() throws {
         let manager = UndoManager()
         let file = directory.appendingPathComponent("created.txt")

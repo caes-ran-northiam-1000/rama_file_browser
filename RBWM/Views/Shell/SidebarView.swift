@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Sidebar (design part 2, brief §9.3). Every row opens a real location in the current tab.
@@ -5,6 +6,7 @@ import SwiftUI
 private struct SidebarVolume: Identifiable {
     let url: URL
     let name: String
+    let isEjectable: Bool
     var id: URL { url }
 }
 
@@ -23,6 +25,7 @@ struct SidebarView: View {
     @AppStorage("rbwm.sidebar.favoritesExpanded") private var favoritesExpanded = true
     @AppStorage("rbwm.sidebar.recentExpanded") private var recentExpanded = true
     @State private var volumes: [SidebarVolume] = []
+    @State private var ejectingVolumePaths = Set<String>()
     @State private var favoriteNames: [URL: String] = [:]
     @State private var customFavorites: [URL] = []
     @State private var favoriteMessage: String?
@@ -74,7 +77,13 @@ struct SidebarView: View {
                     Group {
                         if devicesExpanded {
                             ForEach(volumes) { volume in
-                                row(volume.name, symbol: "externaldrive", location: .folder(volume.url))
+                                row(
+                                    volume.name,
+                                    symbol: "externaldrive",
+                                    location: .folder(volume.url),
+                                    ejectAction: volume.isEjectable ? { ejectVolume(volume) } : nil,
+                                    isEjecting: ejectingVolumePaths.contains(volume.url.standardizedFileURL.path)
+                                )
                             }
                         }
                     }
@@ -158,13 +167,41 @@ struct SidebarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreSidebarFavoritesChanged)) { _ in
             Task { await reloadFavorites() }
         }
-        .alert("Favorites", isPresented: Binding(
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+            Task { volumes = await Self.loadVolumes() }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
+            Task { volumes = await Self.loadVolumes() }
+        }
+        .alert("Sidebar", isPresented: Binding(
             get: { favoriteMessage != nil },
             set: { if !$0 { favoriteMessage = nil } }
         )) {
             Button("OK", role: .cancel) { favoriteMessage = nil }
         } message: {
             Text(favoriteMessage ?? "")
+        }
+    }
+
+    private func ejectVolume(_ volume: SidebarVolume) {
+        let volumePath = volume.url.standardizedFileURL.path
+        guard volume.isEjectable, ejectingVolumePaths.insert(volumePath).inserted else { return }
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try NSWorkspace.shared.unmountAndEjectDevice(at: volume.url)
+                }.value
+                if case .folder(let activeURL) = current {
+                    let activePath = activeURL.standardizedFileURL.path
+                    if activePath == volumePath || activePath.hasPrefix(volumePath + "/") {
+                        onSelect(.folder(FileManager.default.homeDirectoryForCurrentUser))
+                    }
+                }
+                volumes = await Self.loadVolumes()
+            } catch {
+                favoriteMessage = "Could not eject \(volume.name): \(error.localizedDescription)"
+            }
+            ejectingVolumePaths.remove(volumePath)
         }
     }
 
@@ -179,13 +216,17 @@ struct SidebarView: View {
     }
 
     private func addFavorites(_ urls: [URL]) async {
-        do {
-            for url in urls {
+        var failures: [String] = []
+        for url in urls {
+            do {
                 try await favoriteStore.add(url)
+            } catch {
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
-            await reloadFavorites()
-        } catch {
-            favoriteMessage = error.localizedDescription
+        }
+        await reloadFavorites()
+        if !failures.isEmpty {
+            favoriteMessage = failures.joined(separator: "\n")
         }
     }
 
@@ -234,7 +275,9 @@ struct SidebarView: View {
         _ title: String,
         symbol: String,
         location: Location,
-        isCustomFavorite: Bool = false
+        isCustomFavorite: Bool = false,
+        ejectAction: (() -> Void)? = nil,
+        isEjecting: Bool = false
     ) -> some View {
         let isCurrent = current == location
         let isHovered = hoveredLocation == location
@@ -256,6 +299,16 @@ struct SidebarView: View {
                 ))
                 .foregroundStyle(Color.textPrimary)
             Spacer()
+            if let ejectAction {
+                if isEjecting {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "eject")
+                        .font(.caption)
+                        .foregroundStyle(Color.textSecondary.opacity(0.7))
+                        .help("Right-click to eject")
+                }
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)
@@ -292,7 +345,14 @@ struct SidebarView: View {
                 row
             }
         }
-        .contextMenu { sidebarContextMenu(for: location, isCustomFavorite: isCustomFavorite) }
+        .contextMenu {
+            sidebarContextMenu(for: location, isCustomFavorite: isCustomFavorite)
+            if let ejectAction {
+                Divider()
+                Button("Eject", systemImage: "eject") { ejectAction() }
+                    .disabled(isEjecting)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityHint(folderURL == nil
                            ? "Click to open. Right-click for actions."
@@ -357,13 +417,21 @@ struct SidebarView: View {
     /// Mount enumeration and display names run off the main thread (brief §1).
     private static func loadVolumes() async -> [SidebarVolume] {
         await Task.detached { () -> [SidebarVolume] in
+            let resourceKeys: Set<URLResourceKey> = [.volumeIsEjectableKey]
             let mounted = FileManager.default.mountedVolumeURLs(
-                includingResourceValuesForKeys: nil,
+                includingResourceValuesForKeys: Array(resourceKeys),
                 options: [.skipHiddenVolumes]
             ) ?? []
             return mounted
                 .sorted { $0.path == "/" || $0.path < $1.path }
-                .map { SidebarVolume(url: $0, name: FileManager.default.displayName(atPath: $0.path)) }
+                .map { url in
+                    let values = try? url.resourceValues(forKeys: resourceKeys)
+                    return SidebarVolume(
+                        url: url,
+                        name: FileManager.default.displayName(atPath: url.path),
+                        isEjectable: values?.volumeIsEjectable == true
+                    )
+                }
         }.value
     }
 }

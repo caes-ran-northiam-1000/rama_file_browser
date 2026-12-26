@@ -19,6 +19,20 @@ final class ShortcutRegistryTests: XCTestCase {
         }
     }
 
+    func testShortcutSectionsCoverEveryRegisteredCommandExactlyOnce() {
+        let sectionActions = ShortcutRegistry.sections.flatMap { $0.shortcuts.map(\.action) }
+        XCTAssertEqual(sectionActions.count, ShortcutRegistry.all.count)
+        XCTAssertEqual(Set(sectionActions).count, sectionActions.count)
+        XCTAssertEqual(Set(sectionActions), Set(ShortcutRegistry.all.map(\.action)))
+    }
+
+    func testUndoRedoUseNativeMacOSShortcuts() {
+        XCTAssertEqual(ShortcutRegistry.undo.combination, "command+z")
+        XCTAssertEqual(ShortcutRegistry.redo.combination, "command+shift+z")
+        XCTAssertEqual(ShortcutRegistry.undo.displayCombination, "⌘Z")
+        XCTAssertEqual(ShortcutRegistry.redo.displayCombination, "⇧⌘Z")
+    }
+
     func testFinderShortcutCorrections() {
         XCTAssertEqual(ShortcutRegistry.closeAllWindows.combination, "command+option+w")
         XCTAssertEqual(ShortcutRegistry.quickLook.combination, "command+y")

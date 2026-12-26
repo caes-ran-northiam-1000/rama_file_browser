@@ -181,13 +181,19 @@ struct ColumnsContentView: View {
     }
 
     private func dragPayload(for item: FileItem, in columnItems: [FileItem]) -> FileURLBatch {
-        let selected = columnItems.filter { selection.contains($0.id) }
-        return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
-                            ? selected.map(\.url) : [item.url])
+        let selected = columns.flatMap { column in
+            column.filter { selection.contains($0.id) }
+        }
+        let visibleSelection = columnItems.filter { selection.contains($0.id) }
+        let payload = selected.isEmpty ? visibleSelection : selected
+        return FileURLBatch(urls: selection.contains(item.id) && !payload.isEmpty
+                            ? payload.map(\.url) : [item.url])
     }
 
     private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {
+        let modifiers = NSEvent.modifierFlags
         select(item, in: items, columnIndex: columnIndex)
+        guard !modifiers.contains(.command), !modifiers.contains(.shift) else { return }
         guard item.isDirectory else {
             columns = Array(columns.prefix(columnIndex + 1))
             return

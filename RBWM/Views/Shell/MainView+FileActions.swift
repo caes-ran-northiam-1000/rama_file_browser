@@ -109,7 +109,7 @@ extension MainView {
         case .pasteIntoFolder:
             pasteItems(into: item.url, in: tab)
         default:
-            performUtilityAction(item, action: action)
+            performUtilityAction(item, action: action, in: tab)
         }
     }
 
@@ -232,7 +232,7 @@ extension MainView {
         isTrashConfirmationPresented = true
     }
 
-    private func performUtilityAction(_ item: FileItem, action: FileItemAction) {
+    private func performUtilityAction(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
         switch action {
         case .copy:
             let pasteboard = NSPasteboard.general
@@ -246,9 +246,19 @@ extension MainView {
         case .reveal:
             NSWorkspace.shared.activateFileViewerSelecting([item.url])
         case .toggleFinderTag(let tagName):
-            do { try FinderTagService.toggle(tagName, on: item.url) } catch { showError(error) }
+            do {
+                try FinderTagService.toggle(tagName, on: item.url)
+                recordActivity(.finderTag, "Updated Finder tag: \(tagName)", at: item.url)
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                Task { await refreshTab(id: tab.id) }
+            } catch { showError(error) }
         case .clearFinderTags:
-            do { try FinderTagService.clear(on: item.url) } catch { showError(error) }
+            do {
+                try FinderTagService.clear(on: item.url)
+                recordActivity(.finderTag, "Cleared Finder tags", at: item.url)
+                postFolderContentsChanged(item.url.deletingLastPathComponent())
+                Task { await refreshTab(id: tab.id) }
+            } catch { showError(error) }
         default:
             break
         }

@@ -7,6 +7,7 @@ This is a manual macOS 26 acceptance checklist. Do not mark an item complete fro
 - ShortcutRegistryTests checks shortcut uniqueness and preserves Quick Open (Command-Shift-P) separately from Print (Command-P).
 - Quick Open now exposes stable query/result identifiers and a keyboard flow test for opening, filtering, arrow navigation, Return and Escape.
 - Inspector, large-text, ZIP, Git-history, GitHub-status and diff surfaces expose stable identifiers where automation or audit inspection needs them.
+- Shared UI motion uses short, state-driven transitions and honours the system Reduce Motion setting at the window root and individual animation modifiers.
 
 ## Keyboard-only sweep
 

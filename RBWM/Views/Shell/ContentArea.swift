@@ -48,11 +48,14 @@ struct ContentArea: View {
                     SearchPanelView(model: toolbarSearchModel, browserTab: tab) {
                         tab.navigate(to: .folder($0))
                     }
+                    .transition(.opacity)
                 } else {
                     stateView
                         .environment(\.rbwmTextScale, contentTextScale)
+                        .transition(.opacity)
                 }
             }
+            .rbwmAnimate(toolbarSearchModel != nil, using: RBWMMotion.content)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 contentBackground
@@ -306,80 +309,88 @@ struct ContentArea: View {
 
     @ViewBuilder
     private var folderView: some View {
-        if let preparedItems, preparedItems.key == presentationKey {
-            let selection = Bindable(tab).selection
-            switch tab.location == .pinned ? .grid : tab.viewMode {
-            case .grid:
-                GridContentView(
-                    folders: preparedItems.folders,
-                    files: preparedItems.files,
-                    tabID: tab.id,
-                    selection: selection,
-                    cardSize: cardSize,
-                    cornerStyle: window.cornerStyle,
-                    gridSpacing: window.gridSpacing,
-                    labelPosition: window.labelPosition,
-                    showItemInfo: window.showItemInfo,
-                    showIconPreview: window.showIconPreview,
-                    pinnedPaths: pinnedPaths,
-                    pinnedHomepageGroups: tab.location == .pinned,
-                    folderURL: currentFolderURL,
-                    onOpen: onOpen,
-                    onAction: onAction,
-                    onBackgroundAction: onBackgroundAction,
-                    onDrop: onDrop
-                )
-            case .list:
-                ListContentView(
-                    items: preparedItems.sorted,
-                    tabID: tab.id,
-                    selection: selection,
-                    gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
-                    cardSize: cardSize,
-                    pinnedPaths: pinnedPaths,
-                    folderURL: currentFolderURL,
-                    onOpen: onOpen,
-                    onAction: onAction,
-                    onBackgroundAction: onBackgroundAction,
-                    onDrop: onDrop
-                )
-            case .columns:
-                ColumnsContentView(
-                    items: preparedItems.sorted,
-                    tabID: tab.id,
-                    selection: selection,
-                    onOpen: onOpen,
-                    onAction: onAction,
-                    cardSize: cardSize,
-                    cornerStyle: window.cornerStyle,
-                    pinnedPaths: pinnedPaths,
-                    folderURL: currentFolderURL,
-                    onBackgroundAction: onBackgroundAction,
-                    onDrop: onDrop,
-                    showHidden: window.showHidden,
-                    sortKey: tab.sortKey,
-                    sortAscending: tab.sortAscending,
-                    filters: tab.filters,
-                    gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
-                    backgroundStyle: window.backgroundStyle
-                )
-            case .gallery:
-                GalleryContentView(
-                    items: preparedItems.sorted,
-                    tabID: tab.id,
-                    selection: selection,
-                    pinnedPaths: pinnedPaths,
-                    folderURL: currentFolderURL,
-                    onOpen: onOpen,
-                    onAction: onAction,
-                    onBackgroundAction: onBackgroundAction,
-                    onDrop: onDrop
-                )
+        ZStack {
+            if let preparedItems, preparedItems.key == presentationKey {
+                let selection = Bindable(tab).selection
+                switch tab.location == .pinned ? .grid : tab.viewMode {
+                case .grid:
+                    GridContentView(
+                        folders: preparedItems.folders,
+                        files: preparedItems.files,
+                        tabID: tab.id,
+                        selection: selection,
+                        cardSize: cardSize,
+                        cornerStyle: window.cornerStyle,
+                        gridSpacing: window.gridSpacing,
+                        labelPosition: window.labelPosition,
+                        showItemInfo: window.showItemInfo,
+                        showIconPreview: window.showIconPreview,
+                        pinnedPaths: pinnedPaths,
+                        pinnedHomepageGroups: tab.location == .pinned,
+                        folderURL: currentFolderURL,
+                        onOpen: onOpen,
+                        onAction: onAction,
+                        onBackgroundAction: onBackgroundAction,
+                        onDrop: onDrop
+                    )
+                    .transition(.opacity)
+                case .list:
+                    ListContentView(
+                        items: preparedItems.sorted,
+                        tabID: tab.id,
+                        selection: selection,
+                        gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
+                        cardSize: cardSize,
+                        pinnedPaths: pinnedPaths,
+                        folderURL: currentFolderURL,
+                        onOpen: onOpen,
+                        onAction: onAction,
+                        onBackgroundAction: onBackgroundAction,
+                        onDrop: onDrop
+                    )
+                    .transition(.opacity)
+                case .columns:
+                    ColumnsContentView(
+                        items: preparedItems.sorted,
+                        tabID: tab.id,
+                        selection: selection,
+                        onOpen: onOpen,
+                        onAction: onAction,
+                        cardSize: cardSize,
+                        cornerStyle: window.cornerStyle,
+                        pinnedPaths: pinnedPaths,
+                        folderURL: currentFolderURL,
+                        onBackgroundAction: onBackgroundAction,
+                        onDrop: onDrop,
+                        showHidden: window.showHidden,
+                        sortKey: tab.sortKey,
+                        sortAscending: tab.sortAscending,
+                        filters: tab.filters,
+                        gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
+                        backgroundStyle: window.backgroundStyle
+                    )
+                    .transition(.opacity)
+                case .gallery:
+                    GalleryContentView(
+                        items: preparedItems.sorted,
+                        tabID: tab.id,
+                        selection: selection,
+                        pinnedPaths: pinnedPaths,
+                        folderURL: currentFolderURL,
+                        onOpen: onOpen,
+                        onAction: onAction,
+                        onBackgroundAction: onBackgroundAction,
+                        onDrop: onDrop
+                    )
+                    .transition(.opacity)
+                }
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .transition(.opacity)
             }
-        } else {
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
+        .rbwmAnimate(tab.location == .pinned ? ViewMode.grid : tab.viewMode, using: RBWMMotion.content)
     }
 
     private var presentationKey: PresentationKey {

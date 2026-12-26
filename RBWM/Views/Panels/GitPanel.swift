@@ -16,6 +16,7 @@ struct GitPanel: View {
     @State private var isBusy = false
     @State private var pendingTrackedDiscard: GitEntry?
     @State private var pendingUntrackedTrash: GitEntry?
+    @State private var selectedDiffRequest: GitFileDiffRequest?
     @Environment(\.undoManager) private var undoManager
     private let service = GitService()
 
@@ -36,6 +37,7 @@ struct GitPanel: View {
             Picker("Git panel section", selection: $selectedSection) {
                 Text("Changes").tag(GitPanelSection.changes)
                 Text("Branches").tag(GitPanelSection.branches)
+                Text("History").tag(GitPanelSection.history)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("git.panel.section")
@@ -50,174 +52,288 @@ struct GitPanel: View {
                         gitOverridePath: gitOverridePath,
                         onRefresh: refresh
                     )
+                } else if selectedSection == .history {
+                    GitHistoryPanel(status: status, gitOverridePath: gitOverridePath)
                 } else {
-                    Menu {
-                        ForEach(branches.filter { !$0.isRemote }, id: \.id) { branch in
-                            Button {
-                                guard branch.name != status.branch else { return }
-                                Task {
-                                    _ = await perform {
-                                        try await service.checkoutBranch(branch.name, in: status.root, overridePath: gitOverridePath)
-                                    }
-                                }
-                            } label: {
-                                if branch.name == status.branch {
-                                    Label(branch.name, systemImage: "checkmark")
-                                } else {
-                                    Text(branch.name)
-                                }
-                            }
-                            .disabled(isBusy || branch.name == status.branch)
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: status.pillState == .conflicts ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
-                            Text(status.branch ?? status.shortHead ?? "Detached HEAD")
-                                .font(.subheadline.weight(.semibold))
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.themeAccent)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(Color.searchAddressBackground, in: Capsule())
-                    }
-                    .menuStyle(.borderlessButton)
-                    .accessibilityLabel("Local branches")
-                    .accessibilityIdentifier("git.branch.selector")
-
-                    let stagedCount = status.entries.filter { $0.index != nil }.count
-                    let unstagedCount = status.entries.filter { $0.worktree != nil || $0.isUntracked }.count
-                    Text("\(status.entries.count) changed files · \(stagedCount) staged · \(unstagedCount) unstaged · ↑\(status.ahead) ↓\(status.behind)")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
-                        .lineLimit(2)
-                    if let upstream = status.upstream {
-                        Text("Tracking \(upstream)").font(.caption2).foregroundStyle(Color.textSecondary)
-                    } else if remotes.isEmpty {
-                        Text("No remote configured").font(.caption2).foregroundStyle(Color.textSecondary)
-                    } else {
-                        Text("No upstream branch configured").font(.caption2).foregroundStyle(Color.textSecondary)
-                    }
-                    if !remotes.isEmpty {
-                        Text("Remotes: \(remotes.joined(separator: ", "))")
-                            .font(.caption2)
-                            .foregroundStyle(Color.textSecondary)
-                            .lineLimit(1)
-                    }
-                    Divider()
-                    if status.entries.isEmpty {
-                        ContentUnavailableView(
-                            status.ahead > 0 ? "Working tree clean · commits to push" : "Working tree clean",
-                            systemImage: status.ahead > 0 ? "arrow.up.circle" : "checkmark.circle",
-                            description: Text(status.ahead > 0
-                                ? "Your local branch has commits that have not been pushed."
-                                : "No staged, modified or untracked files.")
-                        )
-                    } else {
-                        HStack {
-                            Text("Changes")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.textSecondary)
-                            Spacer()
-                            Button("Stage All") {
-                                Task {
-                                    _ = await perform {
-                                        try await service.stageAll(in: status.root, overridePath: gitOverridePath)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(unstagedCount == 0 || isBusy)
-                            .accessibilityIdentifier("git.stageAll")
-                        }
-                        List(status.entries) { entry in
-                            HStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(URL(fileURLWithPath: entry.path).lastPathComponent)
-                                        .font(.callout).lineLimit(1)
-                                    Text(entry.path).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer(minLength: 4)
-                                if entry.isUntracked || entry.worktree != nil {
-                                    Button("Stage") { Task { _ = await perform { try await service.stage(entry.path, in: status.root, overridePath: gitOverridePath) } } }
-                                        .buttonStyle(.borderless)
-                                        .disabled(isBusy)
-                                }
-                                if entry.index != nil {
-                                    Button("Unstage") { Task { _ = await perform { try await service.unstage(entry.path, in: status.root, overridePath: gitOverridePath) } } }
-                                        .buttonStyle(.borderless)
-                                        .disabled(isBusy)
-                                }
-                                Menu {
-                                    if entry.isUntracked {
-                                        Button("Move untracked file to Bin…", role: .destructive) {
-                                            pendingUntrackedTrash = entry
-                                        }
-                                    } else if entry.worktree != nil {
-                                        Button("Discard unstaged changes…", role: .destructive) {
-                                            pendingTrackedDiscard = entry
-                                        }
-                                    }
-                                    Button("Reveal in Finder") {
-                                        NSWorkspace.shared.activateFileViewerSelecting([status.root.appendingPathComponent(entry.path)])
-                                    }
-                                    Button("Copy Relative Path") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(entry.path, forType: .string)
-                                    }
-                                } label: {
-                                    Image(systemName: "ellipsis.circle")
-                                }
-                                .menuStyle(.borderlessButton)
-                                .accessibilityLabel("Actions for \(entry.path)")
-                            }
-                            .padding(.vertical, 3)
-                        }
-                        .listStyle(.plain)
-                    }
-                    TextField("Commit message", text: $commitMessage)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Commit staged changes") {
-                        Task {
-                            if await perform({ try await service.commit(commitMessage, in: status.root, overridePath: gitOverridePath) }) {
-                                commitMessage = ""
-                            }
-                        }
-                    }
-                    .disabled(commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || !status.entries.contains(where: { $0.index != nil }) || isBusy)
-                    HStack {
-                        Button("Pull --ff-only") { Task { _ = await perform { try await service.pullFastForward(in: status.root, overridePath: gitOverridePath) } } }
-                            .disabled(status.upstream == nil || isBusy)
-                        Button("Push") { Task { _ = await perform { try await service.push(in: status.root, overridePath: gitOverridePath) } } }
-                            .disabled(status.upstream == nil || status.ahead == 0 || isBusy)
-                        if status.upstream == nil, !remotes.isEmpty {
-                            Menu("Publish Branch") {
-                                ForEach(remotes, id: \.self) { remote in
-                                    Button(remote) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Menu {
+                                ForEach(branches.filter { !$0.isRemote }, id: \.id) { branch in
+                                    Button {
+                                        guard branch.name != status.branch else { return }
                                         Task {
                                             _ = await perform {
-                                                try await service.publishBranch(
-                                                    to: remote,
+                                                try await service.checkoutBranch(
+                                                    branch.name,
+                                                    in: status.root,
+                                                    overridePath: gitOverridePath
+                                                )
+                                            }
+                                        }
+                                    } label: {
+                                        if branch.name == status.branch {
+                                            Label(branch.name, systemImage: "checkmark")
+                                        } else {
+                                            Text(branch.name)
+                                        }
+                                    }
+                                    .disabled(isBusy || branch.name == status.branch)
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(
+                                        systemName: status.pillState == .conflicts
+                                            ? "exclamationmark.triangle.fill"
+                                            : "arrow.triangle.branch"
+                                    )
+                                    Text(status.branch ?? status.shortHead ?? "Detached HEAD")
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(Color.themeAccent)
+                                }
+                                .padding(.horizontal, 10)
+                                .frame(height: 34)
+                                .background(Color.searchAddressBackground, in: Capsule())
+                            }
+                            .menuStyle(.borderlessButton)
+                            .accessibilityLabel("Local branches")
+                            .accessibilityIdentifier("git.branch.selector")
+
+                            let stagedCount = status.entries.filter { $0.index != nil }.count
+                            let unstagedCount = status.entries.filter {
+                                $0.worktree != nil || $0.isUntracked
+                            }.count
+                            Text(
+                                "\(status.entries.count) changed files · \(stagedCount) staged · \(unstagedCount) unstaged · ↑\(status.ahead) ↓\(status.behind)"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(Color.textSecondary)
+                            .lineLimit(2)
+                            if let upstream = status.upstream {
+                                Text("Tracking \(upstream)")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.textSecondary)
+                            } else if remotes.isEmpty {
+                                Text("No remote configured")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.textSecondary)
+                            } else {
+                                Text("No upstream branch configured")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.textSecondary)
+                            }
+                            if !remotes.isEmpty {
+                                Text("Remotes: \(remotes.joined(separator: ", "))")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            Divider()
+                            if status.entries.isEmpty {
+                                ContentUnavailableView(
+                                    status.ahead > 0
+                                        ? "Working tree clean · commits to push"
+                                        : "Working tree clean",
+                                    systemImage: status.ahead > 0
+                                        ? "arrow.up.circle"
+                                        : "checkmark.circle",
+                                    description: Text(
+                                        status.ahead > 0
+                                            ? "Your local branch has commits that have not been pushed."
+                                            : "No staged, modified or untracked files."
+                                    )
+                                )
+                            } else {
+                                HStack {
+                                    Text("Changes")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.textSecondary)
+                                    Spacer()
+                                    Button("Stage All") {
+                                        Task {
+                                            _ = await perform {
+                                                try await service.stageAll(
                                                     in: status.root,
                                                     overridePath: gitOverridePath
                                                 )
                                             }
                                         }
                                     }
-                                    .disabled(isBusy || status.branch == nil || status.shortHead == nil)
+                                    .buttonStyle(.borderless)
+                                    .disabled(unstagedCount == 0 || isBusy)
+                                    .accessibilityIdentifier("git.stageAll")
+                                }
+                                LazyVStack(spacing: 0) {
+                                    ForEach(status.entries) { entry in
+                                        HStack(spacing: 8) {
+                                            Group {
+                                                if entry.worktree != nil || entry.isUntracked {
+                                                    Button {
+                                                        selectedDiffRequest = GitFileDiffRequest(
+                                                            entry: entry,
+                                                            root: status.root
+                                                        )
+                                                    } label: {
+                                                        changedFileDescription(entry)
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                    .accessibilityHint("Show unstaged diff")
+                                                } else {
+                                                    changedFileDescription(entry)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            Spacer(minLength: 4)
+                                            if entry.isUntracked || entry.worktree != nil {
+                                                Button("Stage") {
+                                                    Task {
+                                                        _ = await perform {
+                                                            try await service.stage(
+                                                                entry.path,
+                                                                in: status.root,
+                                                                overridePath: gitOverridePath
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .buttonStyle(.borderless)
+                                                .disabled(isBusy)
+                                            }
+                                            if entry.index != nil {
+                                                Button("Unstage") {
+                                                    Task {
+                                                        _ = await perform {
+                                                            try await service.unstage(
+                                                                entry.path,
+                                                                in: status.root,
+                                                                overridePath: gitOverridePath
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .buttonStyle(.borderless)
+                                                .disabled(isBusy)
+                                            }
+                                            Menu {
+                                                if entry.isUntracked {
+                                                    Button(
+                                                        "Move untracked file to Bin…",
+                                                        role: .destructive
+                                                    ) {
+                                                        pendingUntrackedTrash = entry
+                                                    }
+                                                } else if entry.worktree != nil {
+                                                    Button(
+                                                        "Discard unstaged changes…",
+                                                        role: .destructive
+                                                    ) {
+                                                        pendingTrackedDiscard = entry
+                                                    }
+                                                }
+                                                Button("Reveal in Finder") {
+                                                    NSWorkspace.shared.activateFileViewerSelecting([
+                                                        status.root.appendingPathComponent(entry.path)
+                                                    ])
+                                                }
+                                                Button("Copy Relative Path") {
+                                                    NSPasteboard.general.clearContents()
+                                                    NSPasteboard.general.setString(
+                                                        entry.path,
+                                                        forType: .string
+                                                    )
+                                                }
+                                            } label: {
+                                                Image(systemName: "ellipsis.circle")
+                                            }
+                                            .menuStyle(.borderlessButton)
+                                            .accessibilityLabel("Actions for \(entry.path)")
+                                        }
+                                        .padding(.vertical, 3)
+                                        .overlay(alignment: .bottom) { Divider() }
+                                    }
                                 }
                             }
-                            .accessibilityIdentifier("git.publishBranch")
+                            TextField("Commit message", text: $commitMessage)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Commit staged changes") {
+                                Task {
+                                    if await perform({
+                                        try await service.commit(
+                                            commitMessage,
+                                            in: status.root,
+                                            overridePath: gitOverridePath
+                                        )
+                                    }) {
+                                        commitMessage = ""
+                                    }
+                                }
+                            }
+                            .disabled(
+                                commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    || !status.entries.contains(where: { $0.index != nil })
+                                    || isBusy
+                            )
+                            HStack {
+                                Button("Pull --ff-only") {
+                                    Task {
+                                        _ = await perform {
+                                            try await service.pullFastForward(
+                                                in: status.root,
+                                                overridePath: gitOverridePath
+                                            )
+                                        }
+                                    }
+                                }
+                                .disabled(status.upstream == nil || isBusy)
+                                Button("Push") {
+                                    Task {
+                                        _ = await perform {
+                                            try await service.push(
+                                                in: status.root,
+                                                overridePath: gitOverridePath
+                                            )
+                                        }
+                                    }
+                                }
+                                .disabled(status.upstream == nil || status.ahead == 0 || isBusy)
+                                if status.upstream == nil, !remotes.isEmpty {
+                                    Menu("Publish Branch") {
+                                        ForEach(remotes, id: \.self) { remote in
+                                            Button(remote) {
+                                                Task {
+                                                    _ = await perform {
+                                                        try await service.publishBranch(
+                                                            to: remote,
+                                                            in: status.root,
+                                                            overridePath: gitOverridePath
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            .disabled(
+                                                isBusy || status.branch == nil
+                                                    || status.shortHead == nil
+                                            )
+                                        }
+                                    }
+                                    .accessibilityIdentifier("git.publishBranch")
+                                }
+                            }
                         }
                     }
+                    .frame(maxHeight: .infinity)
                 }
             } else if let errorMessage {
                 Text(errorMessage).font(.callout).foregroundStyle(.secondary)
             } else {
-                ContentUnavailableView("No Git repository", systemImage: "arrow.triangle.branch", description: Text("Open a folder inside a Git repository to inspect its status."))
+                ContentUnavailableView(
+                    "No Git repository",
+                    systemImage: "arrow.triangle.branch",
+                    description: Text("Open a folder inside a Git repository to inspect its status.")
+                )
             }
             if let errorMessage, status != nil {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
@@ -225,6 +341,13 @@ struct GitPanel: View {
             Spacer(minLength: 0)
         }
         .padding(12)
+        .sheet(item: $selectedDiffRequest) { request in
+            GitFileDiffSheet(
+                entry: request.entry,
+                root: request.root,
+                gitOverridePath: gitOverridePath
+            )
+        }
         .confirmationDialog(
             "Discard unstaged changes to \(pendingTrackedDiscard?.path ?? "this file")?",
             isPresented: Binding(
@@ -236,7 +359,15 @@ struct GitPanel: View {
             Button("Discard Working-Copy Changes", role: .destructive) {
                 guard let entry = pendingTrackedDiscard, let status else { return }
                 pendingTrackedDiscard = nil
-                Task { _ = await perform { try await service.discardTrackedChanges(entry.path, in: status.root, overridePath: gitOverridePath) } }
+                Task {
+                    _ = await perform {
+                        try await service.discardTrackedChanges(
+                            entry.path,
+                            in: status.root,
+                            overridePath: gitOverridePath
+                        )
+                    }
+                }
             }
             Button("Cancel", role: .cancel) { pendingTrackedDiscard = nil }
         } message: {
@@ -283,6 +414,19 @@ struct GitPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitHubConnectionChanged)) { _ in
             refreshGitHubConnection()
         }
+    }
+
+    private func changedFileDescription(_ entry: GitEntry) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(URL(fileURLWithPath: entry.path).lastPathComponent)
+                .font(.callout)
+                .lineLimit(1)
+            Text(entry.path)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
     }
 
     private func refresh() async {
@@ -342,6 +486,14 @@ struct GitPanel: View {
 private enum GitPanelSection: Hashable {
     case changes
     case branches
+    case history
+}
+
+private struct GitFileDiffRequest: Identifiable {
+    let entry: GitEntry
+    let root: URL
+
+    var id: String { entry.id }
 }
 
 #if DEBUG

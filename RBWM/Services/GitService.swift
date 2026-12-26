@@ -34,6 +34,83 @@ struct GitService: Sendable {
         try await runGit(["restore", "--worktree", "--", relativePath], in: root, overridePath: overridePath)
     }
 
+    func unstagedDiff(
+        for entry: GitEntry,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws -> String {
+        try await Task.detached(priority: .userInitiated) {
+            guard let gitURL = Self.locateGit(overridePath: overridePath) else {
+                throw GitServiceError.gitNotFound
+            }
+            let arguments = entry.isUntracked
+                ? ["diff", "--no-index", "--no-color", "--", "/dev/null", entry.path]
+                : ["diff", "--no-ext-diff", "--no-color", "--", entry.path]
+            let result = try Self.execute(gitURL, arguments: arguments, directory: root)
+            guard result.status == 0 || (entry.isUntracked && result.status == 1) else {
+                throw GitServiceError.commandFailed(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            return result.output
+        }.value
+    }
+
+    func commitHistory(
+        in root: URL,
+        limit: Int = 20,
+        skip: Int = 0,
+        overridePath: String? = nil
+    ) async throws -> [GitCommit] {
+        let output = try await runGitOutput(
+            [
+                "log",
+                "--max-count=\(limit)",
+                "--skip=\(skip)",
+                "-z",
+                "--format=%H%x00%h%x00%an%x00%ae%x00%aI%x00%s%x00%b",
+                "HEAD"
+            ],
+            in: root,
+            overridePath: overridePath
+        )
+        return Self.parseCommitHistory(output)
+    }
+
+    static func parseCommitHistory(_ output: String) -> [GitCommit] {
+        var fields = output.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        while fields.last?.isEmpty == true {
+            fields.removeLast()
+        }
+        return stride(from: 0, to: fields.count, by: 7).compactMap { offset in
+            guard offset + 6 < fields.count else { return nil }
+            return GitCommit(
+                hash: fields[offset],
+                shortHash: fields[offset + 1],
+                authorName: fields[offset + 2],
+                authorEmail: fields[offset + 3],
+                authoredAt: fields[offset + 4],
+                subject: fields[offset + 5],
+                body: fields[offset + 6]
+            )
+        }
+    }
+
+    func commitDetails(_ commit: GitCommit, in root: URL, overridePath: String? = nil) async throws -> String {
+        try await runGitOutput(
+            [
+                "show",
+                "--format=fuller",
+                "--stat",
+                "--patch",
+                "--no-color",
+                "--no-ext-diff",
+                commit.hash,
+                "--"
+            ],
+            in: root,
+            overridePath: overridePath
+        )
+    }
+
     func localBranches(in root: URL, overridePath: String? = nil) async throws -> [String] {
         let output = try await runGitOutput(
             ["branch", "--format=%(refname:short)"],

@@ -77,6 +77,18 @@ struct GitBranch: Identifiable, Hashable, Sendable {
     var isRemote: Bool { fullName.hasPrefix("refs/remotes/") }
 }
 
+struct GitCommit: Identifiable, Hashable, Sendable {
+    let hash: String
+    let shortHash: String
+    let authorName: String
+    let authorEmail: String
+    let authoredAt: String
+    let subject: String
+    let body: String
+
+    var id: String { hash }
+}
+
 struct GitBranchComparison: Identifiable, Hashable, Sendable {
     let branchName: String
     let ahead: Int

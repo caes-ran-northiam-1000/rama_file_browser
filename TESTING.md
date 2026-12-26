@@ -94,6 +94,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] All local branches are listed; switching a branch preserves dirty work or reports Git's refusal without force.
 - [ ] The Branches tab lists local and remote-tracking branches with current/upstream/ahead/behind state; Fetch All refreshes remote-tracking refs.
 - [ ] Creating a branch from HEAD or another start point works with and without checkout; rename and upstream selection update the branch list.
+- [ ] Set Upstream checks the selected remote: it uses an existing same-name branch without pushing, or creates and tracks one when absent.
 - [ ] Remote checkout creates a local tracking branch, while an existing local tracking branch switches instead of attempting a duplicate.
 - [ ] Delete refuses the current branch and unmerged branches; no force-delete action is exposed.
 - [ ] Push, publish, and fast-forward pull target the selected branch's configured upstream and preserve Git's failure details.
@@ -102,7 +103,8 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Porcelain parsing covers modified, staged, untracked, renamed and conflicted paths.
 - [ ] Per-file Stage/Unstage, Stage All, and Commit are tested in a disposable repository.
 - [ ] Pull --ff-only, Push, and publishing a branch to a configured remote are tested with a disposable local remote.
-- [ ] GitHub Device Flow requests only `public_repo`, stores the account credential in Keychain, and can disconnect it.
+- [ ] GitHub Device Flow requests `public_repo` and `read:user`, displays the authenticated login in Settings and the Branches tab, stores the account credential in Keychain, and can disconnect it.
+- [ ] GitHub HTTPS operations use the connected Keychain credential instead of cached `github.com` helpers; unrelated HTTPS hosts retain their configured helpers.
 - [ ] A connected account authenticates HTTPS remotes on `github.com` only; other hosts and SSH remotes never receive the GitHub token.
 - [ ] Discard tracked changes preserves staged state.
 - [ ] An explicit Git executable override takes priority; invalid paths produce a clear panel error.

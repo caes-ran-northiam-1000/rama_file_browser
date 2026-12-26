@@ -4,6 +4,8 @@ struct GitBranchesPanel: View {
     let status: GitStatus
     let branches: [GitBranch]
     let remotes: [String]
+    let githubConnection: GitHubConnection?
+    let githubConnectionError: String?
     let gitOverridePath: String?
     let onRefresh: () async -> Void
 
@@ -45,6 +47,28 @@ struct GitBranchesPanel: View {
                 .disabled(isWorking || remotes.isEmpty)
                 .help(remotes.isEmpty ? "No remotes are configured." : "Fetch branches from all remotes.")
                 headerPushControl
+            }
+
+            if let githubConnectionError {
+                Text("GitHub account status unavailable: \(githubConnectionError)")
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            } else if let accountLogin = githubConnection?.accountLogin {
+                Label("GitHub connected as @\(accountLogin)", systemImage: "person.crop.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(Color.textSecondary)
+            } else if githubConnection != nil {
+                Label(
+                    "GitHub connected · reconnect in Settings to identify account",
+                    systemImage: "person.crop.circle"
+                )
+                .font(.caption2)
+                .foregroundStyle(Color.textSecondary)
+            } else {
+                Label("GitHub not connected", systemImage: "person.crop.circle")
+                    .font(.caption2)
+                    .foregroundStyle(Color.textSecondary)
             }
 
             if let errorMessage {
@@ -115,16 +139,27 @@ struct GitBranchesPanel: View {
                 SetUpstreamSheet(
                     branch: branch,
                     options: remoteBranches.map(\.name),
+                    remotes: remotes,
                     isWorking: $isWorking,
                     errorMessage: $errorMessage
-                ) { upstream in
+                ) { selection in
                     await perform {
-                        try await service.setUpstream(
-                            for: branch.name,
-                            to: upstream,
-                            in: status.root,
-                            overridePath: gitOverridePath
-                        )
+                        switch selection {
+                        case .existing(let upstream):
+                            try await service.setUpstream(
+                                for: branch.name,
+                                to: upstream,
+                                in: status.root,
+                                overridePath: gitOverridePath
+                            )
+                        case .createMatching(let remote):
+                            try await service.setUpstreamOrPublishMatchingBranch(
+                                branch.name,
+                                to: remote,
+                                in: status.root,
+                                overridePath: gitOverridePath
+                            )
+                        }
                     }
                 }
             }
@@ -396,7 +431,7 @@ struct GitBranchesPanel: View {
         Button("Rename…") { activeSheet = .rename(branch) }
             .disabled(isWorking)
         Button("Set Upstream…") { activeSheet = .upstream(branch) }
-            .disabled(isWorking || remoteBranches.isEmpty)
+            .disabled(isWorking || remotes.isEmpty)
         branchSynchronizationActions(branch)
         if !branch.isCurrent {
             Button("Merge into Current Branch") {
@@ -491,6 +526,11 @@ private enum BranchSheet: Identifiable {
         case .upstream(let branch): "upstream-\(branch.id)"
         }
     }
+}
+
+private enum UpstreamSetupSelection {
+    case existing(String)
+    case createMatching(remote: String)
 }
 
 private struct BringBranchesSheet: View {
@@ -628,32 +668,77 @@ private struct RenameBranchSheet: View {
 private struct SetUpstreamSheet: View {
     let branch: GitBranch
     let options: [String]
+    let remotes: [String]
     @Binding var isWorking: Bool
     @Binding var errorMessage: String?
-    let onSetUpstream: (String) async -> Bool
+    let onSetUpstream: (UpstreamSetupSelection) async -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var upstream: String
+    @State private var remote: String
+    @State private var createMatchingBranch: Bool
+
+    private var matchingUpstreams: [String] {
+        options.filter { upstream in
+            guard let remote = remotes.sorted(by: { $0.count > $1.count })
+                .first(where: { upstream.hasPrefix($0 + "/") }) else {
+                return false
+            }
+            return upstream == "\(remote)/\(branch.name)"
+        }
+    }
 
     init(
         branch: GitBranch,
         options: [String],
+        remotes: [String],
         isWorking: Binding<Bool>,
         errorMessage: Binding<String?>,
-        onSetUpstream: @escaping (String) async -> Bool
+        onSetUpstream: @escaping (UpstreamSetupSelection) async -> Bool
     ) {
         self.branch = branch
         self.options = options
+        self.remotes = remotes
         _isWorking = isWorking
         _errorMessage = errorMessage
         self.onSetUpstream = onSetUpstream
-        _upstream = State(initialValue: branch.upstream ?? options.first ?? "")
+        let matching = options.filter { option in
+            remotes.sorted(by: { $0.count > $1.count })
+                .contains { option == "\($0)/\(branch.name)" }
+        }
+        let initialUpstream = branch.upstream.flatMap { options.contains($0) ? $0 : nil }
+            ?? matching.first
+            ?? options.first
+            ?? ""
+        _upstream = State(initialValue: initialUpstream)
+        _remote = State(initialValue: remotes.first ?? "")
+        _createMatchingBranch = State(initialValue: matching.isEmpty)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Set upstream for \(branch.name)").font(.headline)
-            if options.isEmpty {
-                Text("Fetch a remote branch before setting an upstream.")
+            if matchingUpstreams.isEmpty {
+                Toggle("Use matching remote branch, create if missing", isOn: $createMatchingBranch)
+                    .toggleStyle(.checkbox)
+            }
+            if createMatchingBranch {
+                if remotes.isEmpty {
+                    Text("Add a remote before creating a matching upstream branch.")
+                        .font(.callout)
+                        .foregroundStyle(Color.textSecondary)
+                } else {
+                    Picker("Remote", selection: $remote) {
+                        ForEach(remotes, id: \.self) { Text($0).tag($0) }
+                    }
+                    Text(
+                        "Checks \(remote) first. If \(branch.name) exists, it sets that branch as upstream; "
+                            + "otherwise it pushes to create it."
+                    )
+                        .font(.caption)
+                        .foregroundStyle(Color.textSecondary)
+                }
+            } else if options.isEmpty {
+                Text("No remote branches are available. Fetch a remote or create a matching branch.")
                     .font(.callout)
                     .foregroundStyle(Color.textSecondary)
             } else {
@@ -669,13 +754,16 @@ private struct SetUpstreamSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .disabled(isWorking)
                 Spacer()
-                Button("Set Upstream") {
+                Button(createMatchingBranch ? "Set Matching Upstream" : "Set Upstream") {
+                    let selection: UpstreamSetupSelection = createMatchingBranch
+                        ? .createMatching(remote: remote)
+                        : .existing(upstream)
                     Task {
-                        if await onSetUpstream(upstream) { dismiss() }
+                        if await onSetUpstream(selection) { dismiss() }
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(options.isEmpty || isWorking)
+                .disabled(isWorking || (createMatchingBranch ? remotes.isEmpty : options.isEmpty))
             }
         }
         .padding(18)

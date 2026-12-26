@@ -7,5 +7,6 @@ extension Notification.Name {
     static let rbwmStoreSidebarFavoritesChanged = Notification.Name("rbwm.store.sidebarFavoritesChanged")
     static let rbwmStorePinnedItemsChanged = Notification.Name("rbwm.store.pinnedItemsChanged")
     static let rbwmGitSettingsChanged = Notification.Name("rbwm.git.settingsChanged")
+    static let rbwmGitHubConnectionChanged = Notification.Name("rbwm.git.githubConnectionChanged")
     static let rbwmGitStatusChanged = Notification.Name("rbwm.git.statusChanged")
 }

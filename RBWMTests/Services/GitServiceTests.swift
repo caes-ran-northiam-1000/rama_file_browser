@@ -402,6 +402,59 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(localHead, remoteHead)
     }
 
+    func testPublishingUntrackedLocalBranchCreatesMatchingRemoteBranchAndUpstream() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        let service = GitService()
+        try await service.createBranch("feature", from: "main", checkout: false, in: pair.local)
+
+        try await service.setUpstreamOrPublishMatchingBranch("feature", to: "origin", in: pair.local)
+
+        let branches = try await service.branches(in: pair.local)
+        XCTAssertEqual(branches.first { $0.name == "feature" }?.upstream, "origin/feature")
+        let localHead = try gitOutput(["rev-parse", "refs/heads/feature"], in: pair.local)
+        let remoteHead = try gitOutput(
+            ["--git-dir", pair.remote.path, "rev-parse", "refs/heads/feature"],
+            in: pair.local
+        )
+        XCTAssertEqual(localHead, remoteHead)
+    }
+
+    func testSetUpstreamUsesExistingMatchingRemoteBranchWithoutPushing() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+
+        try runGit(["switch", "--create", "feature"], in: pair.peer)
+        _ = try writeFile("remote-feature.txt", content: "remote\n", in: pair.peer)
+        try runGit(["add", "--", "remote-feature.txt"], in: pair.peer)
+        try runGit(["commit", "--quiet", "-m", "Remote feature"], in: pair.peer)
+        try runGit(["push", "--quiet", "--set-upstream", "origin", "feature"], in: pair.peer)
+
+        let service = GitService()
+        try await service.createBranch("feature", from: "main", checkout: true, in: pair.local)
+        _ = try writeFile("local-feature.txt", content: "local\n", in: pair.local)
+        try runGit(["add", "--", "local-feature.txt"], in: pair.local)
+        try runGit(["commit", "--quiet", "-m", "Local feature"], in: pair.local)
+        try await service.checkoutBranch("main", in: pair.local)
+        let remoteHeadBefore = try gitOutput(
+            ["--git-dir", pair.remote.path, "rev-parse", "refs/heads/feature"],
+            in: pair.local
+        )
+
+        try await service.setUpstreamOrPublishMatchingBranch("feature", to: "origin", in: pair.local)
+
+        let branches = try await service.branches(in: pair.local)
+        let feature = try XCTUnwrap(branches.first { $0.name == "feature" })
+        XCTAssertEqual(feature.upstream, "origin/feature")
+        XCTAssertEqual(feature.ahead, 1)
+        XCTAssertEqual(feature.behind, 1)
+        let remoteHeadAfter = try gitOutput(
+            ["--git-dir", pair.remote.path, "rev-parse", "refs/heads/feature"],
+            in: pair.local
+        )
+        XCTAssertEqual(remoteHeadAfter, remoteHeadBefore)
+    }
+
     func testPushBranchUpdatesConfiguredUpstreamWhenNamesDiffer() async throws {
         let pair = try makePublishedRemote()
         defer { removeRemotePair(pair) }

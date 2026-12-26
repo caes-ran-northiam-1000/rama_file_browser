@@ -3,13 +3,16 @@ import XCTest
 @testable import RBWM
 
 final class GitHubOAuthTests: XCTestCase {
-    func testDeviceFlowRequestsOnlyPublicRepositoryAccessAndSavesTheToken() async throws {
+    func testDeviceFlowRequestsRequiredScopesAndSavesAccountLogin() async throws {
         let responses = [
             "/login/device/code": [
                 (200, Data(#"{"device_code":"device-test","user_code":"ABCD-EFGH","verification_uri":"https://github.com/login/device","expires_in":60,"interval":1}"#.utf8))
             ],
             "/login/oauth/access_token": [
-                (200, Data(#"{"access_token":"test-token","scope":"public_repo","token_type":"bearer"}"#.utf8))
+                (200, Data(#"{"access_token":"test-token","scope":"public_repo read:user","token_type":"bearer"}"#.utf8))
+            ],
+            "/user": [
+                (200, Data(#"{"login":"octocat"}"#.utf8))
             ]
         ]
         GitHubMockURLProtocol.reset(responses)
@@ -21,19 +24,21 @@ final class GitHubOAuthTests: XCTestCase {
         let service = GitHubOAuthService(session: session) { credential in
             XCTAssertEqual(credential.login, "x-access-token")
             XCTAssertEqual(credential.token, "test-token")
+            XCTAssertEqual(credential.accountLogin, "octocat")
         }
 
         let authorization = try await service.requestDeviceAuthorization()
         XCTAssertEqual(authorization.userCode, "ABCD-EFGH")
         XCTAssertEqual(authorization.verificationURL.absoluteString, "https://github.com/login/device")
-        _ = try await service.authorize(authorization)
+        let connection = try await service.authorize(authorization)
+        XCTAssertEqual(connection.accountLogin, "octocat")
 
         let requests = GitHubMockURLProtocol.requests()
         let bodies = GitHubMockURLProtocol.requestBodies()
-        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests.count, 3)
         XCTAssertEqual(
             formFields(from: bodies[0]),
-            ["client_id": GitHubOAuthService.clientID, "scope": "public_repo"]
+            ["client_id": GitHubOAuthService.clientID, "scope": "public_repo read:user"]
         )
         XCTAssertEqual(
             formFields(from: bodies[1]),
@@ -43,6 +48,21 @@ final class GitHubOAuthTests: XCTestCase {
                 "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
             ]
         )
+        XCTAssertEqual(requests[2].httpMethod, "GET")
+        XCTAssertEqual(requests[2].url?.path, "/user")
+        XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Authorization"), "Bearer test-token")
+        XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Accept"), "application/vnd.github+json")
+        XCTAssertEqual(requests[2].value(forHTTPHeaderField: "User-Agent"), "Rama-File-Browser")
+    }
+
+    func testExistingCredentialWithoutAccountLoginDecodes() throws {
+        let data = Data(#"{"login":"x-access-token","token":"old-token"}"#.utf8)
+
+        let credential = try JSONDecoder().decode(GitHubCredential.self, from: data)
+
+        XCTAssertEqual(credential.login, "x-access-token")
+        XCTAssertEqual(credential.token, "old-token")
+        XCTAssertNil(credential.accountLogin)
     }
 
     private func formFields(from body: Data?) -> [String: String] {
@@ -58,6 +78,8 @@ final class GitHubOAuthTests: XCTestCase {
     }
 }
 
+// URLProtocol's override hooks must remain class methods.
+// swiftlint:disable static_over_final_class
 private final class GitHubMockURLProtocol: URLProtocol, @unchecked Sendable {
     private static let store = GitHubMockResponseStore()
 
@@ -101,6 +123,7 @@ private final class GitHubMockURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {}
 }
+// swiftlint:enable static_over_final_class
 
 private final class GitHubMockResponseStore: @unchecked Sendable {
     private let lock = NSLock()

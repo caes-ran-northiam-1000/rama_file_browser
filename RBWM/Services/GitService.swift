@@ -293,6 +293,32 @@ struct GitService: Sendable {
         )
     }
 
+    func setUpstreamOrPublishMatchingBranch(
+        _ branch: String,
+        to remote: String,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        let remoteBranch = "refs/heads/\(branch)"
+        let remoteResult = try await runGitOutput(
+            ["ls-remote", "--heads", remote, remoteBranch],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
+        guard !remoteResult.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            try await publishBranch(branch, to: remote, in: root, overridePath: overridePath)
+            return
+        }
+        try await runGit(
+            ["fetch", remote, "\(remoteBranch):refs/remotes/\(remote)/\(branch)"],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
+        try await setUpstream(for: branch, to: "\(remote)/\(branch)", in: root, overridePath: overridePath)
+    }
+
     func runGit(
         _ arguments: [String],
         in root: URL,
@@ -500,14 +526,15 @@ struct GitService: Sendable {
     ) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = gitURL
-        process.arguments = arguments
         process.currentDirectoryURL = directory
+        var commandArguments = arguments
         var environment = ProcessInfo.processInfo.environment
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GCM_INTERACTIVE"] = "Never"
         if authenticateWithGitHub {
-            try GitHubGitAskPass.configure(environment: &environment)
+            try GitHubGitAskPass.configure(arguments: &commandArguments)
         }
+        process.arguments = commandArguments
         process.environment = environment
         let pipe = Pipe()
         process.standardOutput = pipe

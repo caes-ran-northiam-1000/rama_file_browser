@@ -17,12 +17,20 @@ struct GitHubConnectionSettings: View {
             Text("GitHub HTTPS remotes")
                 .font(.headline)
 
-            if connection != nil {
+            if let connection {
                 HStack {
-                    Label("Connected to GitHub", systemImage: "checkmark.circle.fill")
+                    Label(
+                        connection.accountLogin.map { "Connected as @\($0)" }
+                            ?? "Connected; account not identified",
+                        systemImage: "checkmark.circle.fill"
+                    )
                         .foregroundStyle(Color.textPrimary)
                     Spacer()
                     Button("Disconnect", role: .destructive, action: disconnect)
+                        .disabled(isConnecting)
+                }
+                if connection.accountLogin == nil {
+                    Button("Reconnect to identify account", action: connect)
                         .disabled(isConnecting)
                 }
             } else {
@@ -31,8 +39,10 @@ struct GitHubConnectionSettings: View {
             }
 
             Text(
-                "Authorizes public repositories only. The token is stored in this Mac's Keychain and is used only for GitHub HTTPS pull and push. " +
-                "Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; revoke the OAuth grant in GitHub settings to invalidate it."
+                "Requests public_repo access and read:user to display the authenticated account login. " +
+                "The token is stored in this Mac's Keychain and is used only for GitHub HTTPS pull and push. " +
+                "Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; " +
+                "revoke the OAuth grant in GitHub settings to invalidate it."
             )
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -95,10 +105,12 @@ struct GitHubConnectionSettings: View {
             do {
                 let authorization = try await service.requestDeviceAuthorization()
                 deviceAuthorization = authorization
-                connection = try await service.authorize(authorization)
+                let newConnection = try await service.authorize(authorization)
+                connection = newConnection
                 deviceAuthorization = nil
                 message = "GitHub connection is ready for public HTTPS remotes."
                 isMessageError = false
+                NotificationCenter.default.post(name: .rbwmGitHubConnectionChanged, object: nil)
             } catch is CancellationError {
                 deviceAuthorization = nil
             } catch {
@@ -121,6 +133,7 @@ struct GitHubConnectionSettings: View {
             connection = nil
             message = "The credential was removed from this Mac. Revoke the OAuth grant in GitHub settings to invalidate it."
             isMessageError = false
+            NotificationCenter.default.post(name: .rbwmGitHubConnectionChanged, object: nil)
         } catch {
             message = error.localizedDescription
             isMessageError = true

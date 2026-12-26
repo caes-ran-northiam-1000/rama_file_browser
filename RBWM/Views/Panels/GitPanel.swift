@@ -8,6 +8,8 @@ struct GitPanel: View {
     @State private var status: GitStatus?
     @State private var branches: [GitBranch] = []
     @State private var remotes: [String] = []
+    @State private var githubConnection: GitHubConnection?
+    @State private var githubConnectionError: String?
     @State private var selectedSection: GitPanelSection = .changes
     @State private var errorMessage: String?
     @State private var commitMessage = ""
@@ -43,6 +45,8 @@ struct GitPanel: View {
                         status: status,
                         branches: branches,
                         remotes: remotes,
+                        githubConnection: githubConnection,
+                        githubConnectionError: githubConnectionError,
                         gitOverridePath: gitOverridePath,
                         onRefresh: refresh
                     )
@@ -276,9 +280,13 @@ struct GitPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitSettingsChanged)) { _ in
             Task { await refresh() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmGitHubConnectionChanged)) { _ in
+            refreshGitHubConnection()
+        }
     }
 
     private func refresh() async {
+        refreshGitHubConnection()
         guard let folderURL else {
             status = nil
             branches = []
@@ -302,6 +310,16 @@ struct GitPanel: View {
             branches = []
             remotes = []
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func refreshGitHubConnection() {
+        do {
+            githubConnection = try GitHubCredentialStore.currentConnection()
+            githubConnectionError = nil
+        } catch {
+            githubConnection = nil
+            githubConnectionError = error.localizedDescription
         }
     }
 

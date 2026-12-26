@@ -27,6 +27,7 @@ struct BrowserToolbar: View {
                 if window.showPathBar {
                     addressBar
                         .frame(width: addressBarWidth(for: geometry.size.width))
+                        .transition(.opacity.combined(with: .move(edge: .leading)))
                 }
                 tabSwitcher
                     .frame(width: tabSwitcherWidth(for: geometry.size.width))
@@ -35,6 +36,7 @@ struct BrowserToolbar: View {
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .rbwmAnimate(window.showPathBar, using: RBWMMotion.panel)
         }
         .frame(height: 56)
         .onReceive(NotificationCenter.default.publisher(for: .rbwmFocusSearch)) { _ in
@@ -158,6 +160,7 @@ struct BrowserToolbar: View {
                 }
                 if isEditingAddress {
                     TextField("Address", text: $addressText)
+                        .transition(.opacity)
                         .textFieldStyle(.plain)
                         .multilineTextAlignment(.center)
                         .padding(.leading, 24)
@@ -182,6 +185,7 @@ struct BrowserToolbar: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .rbwmAnimate(isEditingAddress, using: RBWMMotion.disclosure)
             Button(action: copyAddress) {
                 bundledIcon("copy")
                     .resizable()

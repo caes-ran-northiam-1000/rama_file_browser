@@ -83,6 +83,12 @@ struct SidebarView: View {
                     }
 
                     sectionHeader("Favorites", expanded: $favoritesExpanded)
+                        .dropDestination(for: FileURLBatch.self) { batches, _ in
+                            let urls = batches.flatMap(\.urls)
+                            guard !urls.isEmpty else { return false }
+                            Task { await addFavorites(urls) }
+                            return true
+                        }
                         .dropDestination(for: URL.self) { urls, _ in
                             guard !urls.isEmpty else { return false }
                             Task { await addFavorites(urls) }
@@ -110,12 +116,11 @@ struct SidebarView: View {
                     sectionHeader("Smart Folders", expanded: $smartFoldersExpanded)
                     if smartFoldersExpanded {
                         ForEach(savedSearches) { savedSearch in
-                            row(savedSearch.name, symbol: "folder.badge.magnifyingglass", location: .smartFolder(savedSearch))
-                                .contextMenu {
-                                    Button("Delete Smart Folder", role: .destructive) {
-                                        onDeleteSavedSearch(savedSearch)
-                                    }
-                                }
+                            row(
+                                savedSearch.name,
+                                symbol: "folder.badge.magnifyingglass",
+                                location: .smartFolder(savedSearch)
+                            )
                         }
                     }
 

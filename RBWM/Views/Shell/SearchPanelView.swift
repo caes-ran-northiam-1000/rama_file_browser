@@ -216,6 +216,10 @@ struct SearchPanelView: View {
             TableColumn("Name") { item in
                 HStack(spacing: 6) {
                     SystemFileIcon(item: item, size: 16)
+                    if item.isDirectory,
+                       let color = FolderColorStore.shared.color(for: item.url) {
+                        Circle().fill(color.swatch).frame(width: 7, height: 7)
+                    }
                     Text(item.name).lineLimit(1)
                 }
             }

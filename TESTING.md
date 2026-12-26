@@ -15,9 +15,9 @@ swiftlint lint --strict
 ./scripts/ci.sh
 ~~~
 
-The CI script regenerates the project, runs strict SwiftLint, enables code coverage, then runs the RBWM scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen and SwiftLint installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
+The CI script installs the lockfile-pinned Node dependencies, builds and tests the diff highlighter, regenerates the project, runs plist validation, Bash syntax checks, ShellCheck and strict SwiftLint, then enables code coverage and runs the RBWM scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen, SwiftLint, ShellCheck and Node.js 20+ installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
 
-The GitHub Actions workflow runs on macOS 26 Apple Silicon. Performance tests are opt-in and run in a dedicated job:
+The GitHub Actions workflow runs on macOS 26 Apple Silicon and pins Node.js 22.20.0 through an immutable setup-node action reference. Hosted CI disables code signing for test and benchmark builds because the local development certificate is intentionally unavailable; normal local builds retain the project's manual signing identity. Performance tests are opt-in and run in a dedicated job:
 
 ~~~sh
 ./scripts/benchmark.sh

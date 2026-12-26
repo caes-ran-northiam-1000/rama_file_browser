@@ -12,7 +12,7 @@ enum FileSort {
         let ranks = rankLookup(for: items, and: [], by: key, gitStatus: gitStatus)
         return items.sorted {
             isOrderedBefore(
-                $0, $1, by: key, ascending: ascending, gitStatus: gitStatus, gitRanks: ranks
+                $0, $1, by: key, ascending: ascending, gitRanks: ranks
             )
         }
     }
@@ -42,7 +42,7 @@ enum FileSort {
             let addition = sortedAdditions[additionIndex]
             // Prefer existing entries on comparator ties to preserve the stable order of the full listing.
             if isOrderedBefore(
-                addition, existing, by: key, ascending: ascending, gitStatus: gitStatus, gitRanks: ranks
+                addition, existing, by: key, ascending: ascending, gitRanks: ranks
             ) {
                 merged.append(addition)
                 additionIndex += 1
@@ -83,11 +83,10 @@ enum FileSort {
         _ secondItem: FileItem,
         by key: SortKey,
         ascending: Bool,
-        gitStatus: GitStatus?,
         gitRanks: [URL: Int]?
     ) -> Bool {
         if firstItem.isDirectory != secondItem.isDirectory { return firstItem.isDirectory }
-        let result = compare(firstItem, secondItem, key, gitStatus: gitStatus, gitRanks: gitRanks)
+        let result = compare(firstItem, secondItem, key, gitRanks: gitRanks)
         if result != .orderedSame {
             return ascending ? result == .orderedAscending : result == .orderedDescending
         }
@@ -98,7 +97,6 @@ enum FileSort {
         _ firstItem: FileItem,
         _ secondItem: FileItem,
         _ key: SortKey,
-        gitStatus: GitStatus?,
         gitRanks: [URL: Int]?
     ) -> ComparisonResult {
         switch key {
@@ -111,7 +109,7 @@ enum FileSort {
         case .kind:
             return firstItem.kind.localizedStandardCompare(secondItem.kind)
         case .gitStatus:
-            guard let gitStatus, let gitRanks else {
+            guard let gitRanks else {
                 return firstItem.name.localizedStandardCompare(secondItem.name)
             }
             return order(

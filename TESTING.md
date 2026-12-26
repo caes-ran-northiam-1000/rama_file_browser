@@ -92,7 +92,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Git status refreshes when the active folder/tab, folder contents or configured executable changes.
 - [ ] Branch, upstream, ahead/behind, clean, staged, unstaged, untracked and conflict states match Git CLI.
 - [ ] All local branches are listed; switching a branch preserves dirty work or reports Git's refusal without force.
-- [ ] The Branches tab lists local and remote-tracking branches with current/upstream/ahead/behind state; Fetch All refreshes remote-tracking refs.
+- [ ] The Branches tab lists local and remote-tracking branches with current/upstream/ahead/behind state; expanded local cards show ahead/behind counts against every other local branch; Fetch All refreshes refs and prunes deleted remote branches.
 - [ ] Creating a branch from HEAD or another start point works with and without checkout; rename and upstream selection update the branch list.
 - [ ] Set Upstream checks the selected remote: it uses an existing same-name branch without pushing, or creates and tracks one when absent.
 - [ ] Remote checkout creates a local tracking branch, while an existing local tracking branch switches instead of attempting a duplicate.
@@ -106,6 +106,9 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] GitHub Device Flow requests `public_repo` and `read:user`, displays the authenticated login in Settings and the Branches tab, stores the account credential in Keychain, and can disconnect it.
 - [ ] GitHub HTTPS operations use the connected Keychain credential instead of cached `github.com` helpers; unrelated HTTPS hosts retain their configured helpers.
 - [ ] A connected account authenticates HTTPS remotes on `github.com` only; other hosts and SSH remotes never receive the GitHub token.
+- [ ] Create a remote branch from a local branch or commit; existing remote branch names are not overwritten.
+- [ ] Rename a remote branch atomically, update local tracking refs, and preserve the original remote branch if the server refuses the atomic update.
+- [ ] Delete a remote branch only when its advertised revision is unchanged; remove its local remote-tracking ref after success.
 - [ ] Discard tracked changes preserves staged state.
 - [ ] An explicit Git executable override takes priority; invalid paths produce a clear panel error.
 - [ ] Untracked discard moves to the Bin; git clean is never invoked.

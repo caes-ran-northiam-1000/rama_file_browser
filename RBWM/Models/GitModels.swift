@@ -77,6 +77,14 @@ struct GitBranch: Identifiable, Hashable, Sendable {
     var isRemote: Bool { fullName.hasPrefix("refs/remotes/") }
 }
 
+struct GitBranchComparison: Identifiable, Hashable, Sendable {
+    let branchName: String
+    let ahead: Int
+    let behind: Int
+
+    var id: String { branchName }
+}
+
 /// Counts shown on a folder card, e.g. "✓ 2 modified" (design part 3).
 /// Priority: conflicted > modified > deleted > new > staged > unpushed.
 struct GitFolderSummary: Equatable, Sendable {

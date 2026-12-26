@@ -16,6 +16,11 @@ struct GitBranchesPanel: View {
     @State private var errorMessage: String?
     @State private var activeSheet: BranchSheet?
     @State private var pendingDelete: GitBranch?
+    @State private var pendingRemoteDelete: GitBranch?
+    @State private var expandedComparisonIDs: Set<String> = []
+    @State private var comparisonsByBranch: [String: [GitBranchComparison]] = [:]
+    @State private var comparisonErrors: [String: String] = [:]
+    @State private var loadingComparisonIDs: Set<String> = []
     private let service = GitService()
 
     private var localBranches: [GitBranch] {
@@ -45,7 +50,11 @@ struct GitBranchesPanel: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(isWorking || remotes.isEmpty)
-                .help(remotes.isEmpty ? "No remotes are configured." : "Fetch branches from all remotes.")
+                .help(
+                    remotes.isEmpty
+                        ? "No remotes are configured."
+                        : "Fetch branches from all remotes and remove stale remote-tracking branches."
+                )
                 headerPushControl
             }
 
@@ -90,7 +99,6 @@ struct GitBranchesPanel: View {
                             localBranchCard(branch)
                         }
                     }
-
                     if !remoteBranches.isEmpty {
                         branchSection("Remote branches", count: remoteBranches.count)
                         ForEach(remoteBranches) { branch in
@@ -162,6 +170,40 @@ struct GitBranchesPanel: View {
                         }
                     }
                 }
+            case .createRemote:
+                CreateRemoteBranchSheet(
+                    remotes: remotes,
+                    startPoint: status.branch ?? status.shortHead ?? "HEAD",
+                    isWorking: $isWorking,
+                    errorMessage: $errorMessage
+                ) { name, startPoint, remote in
+                    await perform {
+                        try await service.createRemoteBranch(
+                            name,
+                            from: startPoint,
+                            on: remote,
+                            in: status.root,
+                            overridePath: gitOverridePath
+                        )
+                    }
+                }
+            case .renameRemote(_, let remote, let name):
+                RenameRemoteBranchSheet(
+                    remote: remote,
+                    branchName: name,
+                    isWorking: $isWorking,
+                    errorMessage: $errorMessage
+                ) { newName in
+                    await perform {
+                        try await service.renameRemoteBranch(
+                            name,
+                            to: newName,
+                            on: remote,
+                            in: status.root,
+                            overridePath: gitOverridePath
+                        )
+                    }
+                }
             }
         }
         .confirmationDialog(
@@ -180,6 +222,34 @@ struct GitBranchesPanel: View {
             Button("Cancel", role: .cancel) { pendingDelete = nil }
         } message: {
             Text("Git will refuse to delete a branch that has unmerged commits. The branch will not be force-deleted.")
+        }
+        .confirmationDialog(
+            "Delete remote branch \(pendingRemoteDelete?.name ?? "")?",
+            isPresented: Binding(
+                get: { pendingRemoteDelete != nil },
+                set: { if !$0 { pendingRemoteDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Remote Branch", role: .destructive) {
+                guard let branch = pendingRemoteDelete,
+                      let location = remoteBranchLocation(for: branch) else {
+                    pendingRemoteDelete = nil
+                    return
+                }
+                pendingRemoteDelete = nil
+                run {
+                    try await service.deleteRemoteBranch(
+                        location.name,
+                        from: location.remote,
+                        in: status.root,
+                        overridePath: gitOverridePath
+                    )
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingRemoteDelete = nil }
+        } message: {
+            Text("This deletes the branch from the remote for everyone. Local branches and commits are not deleted.")
         }
     }
 
@@ -218,6 +288,12 @@ struct GitBranchesPanel: View {
                     || branchName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     || (switchToNewBranch && hasWorkingChanges)
             )
+            Button("Create remote branch…") {
+                activeSheet = .createRemote
+            }
+            .buttonStyle(.borderless)
+            .disabled(isWorking || remotes.isEmpty)
+            .help(remotes.isEmpty ? "Add a remote before creating a remote branch." : "Publish a new remote branch from a branch or commit.")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -285,6 +361,7 @@ struct GitBranchesPanel: View {
             branchCardHeading(branch)
             if !branch.subject.isEmpty { branchSubject(branch) }
             branchTrackingSummary(branch)
+            localBranchComparisons(branch)
             branchCardControls(branch)
         }
         .padding(10)
@@ -341,6 +418,83 @@ struct GitBranchesPanel: View {
         }
         .font(.caption2)
         .foregroundStyle(Color.textSecondary)
+    }
+
+    private func localBranchComparisons(_ branch: GitBranch) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                toggleLocalBranchComparisons(for: branch)
+            } label: {
+                Label(
+                    expandedComparisonIDs.contains(branch.id)
+                        ? "Hide local branch comparisons"
+                        : "Compare with local branches",
+                    systemImage: expandedComparisonIDs.contains(branch.id) ? "chevron.up" : "chevron.down"
+                )
+                .font(.caption2)
+            }
+            .buttonStyle(.borderless)
+
+            if expandedComparisonIDs.contains(branch.id) {
+                if loadingComparisonIDs.contains(branch.id) {
+                    ProgressView("Comparing branches…")
+                        .controlSize(.small)
+                        .font(.caption2)
+                } else if let error = comparisonErrors[branch.id] {
+                    Text(error)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                } else if let comparisons = comparisonsByBranch[branch.id], comparisons.isEmpty {
+                    Text("No other local branches to compare.")
+                        .font(.caption2)
+                        .foregroundStyle(Color.textSecondary)
+                } else {
+                    ForEach(comparisonsByBranch[branch.id] ?? []) { comparison in
+                        HStack(spacing: 6) {
+                            Text("vs \(comparison.branchName)")
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 2)
+                            Text("↑\(comparison.ahead) ahead · ↓\(comparison.behind) behind")
+                                .monospacedDigit()
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(Color.textSecondary)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 20)
+    }
+
+    private func toggleLocalBranchComparisons(for branch: GitBranch) {
+        if expandedComparisonIDs.remove(branch.id) != nil { return }
+        expandedComparisonIDs.insert(branch.id)
+        comparisonErrors[branch.id] = nil
+        guard !loadingComparisonIDs.contains(branch.id) else { return }
+
+        loadingComparisonIDs.insert(branch.id)
+        let otherBranches = localBranches.filter { $0.id != branch.id }
+        Task {
+            do {
+                var comparisons: [GitBranchComparison] = []
+                for other in otherBranches {
+                    comparisons.append(
+                        try await service.compareBranch(
+                            branch,
+                            to: other,
+                            in: status.root,
+                            overridePath: gitOverridePath
+                        )
+                    )
+                }
+                comparisonsByBranch[branch.id] = comparisons
+            } catch {
+                comparisonErrors[branch.id] = error.localizedDescription
+            }
+            loadingComparisonIDs.remove(branch.id)
+        }
     }
 
     private func branchCardControls(_ branch: GitBranch) -> some View {
@@ -404,10 +558,44 @@ struct GitBranchesPanel: View {
             .buttonStyle(.borderless)
             .disabled(isWorking || hasWorkingChanges)
             .help(hasWorkingChanges ? "Commit or stash changes before switching branches." : "Switch to or create a local tracking branch.")
+            remoteBranchActions(branch)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.searchAddressBackground.opacity(0.72), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func remoteBranchActions(_ branch: GitBranch) -> some View {
+        Menu {
+            if let location = remoteBranchLocation(for: branch) {
+                Button("Rename…") {
+                    activeSheet = .renameRemote(
+                        branch: branch,
+                        remote: location.remote,
+                        name: location.name
+                    )
+                }
+                .disabled(isWorking)
+            }
+            Button("Delete Remote Branch…", role: .destructive) {
+                pendingRemoteDelete = branch
+            }
+            .disabled(isWorking)
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .accessibilityLabel("Remote actions for \(branch.name)")
+    }
+
+    private func remoteBranchLocation(for branch: GitBranch) -> (remote: String, name: String)? {
+        guard branch.isRemote,
+              let remote = remoteName(for: branch.name) else {
+            return nil
+        }
+        return (remote, String(branch.name.dropFirst(remote.count + 1)))
     }
 
     private func branchActions(_ branch: GitBranch) -> some View {
@@ -518,255 +706,16 @@ private enum BranchSheet: Identifiable {
     case bring(GitBranch)
     case rename(GitBranch)
     case upstream(GitBranch)
+    case createRemote
+    case renameRemote(branch: GitBranch, remote: String, name: String)
 
     var id: String {
         switch self {
         case .bring(let branch): "bring-\(branch.id)"
         case .rename(let branch): "rename-\(branch.id)"
         case .upstream(let branch): "upstream-\(branch.id)"
+        case .createRemote: "create-remote"
+        case .renameRemote(let branch, _, _): "rename-remote-\(branch.id)"
         }
-    }
-}
-
-private enum UpstreamSetupSelection {
-    case existing(String)
-    case createMatching(remote: String)
-}
-
-private struct BringBranchesSheet: View {
-    let target: GitBranch
-    let branches: [GitBranch]
-    @Binding var isWorking: Bool
-    @Binding var errorMessage: String?
-    let onBring: ([GitBranch]) async -> Bool
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedBranchIDs: Set<String> = []
-
-    private var orderedBranches: [GitBranch] {
-        branches.sorted {
-            if $0.isRemote != $1.isRemote { return !$0.isRemote }
-            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Bring changes into \(target.name)")
-                    .font(.headline)
-                Text("Select one or more local or remote branches to merge into the target.")
-                    .font(.caption)
-                    .foregroundStyle(Color.textSecondary)
-            }
-            List(orderedBranches) { branch in
-                Toggle(isOn: selection(for: branch)) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Text(branch.name).lineLimit(1).truncationMode(.middle)
-                            if branch.isRemote {
-                                Text("Remote").font(.caption2).foregroundStyle(Color.textSecondary)
-                            }
-                        }
-                        if !branch.subject.isEmpty {
-                            Text(branch.subject).font(.caption2).foregroundStyle(Color.textSecondary).lineLimit(1)
-                        }
-                    }
-                }
-                .toggleStyle(.checkbox)
-                .disabled(isWorking)
-            }
-            .listStyle(.plain)
-            .frame(minHeight: 180, maxHeight: 300)
-            Text(
-                "Remote branches are fetched first. Bring requires a clean working tree and leaves the target checked out. "
-                    + "If a merge conflicts, earlier successful merges remain and the operation stops."
-            )
-                .font(.caption2)
-                .foregroundStyle(Color.textSecondary)
-            if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-            }
-            HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .disabled(isWorking)
-                Spacer()
-                Button("Bring \(selectedBranchIDs.count) Branches") {
-                    let selected = orderedBranches.filter { selectedBranchIDs.contains($0.id) }
-                    Task {
-                        if await onBring(selected) { dismiss() }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(selectedBranchIDs.isEmpty || isWorking)
-            }
-        }
-        .padding(16)
-        .frame(width: 420, height: 500)
-    }
-
-    private func selection(for branch: GitBranch) -> Binding<Bool> {
-        Binding(
-            get: { selectedBranchIDs.contains(branch.id) },
-            set: { isSelected in
-                if isSelected {
-                    selectedBranchIDs.insert(branch.id)
-                } else {
-                    selectedBranchIDs.remove(branch.id)
-                }
-            }
-        )
-    }
-}
-
-private struct RenameBranchSheet: View {
-    let branch: GitBranch
-    @Binding var isWorking: Bool
-    @Binding var errorMessage: String?
-    let onRename: (String) async -> Bool
-    @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-
-    init(
-        branch: GitBranch,
-        isWorking: Binding<Bool>,
-        errorMessage: Binding<String?>,
-        onRename: @escaping (String) async -> Bool
-    ) {
-        self.branch = branch
-        _isWorking = isWorking
-        _errorMessage = errorMessage
-        self.onRename = onRename
-        _name = State(initialValue: branch.name)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Rename \(branch.name)").font(.headline)
-            TextField("New branch name", text: $name)
-                .textFieldStyle(.roundedBorder)
-            if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-            }
-            HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .disabled(isWorking)
-                Spacer()
-                Button("Rename") {
-                    Task {
-                        if await onRename(name.trimmingCharacters(in: .whitespacesAndNewlines)) { dismiss() }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
-            }
-        }
-        .padding(18)
-        .frame(width: 360)
-    }
-}
-
-private struct SetUpstreamSheet: View {
-    let branch: GitBranch
-    let options: [String]
-    let remotes: [String]
-    @Binding var isWorking: Bool
-    @Binding var errorMessage: String?
-    let onSetUpstream: (UpstreamSetupSelection) async -> Bool
-    @Environment(\.dismiss) private var dismiss
-    @State private var upstream: String
-    @State private var remote: String
-    @State private var createMatchingBranch: Bool
-
-    private var matchingUpstreams: [String] {
-        options.filter { upstream in
-            guard let remote = remotes.sorted(by: { $0.count > $1.count })
-                .first(where: { upstream.hasPrefix($0 + "/") }) else {
-                return false
-            }
-            return upstream == "\(remote)/\(branch.name)"
-        }
-    }
-
-    init(
-        branch: GitBranch,
-        options: [String],
-        remotes: [String],
-        isWorking: Binding<Bool>,
-        errorMessage: Binding<String?>,
-        onSetUpstream: @escaping (UpstreamSetupSelection) async -> Bool
-    ) {
-        self.branch = branch
-        self.options = options
-        self.remotes = remotes
-        _isWorking = isWorking
-        _errorMessage = errorMessage
-        self.onSetUpstream = onSetUpstream
-        let matching = options.filter { option in
-            remotes.sorted(by: { $0.count > $1.count })
-                .contains { option == "\($0)/\(branch.name)" }
-        }
-        let initialUpstream = branch.upstream.flatMap { options.contains($0) ? $0 : nil }
-            ?? matching.first
-            ?? options.first
-            ?? ""
-        _upstream = State(initialValue: initialUpstream)
-        _remote = State(initialValue: remotes.first ?? "")
-        _createMatchingBranch = State(initialValue: matching.isEmpty)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Set upstream for \(branch.name)").font(.headline)
-            if matchingUpstreams.isEmpty {
-                Toggle("Use matching remote branch, create if missing", isOn: $createMatchingBranch)
-                    .toggleStyle(.checkbox)
-            }
-            if createMatchingBranch {
-                if remotes.isEmpty {
-                    Text("Add a remote before creating a matching upstream branch.")
-                        .font(.callout)
-                        .foregroundStyle(Color.textSecondary)
-                } else {
-                    Picker("Remote", selection: $remote) {
-                        ForEach(remotes, id: \.self) { Text($0).tag($0) }
-                    }
-                    Text(
-                        "Checks \(remote) first. If \(branch.name) exists, it sets that branch as upstream; "
-                            + "otherwise it pushes to create it."
-                    )
-                        .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
-                }
-            } else if options.isEmpty {
-                Text("No remote branches are available. Fetch a remote or create a matching branch.")
-                    .font(.callout)
-                    .foregroundStyle(Color.textSecondary)
-            } else {
-                Picker("Remote branch", selection: $upstream) {
-                    ForEach(options, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-            }
-            if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-            }
-            HStack {
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .disabled(isWorking)
-                Spacer()
-                Button(createMatchingBranch ? "Set Matching Upstream" : "Set Upstream") {
-                    let selection: UpstreamSetupSelection = createMatchingBranch
-                        ? .createMatching(remote: remote)
-                        : .existing(upstream)
-                    Task {
-                        if await onSetUpstream(selection) { dismiss() }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isWorking || (createMatchingBranch ? remotes.isEmpty : options.isEmpty))
-            }
-        }
-        .padding(18)
-        .frame(width: 380)
     }
 }

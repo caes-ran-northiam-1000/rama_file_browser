@@ -57,6 +57,24 @@ struct GitService: Sendable {
         return Self.parseBranches(output)
     }
 
+    func compareBranch(
+        _ branch: GitBranch,
+        to other: GitBranch,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws -> GitBranchComparison {
+        let output = try await runGitOutput(
+            ["rev-list", "--left-right", "--count", "\(branch.fullName)...\(other.fullName)"],
+            in: root,
+            overridePath: overridePath
+        )
+        let counts = output.split(whereSeparator: \.isWhitespace).compactMap { Int($0) }
+        guard counts.count == 2 else {
+            throw GitServiceError.commandFailed("Git returned an invalid local-branch comparison.")
+        }
+        return GitBranchComparison(branchName: other.name, ahead: counts[0], behind: counts[1])
+    }
+
     static func parseBranches(_ output: String) -> [GitBranch] {
         output.split(whereSeparator: \.isNewline).compactMap { line in
             let fields = line.split(separator: "\t", maxSplits: 6, omittingEmptySubsequences: false)
@@ -106,14 +124,7 @@ struct GitService: Sendable {
         guard !startPoint.isEmpty, !startPoint.hasPrefix("-"), !startPoint.contains(where: \.isNewline) else {
             throw GitServiceError.invalidStartPoint
         }
-        do {
-            try await runGit(["check-ref-format", "--branch", name], in: root, overridePath: overridePath)
-        } catch let error as GitServiceError {
-            if case .commandFailed = error {
-                throw GitServiceError.invalidBranchName(name)
-            }
-            throw error
-        }
+        try await validateBranchName(name, in: root, overridePath: overridePath)
         let arguments = checkout
             ? ["switch", "--create", name, startPoint]
             : ["branch", name, startPoint]
@@ -126,14 +137,7 @@ struct GitService: Sendable {
         in root: URL,
         overridePath: String? = nil
     ) async throws {
-        do {
-            try await runGit(["check-ref-format", "--branch", newName], in: root, overridePath: overridePath)
-        } catch let error as GitServiceError {
-            if case .commandFailed = error {
-                throw GitServiceError.invalidBranchName(newName)
-            }
-            throw error
-        }
+        try await validateBranchName(newName, in: root, overridePath: overridePath)
         try await runGit(["branch", "--move", branch, newName], in: root, overridePath: overridePath)
     }
 
@@ -156,7 +160,7 @@ struct GitService: Sendable {
 
     func fetchAll(in root: URL, overridePath: String? = nil) async throws {
         try await runGit(
-            ["fetch", "--all"],
+            ["fetch", "--all", "--prune"],
             in: root,
             overridePath: overridePath,
             authenticateWithGitHub: true
@@ -293,6 +297,21 @@ struct GitService: Sendable {
         )
     }
 
+    func validateBranchName(
+        _ name: String,
+        in root: URL,
+        overridePath: String?
+    ) async throws {
+        do {
+            try await runGit(["check-ref-format", "--branch", name], in: root, overridePath: overridePath)
+        } catch let error as GitServiceError {
+            if case .commandFailed = error {
+                throw GitServiceError.invalidBranchName(name)
+            }
+            throw error
+        }
+    }
+
     func setUpstreamOrPublishMatchingBranch(
         _ branch: String,
         to remote: String,
@@ -333,7 +352,7 @@ struct GitService: Sendable {
         )
     }
 
-    private func runGitOutput(
+    func runGitOutput(
         _ arguments: [String],
         in root: URL,
         overridePath: String? = nil,
@@ -575,6 +594,12 @@ enum GitServiceError: Error, LocalizedError, Sendable {
     case dirtyWorkingTree
     case notGitRepository
     case missingUpstream
+    case remoteBranchAlreadyExists(String)
+    case remoteBranchNotFound(String)
+    case remoteBranchNameUnchanged(String)
+    case remoteBranchTrackingUpdateFailed(name: String, reason: String)
+    case remoteBranchRenameLocalUpdateFailed(oldName: String, newName: String, reason: String)
+    case remoteBranchDeleteLocalCleanupFailed(name: String, reason: String)
     case noBringSources
     case invalidBringTarget
     case bringMergeFailed(source: String, completedMerges: Int, reason: String)
@@ -589,6 +614,15 @@ enum GitServiceError: Error, LocalizedError, Sendable {
         case .dirtyWorkingTree: "Commit or stash your working-tree changes before switching branches or bringing changes."
         case .notGitRepository: "This folder is not inside a Git repository."
         case .missingUpstream: "This branch does not have an upstream configured."
+        case .remoteBranchAlreadyExists(let name): "Remote branch \(name) already exists."
+        case .remoteBranchNotFound(let name): "Remote branch \(name) was not found on the selected remote."
+        case .remoteBranchNameUnchanged(let name): "Remote branch \(name) already has that name."
+        case .remoteBranchTrackingUpdateFailed(let name, let reason):
+            "Remote branch \(name) was created, but its local tracking reference could not be updated: \(reason)"
+        case .remoteBranchRenameLocalUpdateFailed(let oldName, let newName, let reason):
+            "Remote branch \(oldName) was renamed to \(newName), but local tracking information could not be updated: \(reason)"
+        case .remoteBranchDeleteLocalCleanupFailed(let name, let reason):
+            "Remote branch \(name) was deleted, but its local tracking reference could not be removed: \(reason)"
         case .noBringSources: "Select at least one source branch to bring."
         case .invalidBringTarget: "Choose a local target branch different from the selected source branches."
         case .bringMergeFailed(let source, let completedMerges, let reason):

@@ -138,7 +138,7 @@ struct LargeTextFileService: Sendable {
         )
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
     private static func read(
         from url: URL,
         index: LargeTextFileIndex,

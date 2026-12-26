@@ -34,6 +34,7 @@ final class RemoteStorageProviderTests: XCTestCase {
         XCTAssertThrowsError(try SFTPReadOnlyProvider(host: "user@@host"))
         XCTAssertThrowsError(try SFTPReadOnlyProvider(host: "@host"))
         XCTAssertThrowsError(try SFTPReadOnlyProvider.validateRemotePath("../outside"))
+        XCTAssertThrowsError(try SFTPReadOnlyProvider.validateRemotePath("-oProxyCommand=evil"))
         XCTAssertThrowsError(try SFTPReadOnlyProvider.validateRemotePath("/safe/../../outside"))
         XCTAssertThrowsError(try SFTPReadOnlyProvider.validateRemotePath("/safe\nquit"))
     }

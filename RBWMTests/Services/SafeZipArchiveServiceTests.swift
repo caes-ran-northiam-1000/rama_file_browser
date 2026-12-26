@@ -20,6 +20,7 @@ final class SafeZipArchiveServiceTests: XCTestCase {
         return root
     }
 
+    // swiftlint:disable:next function_body_length
     private func archive(_ entries: [FixtureEntry], at url: URL) throws {
         var local = Data()
         var central = Data()

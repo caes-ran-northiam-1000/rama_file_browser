@@ -84,7 +84,7 @@ struct FolderSizeService: Sendable {
         }
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
     private static func perform(
         _ directory: URL,
         onProgress: @escaping @MainActor @Sendable (FolderSizeProgress) -> Void

@@ -168,7 +168,7 @@ struct SafeZipArchiveService: Sendable {
         }
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
     private static func inspect(_ archiveURL: URL) throws -> ZipArchiveListing {
         try Task.checkCancellation()
         let descriptor = archiveURL.path.withCString {
@@ -399,6 +399,7 @@ struct SafeZipArchiveService: Sendable {
             | (UInt32(data[offset + 3]) << 24)
     }
 
+    // swiftlint:disable:next function_body_length
     private static func extractValidated(
         _ listing: ZipArchiveListing,
         to destination: URL,
@@ -464,6 +465,7 @@ struct SafeZipArchiveService: Sendable {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private static func copyVerifiedArchive(
         _ listing: ZipArchiveListing,
         to destination: URL
@@ -533,6 +535,7 @@ struct SafeZipArchiveService: Sendable {
         )
     }
 
+    // swiftlint:disable:next function_body_length
     private static func validateExtractedTree(_ root: URL, listing: ZipArchiveListing) throws {
         var expectedFiles: [String: UInt64] = [:]
         var expectedDirectories = Set<String>()

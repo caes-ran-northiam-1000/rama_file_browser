@@ -98,7 +98,8 @@ struct SFTPReadOnlyProvider: RemoteStorageProvider {
     func cancelAll() async { await runner.cancelAll() }
 
     static func validateRemotePath(_ path: String) throws -> String {
-        guard !path.isEmpty, !path.contains("\0"), !path.contains("\n"), !path.contains("\r"),
+        guard !path.isEmpty, !path.hasPrefix("-"),
+              !path.contains("\0"), !path.contains("\n"), !path.contains("\r"),
               !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == ".." }) else {
             throw RemoteProviderError.invalidPath
         }

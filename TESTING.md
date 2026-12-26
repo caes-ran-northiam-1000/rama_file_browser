@@ -89,6 +89,9 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Open a supported file with an alternate installed application; verify it receives the original file URL.
 - [ ] Search Settings → Shortcuts by action name, displayed key and normalized key combination; verify empty results are explained.
 
+- [ ] Verify Copy/Cut/Duplicate/Bin/Rename/Open Selected/Quick Look/Print are disabled without the required selection; Rename and Show Original require exactly one selected item.
+- [ ] Verify Paste and Move Clipboard Items Here are disabled outside a real folder location, and Select All is disabled for an empty listing.
+
 ## M5 — Terminal
 
 - [x] Embedded SwiftTerm/PTY drawer is intentionally disabled in Core and excluded from the active build.

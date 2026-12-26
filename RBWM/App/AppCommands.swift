@@ -6,6 +6,7 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.searchRootURL) private var searchRootURL
     @FocusedValue(\.windowActions) private var windowActions
+    @FocusedValue(\.windowCommandAvailability) private var availability
     @FocusedValue(\.openQuickOpen) private var openQuickOpen: QuickOpenAction?
 
     var body: some Commands {
@@ -17,20 +18,20 @@ struct AppCommands: Commands {
                 .disabled(windowActions == nil)
             Button("Open Selected") { windowActions?.perform(.openSelected) }
                 .keyboardShortcut(ShortcutRegistry.openSelected.keyEquivalent, modifiers: ShortcutRegistry.openSelected.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
             Divider()
             Button("New Tab") { windowActions?.newTab() }
                 .keyboardShortcut(ShortcutRegistry.newTab.keyEquivalent, modifiers: ShortcutRegistry.newTab.eventModifiers)
                 .disabled(windowActions == nil)
             Button("New Folder…") { windowActions?.newFolder() }
                 .keyboardShortcut(ShortcutRegistry.newFolder.keyEquivalent, modifiers: ShortcutRegistry.newFolder.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.isBrowsingFolder != true)
             Button("New Folder with Selection…") { windowActions?.perform(.newFolderWithSelection) }
                 .keyboardShortcut(
                     ShortcutRegistry.newFolderWithSelection.keyEquivalent,
                     modifiers: ShortcutRegistry.newFolderWithSelection.eventModifiers
                 )
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.canCreateFolderWithSelection != true)
             Divider()
             Button("Close Window or Tab") { windowActions?.closeTab() }
                 .keyboardShortcut(ShortcutRegistry.closeTab.keyEquivalent, modifiers: ShortcutRegistry.closeTab.eventModifiers)
@@ -45,34 +46,34 @@ struct AppCommands: Commands {
             Divider()
             Button("Copy") { windowActions?.perform(.copy) }
                 .keyboardShortcut(ShortcutRegistry.copy.keyEquivalent, modifiers: ShortcutRegistry.copy.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
             Button("Cut") { windowActions?.perform(.cut) }
                 .keyboardShortcut(ShortcutRegistry.cut.keyEquivalent, modifiers: ShortcutRegistry.cut.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
             Button("Paste") { windowActions?.perform(.paste) }
                 .keyboardShortcut(ShortcutRegistry.paste.keyEquivalent, modifiers: ShortcutRegistry.paste.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.canPasteIntoLocation != true)
             Button("Move Clipboard Items Here") { windowActions?.perform(.movePaste) }
                 .keyboardShortcut(ShortcutRegistry.moveClipboard.keyEquivalent, modifiers: ShortcutRegistry.moveClipboard.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.canPasteIntoLocation != true)
             Button("Duplicate") { windowActions?.perform(.duplicate) }
                 .keyboardShortcut(ShortcutRegistry.duplicate.keyEquivalent, modifiers: ShortcutRegistry.duplicate.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
             Button("Move to Bin") { windowActions?.perform(.moveToBin) }
                 .keyboardShortcut(ShortcutRegistry.moveToBin.keyEquivalent, modifiers: ShortcutRegistry.moveToBin.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
             Button("Empty Trash…") { windowActions?.perform(.emptyTrash) }
                 .keyboardShortcut(ShortcutRegistry.emptyTrash.keyEquivalent, modifiers: ShortcutRegistry.emptyTrash.eventModifiers)
                 .disabled(windowActions == nil)
             Button("Show Original") { windowActions?.perform(.showOriginal) }
                 .keyboardShortcut(ShortcutRegistry.showOriginal.keyEquivalent, modifiers: ShortcutRegistry.showOriginal.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSingleSelection != true)
             Button("Rename") { windowActions?.perform(.rename) }
                 .keyboardShortcut(ShortcutRegistry.rename.keyEquivalent, modifiers: ShortcutRegistry.rename.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSingleSelection != true)
             Button("Select All") { windowActions?.perform(.selectAll) }
                 .keyboardShortcut(ShortcutRegistry.selectAll.keyEquivalent, modifiers: ShortcutRegistry.selectAll.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.canSelectAll != true)
         }
 
         CommandGroup(replacing: .appSettings) {
@@ -217,10 +218,10 @@ struct AppCommands: Commands {
                 .disabled(windowActions == nil)
             Button("Quick Look") { windowActions?.perform(.quickLook) }
                 .keyboardShortcut(ShortcutRegistry.quickLook.keyEquivalent, modifiers: ShortcutRegistry.quickLook.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
             Button("Print…") { windowActions?.perform(.print) }
                 .keyboardShortcut(ShortcutRegistry.print.keyEquivalent, modifiers: ShortcutRegistry.print.eventModifiers)
-                .disabled(windowActions == nil)
+                .disabled(windowActions == nil || availability?.hasSelection != true)
         }
     }
 }

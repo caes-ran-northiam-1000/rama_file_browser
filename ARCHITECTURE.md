@@ -20,6 +20,10 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 | RBWM/Views/Content | Grid/List/Columns/Gallery presentations over a tab's current snapshot. |
 | RBWM/Views/Panels | Comments, metadata, batch rename and activity history. |
 
+## Focused command capabilities
+
+The active browser window publishes a small WindowCommandAvailability snapshot alongside its WindowActions. It is derived from the tab's selection-set count, visible-item count and whether the current location is a real folder. Menu commands use this shared snapshot to disable selection-dependent actions, single-selection actions and paste destinations consistently. The snapshot reads observable tab state only and does not construct FileItem metadata during view rendering.
+
 ## File operation scheduling
 
 Each browser window owns one FileOperationCenter. Requests from clipboard, drag/drop, context-menu and toolbar entry points enter the same FIFO queue, and one batch runs at a time for that window. The center exposes active progress plus queued task titles/count to the UI. Pause and cancellation are cooperative checkpoints between complete file operations; a copy, rename, archive or Trash primitive is not interrupted halfway through. Successful items remain completed if a later item fails or the user cancels. Reversible completed mutations register their identity-checked inverse with the focused window's native UndoManager.

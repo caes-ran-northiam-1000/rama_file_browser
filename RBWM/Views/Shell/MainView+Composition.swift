@@ -13,6 +13,7 @@ extension MainView {
             .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
             .environment(FolderColorStore.shared)
             .focusedValue(\.windowActions, makeWindowActions(for: selectedTab))
+            .focusedValue(\.windowCommandAvailability, makeWindowCommandAvailability(for: selectedTab))
             .focusedValue(
                 \.openQuickOpen,
                 QuickOpenAction(id: quickOpenActionID) { isQuickOpenPresented = true }
@@ -258,6 +259,16 @@ extension MainView {
                     naturalLanguage: false
                 ))
             }
+        )
+    }
+
+    private func makeWindowCommandAvailability(for tab: TabModel) -> WindowCommandAvailability {
+        let isBrowsingFolder: Bool
+        if case .folder = tab.location { isBrowsingFolder = true } else { isBrowsingFolder = false }
+        return WindowCommandAvailability(
+            selectedItemCount: tab.selection.count,
+            visibleItemCount: tab.items.count,
+            isBrowsingFolder: isBrowsingFolder
         )
     }
 

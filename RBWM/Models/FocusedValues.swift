@@ -5,6 +5,7 @@ extension FocusedValues {
     @Entry var selectedFolderURL: URL?
     @Entry var searchRootURL: URL?
     @Entry var windowActions: WindowActions?
+    @Entry var windowCommandAvailability: WindowCommandAvailability?
     @Entry var openQuickOpen: QuickOpenAction?
 }
 
@@ -15,6 +16,19 @@ struct QuickOpenAction: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id
     }
+}
+
+/// Capabilities derived from the focused tab's current selection and location.
+struct WindowCommandAvailability: Equatable {
+    let selectedItemCount: Int
+    let visibleItemCount: Int
+    let isBrowsingFolder: Bool
+
+    var hasSelection: Bool { selectedItemCount > 0 }
+    var hasSingleSelection: Bool { selectedItemCount == 1 }
+    var canSelectAll: Bool { visibleItemCount > 0 }
+    var canPasteIntoLocation: Bool { isBrowsingFolder }
+    var canCreateFolderWithSelection: Bool { isBrowsingFolder && hasSelection }
 }
 
 /// Actions that can be performed on the focused browser window.

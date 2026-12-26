@@ -104,6 +104,7 @@ struct BrowserTabSwitcher: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.themeAccent)
+                            .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
                 .padding(.horizontal, 10)

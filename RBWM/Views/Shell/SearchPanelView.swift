@@ -270,7 +270,7 @@ struct SearchPanelView: View {
         }
         .onCopyCommand { selectedItems.map { NSItemProvider(object: $0.url as NSURL) } }
         .overlay { emptyState }
-        .rbwmAnimate((visibleResults.count, model.phase == .searching), using: RBWMMotion.content)
+        .rbwmAnimate("\(visibleResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
     }
 
     @ViewBuilder

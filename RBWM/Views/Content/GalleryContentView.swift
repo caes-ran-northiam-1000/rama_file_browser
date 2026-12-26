@@ -262,5 +262,6 @@ struct GalleryContentView: View {
         selection: .constant([])
     )
     .frame(width: 1000, height: 640)
+    .environment(FolderColorStore.shared)
 }
 #endif

@@ -144,5 +144,6 @@ struct ListContentView: View {
 #Preview {
     ListContentView(items: PreviewFixtures.folderItems + PreviewFixtures.fileItems, selection: .constant([]))
         .frame(width: 720, height: 420)
+    .environment(FolderColorStore.shared)
 }
 #endif

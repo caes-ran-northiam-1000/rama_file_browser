@@ -226,6 +226,164 @@ final class GitServiceTests: XCTestCase {
         XCTAssertEqual(status?.branch, "feature")
     }
 
+    func testBranchManagementListsRemoteTrackingAndSupportsCreateRenameUpstreamAndDelete() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        let service = GitService()
+
+        try await service.createBranch("feature/start", from: "main", checkout: false, in: pair.local)
+        var branches = try await service.branches(in: pair.local)
+        let main = try XCTUnwrap(branches.first { $0.name == "main" && !$0.isRemote })
+        let originMain = try XCTUnwrap(branches.first { $0.name == "origin/main" && $0.isRemote })
+        let feature = try XCTUnwrap(branches.first { $0.name == "feature/start" })
+        XCTAssertTrue(main.isCurrent)
+        XCTAssertEqual(main.upstream, "origin/main")
+        XCTAssertEqual(originMain.fullName, "refs/remotes/origin/main")
+        XCTAssertFalse(feature.isCurrent)
+
+        try await service.renameBranch("feature/start", to: "feature/renamed", in: pair.local)
+        try await service.setUpstream(for: "feature/renamed", to: "origin/main", in: pair.local)
+        branches = try await service.branches(in: pair.local)
+        XCTAssertEqual(branches.first { $0.name == "feature/renamed" }?.upstream, "origin/main")
+
+        try await service.deleteBranch("feature/renamed", in: pair.local)
+        let branchesAfterDelete = try await service.branches(in: pair.local)
+        XCTAssertFalse(branchesAfterDelete.contains { $0.name == "feature/renamed" })
+    }
+
+    func testCheckoutRemoteBranchCreatesTrackingLocalBranch() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        try runGit(["switch", "--create", "feature/remote"], in: pair.peer)
+        _ = try writeFile("remote.txt", content: "remote\n", in: pair.peer)
+        try runGit(["add", "--", "remote.txt"], in: pair.peer)
+        try runGit(["commit", "--quiet", "-m", "Remote feature"], in: pair.peer)
+        try runGit(["push", "--quiet", "--set-upstream", "origin", "feature/remote"], in: pair.peer)
+
+        let service = GitService()
+        try await service.fetchAll(in: pair.local)
+        let branches = try await service.branches(in: pair.local)
+        let remoteBranch = try XCTUnwrap(branches.first { $0.name == "origin/feature/remote" })
+        try await service.checkoutRemoteBranch(remoteBranch.name, in: pair.local)
+
+        let status = try await service.status(for: pair.local)
+        XCTAssertEqual(status?.branch, "feature/remote")
+        XCTAssertEqual(status?.upstream, "origin/feature/remote")
+    }
+
+    func testBringMergesSelectedLocalAndRemoteBranchesIntoTarget() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        let service = GitService()
+
+        try await service.createBranch("local-source", from: "main", checkout: true, in: pair.local)
+        _ = try writeFile("local-source.txt", content: "local\n", in: pair.local)
+        try runGit(["add", "--", "local-source.txt"], in: pair.local)
+        try runGit(["commit", "--quiet", "-m", "Local source"], in: pair.local)
+        try await service.checkoutBranch("main", in: pair.local)
+
+        try runGit(["switch", "--create", "remote-source"], in: pair.peer)
+        _ = try writeFile("remote-source.txt", content: "remote\n", in: pair.peer)
+        try runGit(["add", "--", "remote-source.txt"], in: pair.peer)
+        try runGit(["commit", "--quiet", "-m", "Remote source"], in: pair.peer)
+        try runGit(["push", "--quiet", "--set-upstream", "origin", "remote-source"], in: pair.peer)
+
+        try await service.fetchAll(in: pair.local)
+        let branches = try await service.branches(in: pair.local)
+        let target = try XCTUnwrap(branches.first { $0.name == "main" && !$0.isRemote })
+        let localSource = try XCTUnwrap(branches.first { $0.name == "local-source" })
+        let remoteSource = try XCTUnwrap(branches.first { $0.name == "origin/remote-source" })
+
+        try await service.bringBranches([localSource, remoteSource], into: target, in: pair.local)
+
+        let status = try await service.status(for: pair.local)
+        XCTAssertEqual(status?.branch, "main")
+        XCTAssertTrue(status?.entries.isEmpty == true)
+        XCTAssertEqual(try String(contentsOf: pair.local.appendingPathComponent("local-source.txt"), encoding: .utf8), "local\n")
+        XCTAssertEqual(try String(contentsOf: pair.local.appendingPathComponent("remote-source.txt"), encoding: .utf8), "remote\n")
+    }
+
+    func testBringRefusesDirtyWorktreeWithoutSwitchingBranches() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try writeFile("base.txt", content: "base\n", in: root)
+        try runGit(["add", "--", "base.txt"], in: root)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
+        try runGit(["branch", "source"], in: root)
+        _ = try writeFile("uncommitted.txt", content: "keep me\n", in: root)
+
+        let service = GitService()
+        let branches = try await service.branches(in: root)
+        let target = try XCTUnwrap(branches.first { $0.name == "main" })
+        let source = try XCTUnwrap(branches.first { $0.name == "source" })
+
+        do {
+            try await service.bringBranches([source], into: target, in: root)
+            XCTFail("Bring must refuse a dirty working tree.")
+        } catch let error as GitServiceError {
+            XCTAssertTrue(error.localizedDescription.contains("Commit or stash"))
+        }
+        XCTAssertEqual(try gitOutput(["branch", "--show-current"], in: root), "main")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("uncommitted.txt").path))
+    }
+
+    func testBringStopsOnConflictAndReportsEarlierSuccessfulMerges() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tracked = try writeFile("shared.txt", content: "base\n", in: root)
+        try runGit(["add", "--", "shared.txt"], in: root)
+        try runGit(["commit", "--quiet", "-m", "Initial"], in: root)
+
+        try runGit(["switch", "--create", "source-one"], in: root)
+        try Data("one\n".utf8).write(to: tracked)
+        try runGit(["commit", "--all", "--quiet", "-m", "Source one"], in: root)
+        try runGit(["switch", "main"], in: root)
+
+        try runGit(["switch", "--create", "source-two"], in: root)
+        try Data("two\n".utf8).write(to: tracked)
+        try runGit(["commit", "--all", "--quiet", "-m", "Source two"], in: root)
+        try runGit(["switch", "main"], in: root)
+
+        let service = GitService()
+        let branches = try await service.branches(in: root)
+        let target = try XCTUnwrap(branches.first { $0.name == "main" })
+        let first = try XCTUnwrap(branches.first { $0.name == "source-one" })
+        let conflicting = try XCTUnwrap(branches.first { $0.name == "source-two" })
+
+        do {
+            try await service.bringBranches([first, conflicting], into: target, in: root)
+            XCTFail("Bring must stop when a selected source conflicts.")
+        } catch let error as GitServiceError {
+            guard case .bringMergeFailed(let source, let completedMerges, _) = error else {
+                XCTFail("The merge failure should include Bring progress.")
+                return
+            }
+            XCTAssertEqual(source, "source-two")
+            XCTAssertEqual(completedMerges, 1)
+            XCTAssertTrue(error.localizedDescription.contains("remain in the target"))
+        }
+        let status = try await service.status(for: root)
+        XCTAssertEqual(status?.branch, "main")
+        XCTAssertTrue(status?.entries.contains(where: \.isConflicted) == true)
+    }
+
+    func testBranchParserReadsTrackingCountsAndSkipsRemoteHead() {
+        let local = [
+            "refs/heads/topic", "topic", "abc123", "origin/topic",
+            "[ahead 2, behind 3]", "*", "Topic summary"
+        ].joined(separator: "\t")
+        let remoteHead = [
+            "refs/remotes/origin/HEAD", "origin/HEAD", "abc123", "", "", " ", "Remote HEAD"
+        ].joined(separator: "\t")
+
+        let branches = GitService.parseBranches([local, remoteHead].joined(separator: "\n"))
+
+        XCTAssertEqual(branches.count, 1)
+        XCTAssertEqual(branches.first?.ahead, 2)
+        XCTAssertEqual(branches.first?.behind, 3)
+        XCTAssertTrue(branches.first?.isCurrent == true)
+    }
+
     func testPublishingBranchConfiguresItsUpstream() async throws {
         let pair = try makePublishedRemote()
         defer { removeRemotePair(pair) }
@@ -239,6 +397,36 @@ final class GitServiceTests: XCTestCase {
         let localHead = try gitOutput(["rev-parse", "HEAD"], in: pair.local)
         let remoteHead = try gitOutput(
             ["--git-dir", pair.remote.path, "rev-parse", "refs/heads/feature"],
+            in: pair.local
+        )
+        XCTAssertEqual(localHead, remoteHead)
+    }
+
+    func testPushBranchUpdatesConfiguredUpstreamWhenNamesDiffer() async throws {
+        let pair = try makePublishedRemote()
+        defer { removeRemotePair(pair) }
+        try runGit(["push", "--quiet", "origin", "main:refs/heads/target-topic"], in: pair.local)
+
+        let service = GitService()
+        try await service.fetchAll(in: pair.local)
+        try await service.createBranch("local-topic", from: "main", checkout: true, in: pair.local)
+        _ = try writeFile("topic.txt", content: "topic\n", in: pair.local)
+        try runGit(["add", "--", "topic.txt"], in: pair.local)
+        try runGit(["commit", "--quiet", "-m", "Local topic"], in: pair.local)
+        try await service.setUpstream(for: "local-topic", to: "origin/target-topic", in: pair.local)
+        let branches = try await service.branches(in: pair.local)
+        let branch = try XCTUnwrap(branches.first { $0.name == "local-topic" })
+
+        try await service.pushBranch(
+            branch.name,
+            to: "origin",
+            as: "target-topic",
+            in: pair.local
+        )
+
+        let localHead = try gitOutput(["rev-parse", "refs/heads/local-topic"], in: pair.local)
+        let remoteHead = try gitOutput(
+            ["--git-dir", pair.remote.path, "rev-parse", "refs/heads/target-topic"],
             in: pair.local
         )
         XCTAssertEqual(localHead, remoteHead)

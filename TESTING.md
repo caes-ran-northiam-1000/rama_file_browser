@@ -92,6 +92,13 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Git status refreshes when the active folder/tab, folder contents or configured executable changes.
 - [ ] Branch, upstream, ahead/behind, clean, staged, unstaged, untracked and conflict states match Git CLI.
 - [ ] All local branches are listed; switching a branch preserves dirty work or reports Git's refusal without force.
+- [ ] The Branches tab lists local and remote-tracking branches with current/upstream/ahead/behind state; Fetch All refreshes remote-tracking refs.
+- [ ] Creating a branch from HEAD or another start point works with and without checkout; rename and upstream selection update the branch list.
+- [ ] Remote checkout creates a local tracking branch, while an existing local tracking branch switches instead of attempting a duplicate.
+- [ ] Delete refuses the current branch and unmerged branches; no force-delete action is exposed.
+- [ ] Push, publish, and fast-forward pull target the selected branch's configured upstream and preserve Git's failure details.
+- [ ] Bring can merge multiple local and remote source branches into a selected local target; remote sources are fetched first and the target remains checked out.
+- [ ] Bring refuses a dirty worktree without switching or stashing; a conflict stops later merges, refreshes status, and reports any earlier merges that remain.
 - [ ] Porcelain parsing covers modified, staged, untracked, renamed and conflicted paths.
 - [ ] Per-file Stage/Unstage, Stage All, and Commit are tested in a disposable repository.
 - [ ] Pull --ff-only, Push, and publishing a branch to a configured remote are tested with a disposable local remote.

@@ -43,6 +43,46 @@ struct GitService: Sendable {
         return output.split(whereSeparator: \.isNewline).map(String.init)
     }
 
+    func branches(in root: URL, overridePath: String? = nil) async throws -> [GitBranch] {
+        let output = try await runGitOutput(
+            [
+                "for-each-ref",
+                "--format=%(refname)%09%(refname:short)%09%(objectname:short)%09%(upstream:short)%09%(upstream:track)%09%(HEAD)%09%(contents:subject)",
+                "refs/heads",
+                "refs/remotes"
+            ],
+            in: root,
+            overridePath: overridePath
+        )
+        return Self.parseBranches(output)
+    }
+
+    static func parseBranches(_ output: String) -> [GitBranch] {
+        output.split(whereSeparator: \.isNewline).compactMap { line in
+            let fields = line.split(separator: "\t", maxSplits: 6, omittingEmptySubsequences: false)
+                .map(String.init)
+            guard fields.count == 7 else { return nil }
+            let fullName = fields[0]
+            guard !(fullName.hasPrefix("refs/remotes/") && fullName.hasSuffix("/HEAD")) else { return nil }
+            return GitBranch(
+                fullName: fullName,
+                name: fields[1],
+                objectID: fields[2],
+                upstream: fields[3].isEmpty ? nil : fields[3],
+                ahead: Self.trackCount("ahead", in: fields[4]),
+                behind: Self.trackCount("behind", in: fields[4]),
+                isCurrent: fields[5] == "*",
+                subject: fields[6]
+            )
+        }
+    }
+
+    private static func trackCount(_ direction: String, in track: String) -> Int {
+        guard let marker = track.range(of: direction) else { return 0 }
+        let remainder = track[marker.upperBound...].drop(while: { !$0.isNumber })
+        return Int(remainder.prefix(while: \.isNumber)) ?? 0
+    }
+
     func remotes(in root: URL, overridePath: String? = nil) async throws -> [String] {
         let output = try await runGitOutput(["remote"], in: root, overridePath: overridePath)
         return output.split(whereSeparator: \.isNewline).map(String.init)
@@ -50,6 +90,165 @@ struct GitService: Sendable {
 
     func checkoutBranch(_ branch: String, in root: URL, overridePath: String? = nil) async throws {
         try await runGit(["switch", branch], in: root, overridePath: overridePath)
+    }
+
+    func checkoutRemoteBranch(_ branch: String, in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(["switch", "--track", branch], in: root, overridePath: overridePath)
+    }
+
+    func createBranch(
+        _ name: String,
+        from startPoint: String = "HEAD",
+        checkout: Bool,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        guard !startPoint.isEmpty, !startPoint.hasPrefix("-"), !startPoint.contains(where: \.isNewline) else {
+            throw GitServiceError.invalidStartPoint
+        }
+        do {
+            try await runGit(["check-ref-format", "--branch", name], in: root, overridePath: overridePath)
+        } catch let error as GitServiceError {
+            if case .commandFailed = error {
+                throw GitServiceError.invalidBranchName(name)
+            }
+            throw error
+        }
+        let arguments = checkout
+            ? ["switch", "--create", name, startPoint]
+            : ["branch", name, startPoint]
+        try await runGit(arguments, in: root, overridePath: overridePath)
+    }
+
+    func renameBranch(
+        _ branch: String,
+        to newName: String,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        do {
+            try await runGit(["check-ref-format", "--branch", newName], in: root, overridePath: overridePath)
+        } catch let error as GitServiceError {
+            if case .commandFailed = error {
+                throw GitServiceError.invalidBranchName(newName)
+            }
+            throw error
+        }
+        try await runGit(["branch", "--move", branch, newName], in: root, overridePath: overridePath)
+    }
+
+    func setUpstream(
+        for branch: String,
+        to upstream: String,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        try await runGit(
+            ["branch", "--set-upstream-to=\(upstream)", branch],
+            in: root,
+            overridePath: overridePath
+        )
+    }
+
+    func deleteBranch(_ branch: String, in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(["branch", "--delete", branch], in: root, overridePath: overridePath)
+    }
+
+    func fetchAll(in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(
+            ["fetch", "--all"],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
+    }
+
+    func pushBranch(
+        _ branch: String,
+        to remote: String,
+        as destinationBranch: String,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        try await runGit(
+            ["push", remote, "\(branch):refs/heads/\(destinationBranch)"],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
+    }
+
+    func mergeBranch(_ source: String, in root: URL, overridePath: String? = nil) async throws {
+        try await runGit(["merge", "--no-edit", source], in: root, overridePath: overridePath)
+    }
+
+    func pullFastForward(
+        branch: GitBranch,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        guard branch.upstream != nil else { throw GitServiceError.missingUpstream }
+        if !branch.isCurrent {
+            guard let status = try await status(for: root, overridePath: overridePath),
+                  status.entries.isEmpty else {
+                throw GitServiceError.dirtyWorkingTree
+            }
+            try await checkoutBranch(branch.name, in: root, overridePath: overridePath)
+        }
+        try await pullFastForward(in: root, overridePath: overridePath)
+    }
+
+    func bringBranches(
+        _ sources: [GitBranch],
+        into target: GitBranch,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        try validateBringSources(sources, target: target)
+        let status = try await cleanWorkingTreeStatus(in: root, overridePath: overridePath)
+        if sources.contains(where: \.isRemote) {
+            try await fetchAll(in: root, overridePath: overridePath)
+        }
+        if status.branch != target.name {
+            try await checkoutBranch(target.name, in: root, overridePath: overridePath)
+        }
+        try await mergeBringSources(sources, in: root, overridePath: overridePath)
+    }
+
+    private func mergeBringSources(
+        _ sources: [GitBranch],
+        in root: URL,
+        overridePath: String?
+    ) async throws {
+        var completedMerges = 0
+        for source in sources {
+            do {
+                try await mergeBranch(source.fullName, in: root, overridePath: overridePath)
+                completedMerges += 1
+            } catch {
+                throw GitServiceError.bringMergeFailed(
+                    source: source.name,
+                    completedMerges: completedMerges,
+                    reason: error.localizedDescription
+                )
+            }
+        }
+    }
+
+    private func validateBringSources(_ sources: [GitBranch], target: GitBranch) throws {
+        guard !target.isRemote else { throw GitServiceError.invalidBringTarget }
+        guard !sources.isEmpty else { throw GitServiceError.noBringSources }
+        guard !sources.contains(where: { $0.fullName == target.fullName }) else {
+            throw GitServiceError.invalidBringTarget
+        }
+    }
+
+    private func cleanWorkingTreeStatus(in root: URL, overridePath: String?) async throws -> GitStatus {
+        guard let status = try await status(for: root, overridePath: overridePath) else {
+            throw GitServiceError.notGitRepository
+        }
+        guard status.entries.isEmpty else { throw GitServiceError.dirtyWorkingTree }
+        return status
     }
 
     func commit(_ message: String, in root: URL, overridePath: String? = nil) async throws {
@@ -74,6 +273,20 @@ struct GitService: Sendable {
     func publishBranch(to remote: String, in root: URL, overridePath: String? = nil) async throws {
         try await runGit(
             ["push", "--set-upstream", remote, "HEAD"],
+            in: root,
+            overridePath: overridePath,
+            authenticateWithGitHub: true
+        )
+    }
+
+    func publishBranch(
+        _ branch: String,
+        to remote: String,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws {
+        try await runGit(
+            ["push", "--set-upstream", remote, branch],
             in: root,
             overridePath: overridePath,
             authenticateWithGitHub: true
@@ -330,13 +543,37 @@ struct GitService: Sendable {
 enum GitServiceError: Error, LocalizedError, Sendable {
     case gitNotFound
     case emptyCommitMessage
+    case invalidBranchName(String)
+    case invalidStartPoint
+    case dirtyWorkingTree
+    case notGitRepository
+    case missingUpstream
+    case noBringSources
+    case invalidBringTarget
+    case bringMergeFailed(source: String, completedMerges: Int, reason: String)
     case commandFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .gitNotFound: "Git was not found. Install Xcode Command Line Tools or set a Git path in Settings."
         case .emptyCommitMessage: "Enter a commit message before committing."
+        case .invalidBranchName(let name): "“\(name)” is not a valid Git branch name."
+        case .invalidStartPoint: "Enter a valid branch or commit as the start point."
+        case .dirtyWorkingTree: "Commit or stash your working-tree changes before switching branches or bringing changes."
+        case .notGitRepository: "This folder is not inside a Git repository."
+        case .missingUpstream: "This branch does not have an upstream configured."
+        case .noBringSources: "Select at least one source branch to bring."
+        case .invalidBringTarget: "Choose a local target branch different from the selected source branches."
+        case .bringMergeFailed(let source, let completedMerges, let reason):
+            Self.bringMergeDescription(source: source, completedMerges: completedMerges, reason: reason)
         case .commandFailed(let output): output.isEmpty ? "Git command failed." : output
         }
+    }
+
+    private static func bringMergeDescription(source: String, completedMerges: Int, reason: String) -> String {
+        let completedMessage = completedMerges == 0
+            ? "No earlier source branches were merged."
+            : "\(completedMerges) earlier source branch(es) were merged and remain in the target."
+        return "Could not merge \(source). \(completedMessage) Resolve the conflict or abort the merge. \(reason)"
     }
 }

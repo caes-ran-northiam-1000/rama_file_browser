@@ -63,6 +63,20 @@ struct GitStatus: Equatable, Sendable {
     }
 }
 
+struct GitBranch: Identifiable, Hashable, Sendable {
+    let fullName: String
+    let name: String
+    let objectID: String
+    let upstream: String?
+    let ahead: Int
+    let behind: Int
+    let isCurrent: Bool
+    let subject: String
+
+    var id: String { fullName }
+    var isRemote: Bool { fullName.hasPrefix("refs/remotes/") }
+}
+
 /// Counts shown on a folder card, e.g. "✓ 2 modified" (design part 3).
 /// Priority: conflicted > modified > deleted > new > staged > unpushed.
 struct GitFolderSummary: Equatable, Sendable {

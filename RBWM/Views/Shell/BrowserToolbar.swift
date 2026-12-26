@@ -369,6 +369,7 @@ private struct GitStatusPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .rbwmAnimate((branchTitle, status.ahead, status.behind, status.entries.count), using: RBWMMotion.feedback)
         .accessibilityLabel(summary)
         .accessibilityIdentifier("git.status.pill")
         .help(summary)

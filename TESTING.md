@@ -169,6 +169,10 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.
 - [ ] Recents survive relaunch; stale bookmarks are pruned.
 
+- [ ] Search history records only completed non-empty queries, deduplicates equivalent requests, retains scope/root/content options, survives relaunch, and stays capped at 30 entries.
+- [ ] Reopen a same-root history item in the current panel; reopen a different-root item in a new Search window with its original search options.
+- [ ] Clear Search History from the recent-search menu and verify the cleared state propagates to other open Search panels.
+
 ## M11 — Quick Actions, Activity and Settings
 
 - [ ] General, Appearance, Comments, Git executable path and Quick Actions settings persist; embedded terminal settings remain hidden in Core.

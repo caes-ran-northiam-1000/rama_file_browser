@@ -1,5 +1,11 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Search history and query reuse
+
+- Added private persistent search history shared by standalone and inline Search panels, capped at 30 completed queries.
+- Stored query/root/scope/content options only, de-duplicated equivalent requests and supported reopen-in-place or open-in-new-window when the root differs.
+- Added cross-window update notifications, Clear Search History, and tests for persistence, deduplication, option distinctions, bounds and clear.
+
 ## 2026-12-27 — Full-stack integration follow-through
 
 - Promoted Finder tags into FileItem metadata and the shared filter pipeline; tag selection is OR within the Finder-tag group and AND across other filter groups.

@@ -12,6 +12,7 @@ struct SearchPanelView: View {
     @State private var quickLookURL: URL?
     @State private var pinnedPaths = Set<String>()
     @State private var actionError: String?
+    @State private var searchHistory: [SearchHistoryEntry] = []
     @FocusState private var fieldFocused: Bool
     @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
@@ -89,11 +90,15 @@ struct SearchPanelView: View {
             quickLookURL = request.url
         }
         .task(id: model.runKey(showHidden: showHidden)) {
-            await model.run(text: trimmedQuery, showHidden: showHidden)
+            await runSearchAndRecord(showHidden: showHidden)
         }
         .task {
             if showsHeader { fieldFocused = true }
             await refreshPinnedItems()
+            await refreshSearchHistory()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreSearchHistoryChanged)) { _ in
+            Task { await refreshSearchHistory() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmStorePinnedItemsChanged)) { _ in
             Task { await refreshPinnedItems() }
@@ -122,6 +127,7 @@ struct SearchPanelView: View {
                     .accessibilityIdentifier("search.window.query")
                     .onSubmit { model.submit() }
                     .onExitCommand { model.query = "" }
+                recentSearchesMenu
                 if !model.query.isEmpty {
                     Button {
                         model.query = ""
@@ -157,6 +163,7 @@ struct SearchPanelView: View {
         HStack(spacing: 8) {
             scopePicker
             contentSearchToggle
+            recentSearchesMenu
             if model.phase == .searching {
                 ProgressView().controlSize(.small)
             }
@@ -191,6 +198,96 @@ struct SearchPanelView: View {
             .accessibilityLabel("Search file contents")
             .accessibilityIdentifier("search.contents")
             .help("Local searches read allow-listed UTF-8 text files up to 2 MiB. This Mac uses Spotlight's existing text index.")
+    }
+
+    private var recentSearchesMenu: some View {
+        Menu {
+            if searchHistory.isEmpty {
+                Text("No recent searches")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(searchHistory) { entry in
+                    Button {
+                        applyRecentSearch(entry)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.query).lineLimit(1)
+                            Text("\(entry.displayScope) · \(entry.displayRoot)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Divider()
+                Button("Clear Search History", role: .destructive) {
+                    Task {
+                        do {
+                            try await SearchHistoryStore.shared.clear()
+                            await refreshSearchHistory()
+                        } catch {
+                            actionError = error.localizedDescription
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "clock.arrow.circlepath")
+                .foregroundStyle(Color.textSecondary)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .accessibilityLabel("Recent Searches")
+        .help("Reopen a recent search")
+    }
+
+    private func runSearchAndRecord(showHidden: Bool) async {
+        let query = trimmedQuery
+        let root = model.root
+        let scope = model.scope
+        let naturalLanguage = model.naturalLanguage
+        let searchContents = model.searchContents
+        await model.run(text: query, showHidden: showHidden)
+        guard !Task.isCancelled, model.phase == .finished, !query.isEmpty else { return }
+        do {
+            try await SearchHistoryStore.shared.record(SearchHistoryEntry(
+                query: query,
+                root: root,
+                scope: scope,
+                naturalLanguage: naturalLanguage,
+                searchContents: searchContents
+            ))
+            await refreshSearchHistory()
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private func refreshSearchHistory() async {
+        do {
+            try await SearchHistoryStore.shared.load()
+            searchHistory = await SearchHistoryStore.shared.entries
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private func applyRecentSearch(_ entry: SearchHistoryEntry) {
+        guard entry.root.standardizedFileURL == model.root.standardizedFileURL else {
+            openWindow(value: SearchWindow(
+                root: entry.root,
+                query: entry.query,
+                scope: entry.scope,
+                naturalLanguage: entry.naturalLanguage,
+                searchContents: entry.searchContents
+            ))
+            return
+        }
+        model.query = entry.query
+        model.scope = entry.scope
+        model.naturalLanguage = entry.naturalLanguage
+        model.searchContents = entry.searchContents
+        model.submit()
+        if showsHeader { fieldFocused = true }
     }
 
     private var prompt: String {

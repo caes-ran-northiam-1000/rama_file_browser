@@ -74,6 +74,10 @@ The cancellable FolderSizeService walk counts logical bytes by file extension an
 
 DuplicateFileService first groups regular files by logical size, then streams SHA-256 over same-size candidates in 1 MiB chunks. It opens candidates with O_NOFOLLOW, verifies device/inode/size and modification/change timestamps around the read, skips symbolic links and packages, and de-duplicates hard links by device/inode. The scan is cancellable and capped at 100,000 examined regular files. The inspector sheet is read-only: it reports exact duplicate groups and additional duplicate logical bytes, and reveals paths in Finder without deleting or moving anything.
 
+## Search history
+
+SearchHistoryStore persists up to 30 completed search requests in a private, versioned Application Support JSON file. Entries contain the query, root URL, scope and content/natural-language options only; they do not contain matched file lists or document contents. Equivalent requests are de-duplicated and moved to the front. Search windows observe a cross-window notification, can clear the history, and reopen a request in the same Search panel or a new window when its root differs.
+
 ## Finder metadata and filters
 
 Finder tags are read with the file item resource-value snapshot and carried as immutable metadata through Grid, List, Columns and Gallery. Context-menu state uses the snapshot rather than performing synchronous disk reads while a menu is rendered. Tag mutations write native Finder tag names through URL resource values and preserve tags not targeted by the action. A context-menu action applies to the entire current multi-selection when the clicked row is already selected: the tag is added to all when at least one item lacks it, otherwise removed from all. Bulk updates run through the per-window operation queue and preserve successful results when individual files fail. The tab's optional Finder-tag filter matches any selected tag; that tag group is AND-combined with type, date, size, Git and comment filters. Missing fields in older persisted FilterSet values decode as no tag filter.

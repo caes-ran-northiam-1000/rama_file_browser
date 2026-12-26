@@ -33,6 +33,13 @@ if [[ -n "${RESULT_BUNDLE:-}" ]]; then
   XCODEBUILD_ARGS+=( -resultBundlePath "$RESULT_BUNDLE" )
 fi
 
+# The project intentionally keeps a named manual signing identity for local development.
+# Hosted CI has no developer certificate, so disable signing only in CI; local builds
+# continue to use the configured development identity without any project-setting change.
+if [[ "${CI:-}" == "true" ]]; then
+  XCODEBUILD_ARGS+=( CODE_SIGNING_ALLOWED=NO )
+fi
+
 XCODEBUILD_ARGS+=( build test )
 xcodebuild "${XCODEBUILD_ARGS[@]}"
 

@@ -70,6 +70,11 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Session state survives relaunch and malformed stored state falls back safely.
 - [ ] Existing v1-v5 sessions restore all tabs into the ordinary tab strip and ignore obsolete split-pane assignments.
 
+- [ ] Save a named workspace with multiple tabs, different view/sort/filter states, and a selected tab; close/reopen the app and restore it.
+- [ ] Restore a workspace with a tab ID/location matching the current window; verify the active content reloads and Recently Closed contains no duplicate tab IDs.
+- [ ] Save an existing workspace name with different tabs; verify it updates the existing entry. Delete a workspace and verify deletion persists across relaunch.
+- [ ] Verify the 20-workspace limit and invalid/empty names show an actionable error without corrupting existing entries.
+
 ## M4 — File operations
 
 - [ ] Create, rename, duplicate, copy, move and Bin actions work.

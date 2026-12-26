@@ -70,6 +70,7 @@ final class WindowModel {
     var tabs: [TabModel]
     var selectedTabID: TabModel.ID
     private(set) var recentlyClosed: [ClosedTab] = []
+    private(set) var workspaceRevision = 0
 
     var activeTabID: UUID { selectedTabID }
     var activeTab: TabModel { tabs.first { $0.id == selectedTabID } ?? tabs[0] }
@@ -198,6 +199,53 @@ final class WindowModel {
            canRestore, stored.version < 6 {
             persistSession()
         }
+    }
+
+    func makeWorkspaceSnapshot(named name: String) -> BrowserWorkspace {
+        BrowserWorkspace(
+            id: UUID(),
+            name: name,
+            updatedAt: Date(),
+            tabs: tabs.map(\.snapshot),
+            selectedTabID: selectedTabID,
+            showSidebar: showSidebar,
+            showPathBar: showPathBar,
+            showToolbar: showToolbar,
+            showHidden: showHidden,
+            cardSize: cardSize,
+            cornerStyle: cornerStyle
+        )
+    }
+
+    func restoreWorkspace(_ workspace: BrowserWorkspace) {
+        guard !workspace.tabs.isEmpty else { return }
+        let workspaceTabIDs = Set(workspace.tabs.map(\.id))
+        let alreadyClosedIDs = Set(recentlyClosed.map { $0.snapshot.id })
+        let displacedTabs = tabs.filter {
+            !workspaceTabIDs.contains($0.id) && !alreadyClosedIDs.contains($0.id)
+        }
+        recentlyClosed.append(contentsOf: displacedTabs.map { ClosedTab(snapshot: $0.snapshot) })
+        if recentlyClosed.count > Self.closedTabLimit {
+            recentlyClosed.removeFirst(recentlyClosed.count - Self.closedTabLimit)
+        }
+        let restoredTabs = workspace.tabs.map(TabModel.init(snapshot:))
+        tabs = restoredTabs
+        selectedTabID = restoredTabs.contains(where: { $0.id == workspace.selectedTabID })
+            ? workspace.selectedTabID
+            : restoredTabs[0].id
+        showSidebar = workspace.showSidebar
+        showPathBar = workspace.showPathBar
+        showToolbar = workspace.showToolbar
+        showHidden = workspace.showHidden
+        cardSize = workspace.cardSize
+        cornerStyle = workspace.cornerStyle
+        rightPanel = nil
+        inspectedFolderURL = nil
+        terminalOpen = false
+        quickActionsOpen = false
+        showingOptionsPanel = false
+        workspaceRevision &+= 1
+        persistSession()
     }
 
     func restoreRecentlyClosed() -> TabModel? {

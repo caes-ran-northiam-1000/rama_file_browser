@@ -120,6 +120,10 @@ extension MainView {
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
         }
+.onChange(of: window.workspaceRevision) { _, _ in
+            window.inspectedFolderURL = nil
+            toolbarSearchModel = nil
+        }
     }
 
     private var combinedStoreNotice: String? {

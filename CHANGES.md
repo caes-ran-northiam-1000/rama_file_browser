@@ -1,5 +1,11 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Named browser workspaces
+
+- Added a local library of up to 20 named workspaces using existing TabSnapshot values, including per-tab location/history/selection/view/sort/filter state and selected tab.
+- Added Save/Restore/Delete controls in the toolbar Options panel, duplicate-name update semantics, and bounded Recently Closed preservation during restore.
+- Added workspace persistence, limit, deletion, and restore/reload regression coverage.
+
 ## 2026-12-27 — Search history and query reuse
 
 - Added private persistent search history shared by standalone and inline Search panels, capped at 30 completed queries.

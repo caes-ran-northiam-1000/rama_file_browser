@@ -7,6 +7,10 @@ struct OptionsPanel: View {
     @Binding var isShowing: Bool
     @Bindable var window: WindowModel
     @Bindable var tab: TabModel
+    @State private var savedWorkspaces: [BrowserWorkspace] = []
+    @State private var workspaceName = "Workspace"
+    @State private var isSaveWorkspacePresented = false
+    @State private var workspaceError: String?
 
     // Callbacks for actions
     let onUp: () -> Void
@@ -65,6 +69,45 @@ struct OptionsPanel: View {
                 row("house", "Home", action: onHome)
                 row("arrow.clockwise", "Refresh", action: onRefresh)
                 row("folder.badge.plus", "New Folder", action: onNewFolder)
+                Menu {
+                    Button("Save Current Workspace…") {
+                        workspaceName = "Workspace"
+                        isSaveWorkspacePresented = true
+                    }
+                    Divider()
+                    if savedWorkspaces.isEmpty {
+                        Text("No saved workspaces")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Section("Restore") {
+                            ForEach(savedWorkspaces) { workspace in
+                                Button {
+                                    window.restoreWorkspace(workspace)
+                                    isShowing = false
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(workspace.name)
+                                        Text("\(workspace.tabCount) tabs")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                        Section("Delete") {
+                            ForEach(savedWorkspaces) { workspace in
+                                Button(workspace.name, role: .destructive) {
+                                    Task { await deleteWorkspace(workspace.id) }
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    PanelRowLabel(icon: "square.stack.3d.up", title: "Workspaces", showsChevron: true)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 row("terminal", "Open Folder in Terminal", action: onOpenFolderInTerminal)
                 row(window.showHidden ? "eye.slash" : "eye",
                     window.showHidden ? "Hide Hidden Files" : "Show Hidden Files") {
@@ -121,6 +164,50 @@ struct OptionsPanel: View {
         .clipShape(panelShape)
         .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 8)
         .accessibilityIdentifier("options.panel")
+        .task { await refreshWorkspaces() }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreWorkspacesChanged)) { _ in
+            Task { await refreshWorkspaces() }
+        }
+        .sheet(isPresented: $isSaveWorkspacePresented) {
+            WorkspaceNameSheet(name: $workspaceName) {
+                Task { await saveWorkspace() }
+            }
+        }
+        .alert("Workspace", isPresented: Binding(
+            get: { workspaceError != nil },
+            set: { if !$0 { workspaceError = nil } }
+        )) {
+            Button("OK", role: .cancel) { workspaceError = nil }
+        } message: {
+            Text(workspaceError ?? "")
+        }
+    }
+
+    private func refreshWorkspaces() async {
+        do {
+            try await WorkspaceStore.shared.load()
+            savedWorkspaces = await WorkspaceStore.shared.workspaces
+        } catch {
+            workspaceError = error.localizedDescription
+        }
+    }
+
+    private func saveWorkspace() async {
+        do {
+            try await WorkspaceStore.shared.save(window.makeWorkspaceSnapshot(named: workspaceName))
+            await refreshWorkspaces()
+        } catch {
+            workspaceError = error.localizedDescription
+        }
+    }
+
+    private func deleteWorkspace(_ id: UUID) async {
+        do {
+            try await WorkspaceStore.shared.delete(id)
+            await refreshWorkspaces()
+        } catch {
+            workspaceError = error.localizedDescription
+        }
     }
 
     private static func title(for key: SortKey) -> String {
@@ -182,6 +269,40 @@ private struct PanelDivider: View {
         Divider()
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
+    }
+}
+
+
+private struct WorkspaceNameSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var name: String
+    let onSave: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Save Workspace")
+                .font(.title3.weight(.semibold))
+            Text("Save the current tabs, their locations, view modes, sorting and filters.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            TextField("Workspace name", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(performSave)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Save", action: performSave)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+    }
+
+    private func performSave() {
+        onSave()
+        dismiss()
     }
 }
 

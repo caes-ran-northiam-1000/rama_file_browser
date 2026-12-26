@@ -8,6 +8,7 @@ extension MainView {
         let location: Location
         let showHidden: Bool
         let streamingSearchActive: Bool
+        let workspaceRevision: Int
     }
     struct DirectoryWatchKey: Hashable {
         let tabID: UUID
@@ -40,7 +41,8 @@ extension MainView {
             tabID: tab.id,
             location: tab.location,
             showHidden: window.showHidden,
-            streamingSearchActive: toolbarSearchModel != nil
+            streamingSearchActive: toolbarSearchModel != nil,
+            workspaceRevision: window.workspaceRevision
         )
         return view.task(id: key) {
             guard toolbarSearchModel == nil else { return }

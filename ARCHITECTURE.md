@@ -28,6 +28,10 @@ The active browser window publishes a small WindowCommandAvailability snapshot a
 
 Each browser window owns one FileOperationCenter. Requests from clipboard, drag/drop, context-menu and toolbar entry points enter the same FIFO queue, and one batch runs at a time for that window. The center exposes active progress plus queued task titles/count to the UI. Pause and cancellation are cooperative checkpoints between complete file operations; a copy, rename, archive or Trash primitive is not interrupted halfway through. Successful items remain completed if a later item fails or the user cancels. Reversible completed mutations register their identity-checked inverse with the focused window's native UndoManager.
 
+## Named workspaces
+
+BrowserWorkspace stores a named collection of existing TabSnapshot values, selected tab ID and the window presentation preferences (sidebar, path bar, toolbar, hidden-file visibility, card size and corner style). WorkspaceStore persists up to 20 workspaces in a private versioned Application Support file. Saving an existing name updates it case-insensitively. Restoring recreates ordinary tabs from snapshots, places displaced non-duplicate tab IDs in Recently Closed, restores window preferences and increments a workspace revision so active directory loading is restarted even when a saved tab ID/location matches the outgoing state. No file contents or directory listings are stored.
+
 ## Window and tab state
 
 A WindowModel represents one SwiftUI scene. It owns an ordered collection of ordinary tabs, one selected tab ID, recently closed tabs and window-level presentation preferences. Each TabModel owns its own location, navigation history, selection, view mode, sort order and filters. Multiple folders are handled through independent tabs and windows; split-pane browsing and its associated focus/assignment state are intentionally absent.

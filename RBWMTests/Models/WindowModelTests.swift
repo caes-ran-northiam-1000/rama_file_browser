@@ -147,6 +147,49 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.selectedTabID, third.id)
     }
 
+    func testNamedWorkspaceRestoresTabsSelectionAndWindowPreferences() throws {
+        let sessionID = "workspace-restore-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
+        let window = makeWindow(sessionID: sessionID)
+        let first = window.activeTab
+        first.viewMode = .gallery
+        first.sortKey = .dateModified
+        first.filters.finderTags = ["Blue"]
+        let second = TabModel(location: .folder(URL(fileURLWithPath: "/tmp/workspace-second")), viewMode: .columns)
+        second.sortKey = .size
+        second.sortAscending = false
+        window.tabs.append(second)
+        window.selectTab(second.id)
+        window.showSidebar = false
+        window.showPathBar = false
+        window.showHidden = true
+        window.cardSize = .large
+        window.cornerStyle = .extraLarge
+        let workspace = window.makeWorkspaceSnapshot(named: "Research")
+
+        let changedTab = TabModel(location: .recents, viewMode: .list)
+        window.tabs = [changedTab]
+        window.selectedTabID = changedTab.id
+        window.restoreWorkspace(workspace)
+
+        XCTAssertEqual(window.tabs.map(\.location), [
+            .folder(URL(fileURLWithPath: "/tmp/first")),
+            .folder(URL(fileURLWithPath: "/tmp/workspace-second"))
+        ])
+        XCTAssertEqual(window.selectedTabID, second.id)
+        XCTAssertEqual(window.activeTab.viewMode, .columns)
+        XCTAssertEqual(window.activeTab.sortKey, .size)
+        XCTAssertFalse(window.activeTab.sortAscending)
+        XCTAssertEqual(window.tabs[0].filters.finderTags, ["Blue"])
+        XCTAssertFalse(window.showSidebar)
+        XCTAssertFalse(window.showPathBar)
+        XCTAssertTrue(window.showHidden)
+        XCTAssertEqual(window.cardSize, .large)
+        XCTAssertEqual(window.cornerStyle, .extraLarge)
+        XCTAssertGreaterThan(window.workspaceRevision, 0)
+        XCTAssertTrue(window.recentlyClosed.contains { $0.location == .recents })
+    }
+
     func testCorruptSessionPayloadIsPreservedAndReported() {
         let sessionID = "corrupt-session-\(UUID().uuidString)"
         let key = "rbwm.windowSession.\(sessionID)"

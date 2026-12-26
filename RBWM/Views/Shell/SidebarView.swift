@@ -274,7 +274,7 @@ struct SidebarView: View {
         .onHover { hovered in
             hoveredLocation = hovered ? location : (hoveredLocation == location ? nil : hoveredLocation)
         }
-        .rbwmAnimate((isCurrent, isHovered), using: isCurrent ? RBWMMotion.selection : RBWMMotion.hover)
+        .rbwmAnimate("\(isCurrent)|\(isHovered)", using: isCurrent ? RBWMMotion.selection : RBWMMotion.hover)
 
         return Group {
             if let folderURL {

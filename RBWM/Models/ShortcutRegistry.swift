@@ -1,20 +1,35 @@
 import SwiftUI
 
-/// Central source of truth for the app's menu shortcuts (brief §10.1–10.2).
+/// Central source of truth for menu shortcuts and the Preferences shortcut catalogue.
 struct AppShortcut: Hashable, Sendable {
-    enum Modifier: String, Hashable, Sendable {
-        case command
-        case shift
-        case option
-        case control
-    }
-
+    enum Modifier: String, Hashable, Sendable { case command, shift, option, control }
     let action: String
     let key: String
     let modifiers: Set<Modifier>
 
     var combination: String {
         modifiers.map(\.rawValue).sorted().joined(separator: "+") + "+" + key.lowercased()
+    }
+
+    var displayCombination: String {
+        var prefix = ""
+        if modifiers.contains(.control) { prefix += "⌃" }
+        if modifiers.contains(.option) { prefix += "⌥" }
+        if modifiers.contains(.shift) { prefix += "⇧" }
+        if modifiers.contains(.command) { prefix += "⌘" }
+        let label: String
+        switch key {
+        case "space": label = "Space"
+        case "return": label = "↩"
+        case "delete": label = "⌫"
+        case "up": label = "↑"
+        case "down": label = "↓"
+        case "left": label = "←"
+        case "right": label = "→"
+        case "tab": label = "Tab"
+        default: label = key.uppercased()
+        }
+        return prefix + label
     }
 
     var keyEquivalent: KeyEquivalent {
@@ -41,9 +56,15 @@ struct AppShortcut: Hashable, Sendable {
     }
 }
 
+struct AppShortcutSection: Identifiable, Sendable {
+    let title: String
+    let shortcuts: [AppShortcut]
+    var id: String { title }
+}
+
 enum ShortcutRegistry {
     static let newWindow = AppShortcut(action: "New Window", key: "n", modifiers: [.command])
-    static let open = AppShortcut(action: "Open", key: "o", modifiers: [.command])
+    static let open = AppShortcut(action: "Open…", key: "o", modifiers: [.command])
     static let newTab = AppShortcut(action: "New Tab", key: "t", modifiers: [.command])
     static let nextTab = AppShortcut(action: "Next Tab", key: "tab", modifiers: [.control])
     static let previousTab = AppShortcut(action: "Previous Tab", key: "tab", modifiers: [.control, .shift])
@@ -75,7 +96,7 @@ enum ShortcutRegistry {
     static let settings = AppShortcut(action: "Settings", key: ",", modifiers: [.command])
     static let print = AppShortcut(action: "Print", key: "p", modifiers: [.command])
     static let quickLook = AppShortcut(action: "Quick Look", key: "y", modifiers: [.command])
-    static let quickLookSpace = AppShortcut(action: "Quick Look", key: "space", modifiers: [])
+    static let quickLookSpace = AppShortcut(action: "Quick Look (Space)", key: "space", modifiers: [])
     static let copy = AppShortcut(action: "Copy", key: "c", modifiers: [.command])
     static let cut = AppShortcut(action: "Cut", key: "x", modifiers: [.command])
     static let paste = AppShortcut(action: "Paste", key: "v", modifiers: [.command])
@@ -85,6 +106,8 @@ enum ShortcutRegistry {
     static let emptyTrash = AppShortcut(action: "Empty Trash", key: "delete", modifiers: [.command, .shift])
     static let rename = AppShortcut(action: "Rename", key: "return", modifiers: [])
     static let selectAll = AppShortcut(action: "Select All", key: "a", modifiers: [.command])
+    static let undo = AppShortcut(action: "Undo", key: "z", modifiers: [.command])
+    static let redo = AppShortcut(action: "Redo", key: "z", modifiers: [.command, .shift])
     static let toggleHidden = AppShortcut(action: "Show Hidden Files", key: ".", modifiers: [.command, .shift])
     static let desktop = AppShortcut(action: "Desktop", key: "d", modifiers: [.command, .shift])
     static let applications = AppShortcut(action: "Applications", key: "a", modifiers: [.command, .shift])
@@ -98,12 +121,29 @@ enum ShortcutRegistry {
     static let zoomIn = AppShortcut(action: "Zoom In", key: "+", modifiers: [.command])
     static let zoomOut = AppShortcut(action: "Zoom Out", key: "-", modifiers: [.command])
 
-    static let all: [AppShortcut] = [
-        newWindow, open, newTab, nextTab, previousTab, newFolder, newFolderWithSelection, closeTab, closeAllWindows, showOriginal, home,
-        enclosingFolder, openSelected, goBack, goForward, goToFolder, connectServer, toggleSidebar, togglePathBar,
-        toggleToolbar, viewOptions, grid, list, columns, gallery, terminal, search, searchWindow, quickOpen,
-        getInfo, settings, print, quickLook, quickLookSpace, copy, cut, paste, moveClipboard, duplicate, moveToBin, emptyTrash, rename, selectAll,
-        toggleHidden, desktop, applications, utilities, iCloudDrive, recents, downloads, documents,
-        network, computer, zoomIn, zoomOut
+    static let sections: [AppShortcutSection] = [
+        AppShortcutSection(title: "Files and Editing", shortcuts: [
+            open, openSelected, newFolder, newFolderWithSelection, copy, cut, paste,
+            moveClipboard, duplicate, rename, moveToBin, emptyTrash, selectAll,
+            showOriginal, undo, redo, print
+        ]),
+        AppShortcutSection(title: "Windows and Tabs", shortcuts: [
+            newWindow, newTab, closeTab, closeAllWindows, nextTab, previousTab
+        ]),
+        AppShortcutSection(title: "Navigation", shortcuts: [
+            home, enclosingFolder, goBack, goForward, goToFolder,
+            desktop, downloads, documents, applications, utilities, iCloudDrive,
+            recents, network, computer, connectServer
+        ]),
+        AppShortcutSection(title: "View", shortcuts: [
+            grid, list, columns, gallery, zoomIn, zoomOut,
+            toggleSidebar, togglePathBar, toggleToolbar, toggleHidden, viewOptions
+        ]),
+        AppShortcutSection(title: "Search and Tools", shortcuts: [
+            search, searchWindow, quickOpen, getInfo, quickLook, quickLookSpace, terminal
+        ]),
+        AppShortcutSection(title: "Application", shortcuts: [settings])
     ]
+
+    static let all: [AppShortcut] = sections.flatMap(\.shortcuts)
 }

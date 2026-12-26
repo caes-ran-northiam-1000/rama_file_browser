@@ -23,6 +23,8 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "slider.horizontal.3") }
             appearanceSettings
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
+            shortcutsSettings
+                .tabItem { Label("Shortcuts", systemImage: "keyboard") }
             if FeatureFlags.terminalEnabled {
                 terminalSettings
                     .tabItem { Label("Terminal", systemImage: "terminal") }
@@ -52,7 +54,7 @@ struct SettingsView: View {
         .onChange(of: mainFontFamily) { _, _ in normalizeMainFontFace() }
         .onChange(of: quickActions) { _, _ in saveQuickActions() }
         .padding(16)
-        .frame(width: 560, height: 430)
+        .frame(width: 620, height: 540)
     }
 
     private var generalSettings: some View {
@@ -69,6 +71,48 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(16)
+    }
+
+    private var shortcutsSettings: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Keyboard shortcuts").font(.title3.weight(.semibold))
+                    Text(
+                        "Shortcuts are active while a browser window is focused. File commands act on the current selection. " +
+                        "Undo and Redo use the focused window's native Undo Manager, including reversible file moves and copies."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                ForEach(ShortcutRegistry.sections) { section in
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(section.title)
+                            .font(.headline)
+                            .foregroundStyle(Color.textSecondary)
+                        ForEach(section.shortcuts, id: \.action) { shortcut in
+                            HStack(spacing: 12) {
+                                Text(shortcut.action)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(shortcut.displayCombination)
+                                    .font(.system(.body, design: .monospaced).weight(.medium))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Color.primary.opacity(0.07),
+                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    )
+                                    .accessibilityLabel("\(shortcut.action), \(shortcut.displayCombination)")
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    Divider()
+                }
+            }
+            .padding(16)
+        }
+        .accessibilityIdentifier("settings.shortcuts")
     }
 
     private var infoSettings: some View {

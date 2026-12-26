@@ -13,9 +13,10 @@ struct AppCommands: Commands {
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut(ShortcutRegistry.newWindow.keyEquivalent, modifiers: ShortcutRegistry.newWindow.eventModifiers)
             Button("Open…") { windowActions?.openFolder() }
+                .keyboardShortcut(ShortcutRegistry.open.keyEquivalent, modifiers: ShortcutRegistry.open.eventModifiers)
                 .disabled(windowActions == nil)
             Button("Open Selected") { windowActions?.perform(.openSelected) }
-                .keyboardShortcut(ShortcutRegistry.open.keyEquivalent, modifiers: ShortcutRegistry.open.eventModifiers)
+                .keyboardShortcut(ShortcutRegistry.openSelected.keyEquivalent, modifiers: ShortcutRegistry.openSelected.eventModifiers)
                 .disabled(windowActions == nil)
             Divider()
             Button("New Tab") { windowActions?.newTab() }
@@ -78,6 +79,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut(ShortcutRegistry.settings.keyEquivalent, modifiers: ShortcutRegistry.settings.eventModifiers)
         }
 
+        // Keep SwiftUI's native Undo/Redo commands. FileUndoCoordinator registers each
+        // reversible browser operation with the focused window's environment UndoManager.
         CommandGroup(after: .undoRedo) {
             Button("Refresh") { windowActions?.refresh() }
                 .disabled(windowActions == nil)
@@ -96,9 +99,6 @@ struct AppCommands: Commands {
                 .disabled(windowActions == nil)
             Button("Enclosing Folder") { windowActions?.goUp() }
                 .keyboardShortcut(ShortcutRegistry.enclosingFolder.keyEquivalent, modifiers: ShortcutRegistry.enclosingFolder.eventModifiers)
-                .disabled(windowActions == nil)
-            Button("Open Selected") { windowActions?.perform(.openSelected) }
-                .keyboardShortcut(ShortcutRegistry.openSelected.keyEquivalent, modifiers: ShortcutRegistry.openSelected.eventModifiers)
                 .disabled(windowActions == nil)
             Button("Back") { windowActions?.perform(.back) }
                 .keyboardShortcut(ShortcutRegistry.goBack.keyEquivalent, modifiers: ShortcutRegistry.goBack.eventModifiers)

@@ -12,6 +12,7 @@ extension MainView {
             .environment(\.rbwmFontFace, mainFontFace)
             .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
             .environment(FolderColorStore.shared)
+            .focusedValue(\.windowActions, makeWindowActions(for: selectedTab))
             .focusedValue(
                 \.openQuickOpen,
                 QuickOpenAction(id: quickOpenActionID) { isQuickOpenPresented = true }
@@ -239,6 +240,41 @@ extension MainView {
                     naturalLanguage: false
                 ))
             }
+        )
+    }
+
+    private func makeWindowActions(for tab: TabModel) -> WindowActions {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return WindowActions(
+            newTab: addTab,
+            closeTab: { closeTab(tab.id) },
+            reopenTab: { _ = window.restoreRecentlyClosed() },
+            selectNextTab: { window.selectAdjacentTab(by: 1) },
+            selectPreviousTab: { window.selectAdjacentTab(by: -1) },
+            newFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
+            refresh: { Task { await load(tab, recordRecent: false) } },
+            goHome: { tab.navigate(to: .folder(home)) },
+            goUp: { tab.goUp() },
+            goRecents: { tab.navigate(to: .recents) },
+            toggleSidebar: { window.showSidebar.toggle() },
+            togglePathBar: { window.showPathBar.toggle() },
+            setViewMode: { tab.viewMode = $0 },
+            zoomIn: { window.cardSize = window.cardSize.larger },
+            zoomOut: { window.cardSize = window.cardSize.smaller },
+            toggleTerminal: { window.terminalOpen.toggle() },
+            toggleQuickActions: { window.quickActionsOpen.toggle() },
+            toggleInfo: {
+                window.inspectedFolderURL = nil
+                window.rightPanel = window.rightPanel == .info ? nil : .info
+            },
+            openFolder: presentOpenPanel,
+            openSearchWindow: { naturalLanguage in
+                openWindow(value: SearchWindow(
+                    root: folderURL(of: tab) ?? home,
+                    naturalLanguage: naturalLanguage
+                ))
+            },
+            perform: { performBrowserCommand($0, in: tab) }
         )
     }
 

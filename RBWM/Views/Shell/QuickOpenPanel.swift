@@ -62,12 +62,14 @@ struct QuickOpenPanel: View {
                 if isLoading {
                     ProgressView("Indexing Git files…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
                 } else if let errorMessage {
                     ContentUnavailableView(
                         "Project files unavailable",
                         systemImage: "folder.badge.questionmark",
                         description: Text(errorMessage)
                     )
+                    .transition(.opacity)
                 } else if results.isEmpty {
                     ContentUnavailableView(
                         query.isEmpty ? "No project files" : "No matching files",
@@ -78,11 +80,14 @@ struct QuickOpenPanel: View {
                                 : "Try a shorter query or a different path segment."
                         )
                     )
+                    .transition(.opacity)
                 } else {
                     resultList
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .rbwmAnimate((isLoading, errorMessage, results.count), using: RBWMMotion.content)
 
             Divider()
             HStack {
@@ -143,6 +148,7 @@ struct QuickOpenPanel: View {
                                 in: RoundedRectangle(cornerRadius: 8)
                             )
                             .contentShape(Rectangle())
+                                .rbwmAnimate(row == selectedIndex, using: RBWMMotion.selection)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("quickOpen.result.\(row)")

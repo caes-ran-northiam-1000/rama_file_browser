@@ -159,7 +159,7 @@ struct ColumnsContentView: View {
         .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
-        .draggable(dragPayload(for: item, in: columnItems))
+        .draggable(dragPayload(for: item))
         .dropDestination(for: FileURLBatch.self) { batches, _ in
             guard item.isDirectory else { return false }
             let urls = batches.flatMap(\.urls)
@@ -180,14 +180,14 @@ struct ColumnsContentView: View {
         .contextMenu { itemContextMenu(for: item) }
     }
 
-    private func dragPayload(for item: FileItem, in columnItems: [FileItem]) -> FileURLBatch {
-        let selected = columns.flatMap { column in
-            column.filter { selection.contains($0.id) }
-        }
-        let visibleSelection = columnItems.filter { selection.contains($0.id) }
-        let payload = selected.isEmpty ? visibleSelection : selected
-        return FileURLBatch(urls: selection.contains(item.id) && !payload.isEmpty
-                            ? payload.map(\.url) : [item.url])
+    private func dragPayload(for item: FileItem) -> FileURLBatch {
+        let urls = selection.contains(item.id)
+            ? selection.sorted {
+                $0.standardizedFileURL.path.localizedStandardCompare($1.standardizedFileURL.path)
+                    == .orderedAscending
+            }
+            : [item.url]
+        return FileURLBatch(urls: urls)
     }
 
     private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {

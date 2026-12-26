@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Sidebar (design part 2, brief §9.3). Every row opens a real location in the current tab.
 /// A mounted volume with its display name resolved once, not on every render.
-private struct SidebarVolume: Identifiable {
+private struct SidebarVolume: Identifiable, Sendable {
     let url: URL
     let name: String
     let isEjectable: Bool
@@ -184,12 +184,14 @@ struct SidebarView: View {
     }
 
     private func ejectVolume(_ volume: SidebarVolume) {
-        let volumePath = volume.url.standardizedFileURL.path
+        let volumeURL = volume.url
+        let volumeName = volume.name
+        let volumePath = volumeURL.standardizedFileURL.path
         guard volume.isEjectable, ejectingVolumePaths.insert(volumePath).inserted else { return }
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try NSWorkspace.shared.unmountAndEjectDevice(at: volume.url)
+                    try NSWorkspace.shared.unmountAndEjectDevice(at: volumeURL)
                 }.value
                 if case .folder(let activeURL) = current {
                     let activePath = activeURL.standardizedFileURL.path
@@ -199,7 +201,7 @@ struct SidebarView: View {
                 }
                 volumes = await Self.loadVolumes()
             } catch {
-                favoriteMessage = "Could not eject \(volume.name): \(error.localizedDescription)"
+                favoriteMessage = "Could not eject \(volumeName): \(error.localizedDescription)"
             }
             ejectingVolumePaths.remove(volumePath)
         }

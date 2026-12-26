@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 private enum GitDiffSheetSizing {
     static func preferredSize() -> CGSize {
         let visible = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame.size

@@ -165,7 +165,16 @@ extension MainView {
     }
 
     func selectedItems(in tab: TabModel) -> [FileItem] {
-        tab.items.filter { tab.selection.contains($0.id) }
+        let visibleItems = tab.items.filter { tab.selection.contains($0.id) }
+        let visibleIDs = Set(visibleItems.map(\.id))
+        let additionalURLs = tab.selection
+            .subtracting(visibleIDs)
+            .sorted {
+                $0.standardizedFileURL.path.localizedStandardCompare($1.standardizedFileURL.path)
+                    == .orderedAscending
+            }
+        let additionalItems = additionalURLs.compactMap { try? FileItem(url: $0) }
+        return visibleItems + additionalItems
     }
 
     func folderURL(of tab: TabModel) -> URL? {

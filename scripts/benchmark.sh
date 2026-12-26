@@ -59,13 +59,18 @@ for ((run = 1; run <= RUNS; run++)); do
   rm -rf "$RESULT"
   STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "Starting benchmark pass $run/$RUNS"
-  xcodebuild \
-    -project RBWM.xcodeproj \
-    -scheme RBWMPerformance \
-    -destination "platform=macOS" \
-    -only-testing:RBWMTests/FilePerformanceTests \
-    -resultBundlePath "$RESULT" \
-    test 2>&1 | tee "$LOG"
+  XCODEBUILD_ARGS=(
+    -project RBWM.xcodeproj
+    -scheme RBWMPerformance
+    -destination "platform=macOS"
+    -only-testing:RBWMTests/FilePerformanceTests
+    -resultBundlePath "$RESULT"
+  )
+  # Keep local benchmark signing unchanged; hosted CI has no developer certificate.
+  if [[ "${CI:-}" == "true" ]]; then
+    XCODEBUILD_ARGS+=( CODE_SIGNING_ALLOWED=NO )
+  fi
+  xcodebuild "${XCODEBUILD_ARGS[@]}" test 2>&1 | tee "$LOG"
   FINISHED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   {
     echo "## Pass $run"

@@ -58,11 +58,14 @@ struct CommentsPanel: View {
                                         Text(comment.createdAt, style: .date).font(.caption2).foregroundStyle(.secondary)
                                     }
                                     if editingCommentID == comment.id {
-                                        TextEditor(text: $editDraft).frame(minHeight: 52, maxHeight: 90)
-                                        HStack {
-                                            Button("Save") { Task { await saveEdit(comment.id) } }
-                                            Button("Cancel") { editingCommentID = nil }
+                                        VStack(spacing: 6) {
+                                            TextEditor(text: $editDraft).frame(minHeight: 52, maxHeight: 90)
+                                            HStack {
+                                                Button("Save") { Task { await saveEdit(comment.id) } }
+                                                Button("Cancel") { editingCommentID = nil }
+                                            }
                                         }
+                                        .transition(.opacity.combined(with: .move(edge: .top)))
                                     } else {
                                         Text(comment.text).font(.callout).textSelection(.enabled)
                                         if comment.authorId == CommentIdentity.currentID {
@@ -103,19 +106,28 @@ struct CommentsPanel: View {
                                     }
                                     .buttonStyle(.borderless)
                                     .font(.caption)
-                                    if replyTargetID == comment.id {
-                                        TextField("Write a reply…", text: $replyDraft)
-                                            .textFieldStyle(.roundedBorder)
-                                        HStack {
-                                            Button("Send") { Task { await postReply(to: comment.id) } }
-                                                .disabled(replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
-                                            Button("Cancel") { replyTargetID = nil }
-                                                .buttonStyle(.borderless)
+                                    Group {
+                                        if replyTargetID == comment.id {
+                                            VStack(spacing: 6) {
+                                                TextField("Write a reply…", text: $replyDraft)
+                                                    .textFieldStyle(.roundedBorder)
+                                                HStack {
+                                                    Button("Send") { Task { await postReply(to: comment.id) } }
+                                                        .disabled(replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                                                    Button("Cancel") { replyTargetID = nil }
+                                                        .buttonStyle(.borderless)
+                                                }
+                                            }
                                         }
                                     }
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
                                 }
                                 .padding(8)
                                 .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 8))
+                                .rbwmAnimate(
+                                    (editingCommentID == comment.id, replyTargetID == comment.id),
+                                    using: RBWMMotion.disclosure
+                                )
                             }
                         }
                     }
@@ -125,11 +137,17 @@ struct CommentsPanel: View {
                     .frame(minHeight: 72, maxHeight: 120)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
                 HStack {
-                    if let statusMessage { Text(statusMessage).font(.caption).foregroundStyle(.secondary) }
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .transition(.opacity)
+                    }
                     Spacer()
                     Button("Post") { Task { await postComment() } }
                         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
                 }
+                .rbwmAnimate(statusMessage != nil, using: RBWMMotion.disclosure)
             } else {
                 Text("Select a file to view or add comments.")
                     .font(.callout)

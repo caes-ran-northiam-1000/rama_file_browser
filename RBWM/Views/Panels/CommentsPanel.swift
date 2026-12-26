@@ -125,7 +125,7 @@ struct CommentsPanel: View {
                                 .padding(8)
                                 .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 8))
                                 .rbwmAnimate(
-                                    (editingCommentID == comment.id, replyTargetID == comment.id),
+                                    "\(editingCommentID == comment.id)|\(replyTargetID == comment.id)",
                                     using: RBWMMotion.disclosure
                                 )
                             }

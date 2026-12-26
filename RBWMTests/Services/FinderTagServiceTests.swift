@@ -39,6 +39,28 @@ final class FinderTagServiceTests: XCTestCase {
         XCTAssertTrue(try FinderTagService.tags(on: file).isEmpty)
     }
 
+    func testBulkTagToggleAddsToAllWhenAnySelectedItemLacksTag() {
+        XCTAssertTrue(FinderTagService.shouldAdd("Red", currentTags: [["Blue"], ["Red", "Green"]]))
+        XCTAssertFalse(FinderTagService.shouldAdd("Red", currentTags: [["Red"], ["Red", "Green"]]))
+        XCTAssertFalse(FinderTagService.shouldAdd("Red", currentTags: []))
+    }
+
+    func testSetPreservesUnrelatedTagsAndIsIdempotent() throws {
+        let file = directory.appendingPathComponent("set-tags.txt")
+        try Data("tags".utf8).write(to: file)
+        var values = URLResourceValues()
+        values.tagNames = ["Green", "Yellow"]
+        var mutableURL = file
+        try mutableURL.setResourceValues(values)
+
+        try FinderTagService.set("Red", present: true, on: file)
+        try FinderTagService.set("Red", present: true, on: file)
+        XCTAssertEqual(Set(try FinderTagService.tags(on: file)), Set(["Green", "Yellow", "Red"]))
+
+        try FinderTagService.set("Red", present: false, on: file)
+        XCTAssertEqual(Set(try FinderTagService.tags(on: file)), Set(["Green", "Yellow"]))
+    }
+
     func testUnsupportedTagNameIsRejected() throws {
         let file = directory.appendingPathComponent("invalid-tag.txt")
         try Data("tags".utf8).write(to: file)

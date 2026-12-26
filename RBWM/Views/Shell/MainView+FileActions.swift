@@ -246,19 +246,9 @@ extension MainView {
         case .reveal:
             NSWorkspace.shared.activateFileViewerSelecting([item.url])
         case .toggleFinderTag(let tagName):
-            do {
-                try FinderTagService.toggle(tagName, on: item.url)
-                recordActivity(.finderTag, "Updated Finder tag: \(tagName)", at: item.url)
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                Task { await refreshTab(id: tab.id) }
-            } catch { showError(error) }
+            toggleFinderTag(tagName, for: item, in: tab)
         case .clearFinderTags:
-            do {
-                try FinderTagService.clear(on: item.url)
-                recordActivity(.finderTag, "Cleared Finder tags", at: item.url)
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                Task { await refreshTab(id: tab.id) }
-            } catch { showError(error) }
+            clearFinderTags(for: item, in: tab)
         default:
             break
         }

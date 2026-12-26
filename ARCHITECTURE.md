@@ -76,7 +76,7 @@ DuplicateFileService first groups regular files by logical size, then streams SH
 
 ## Finder metadata and filters
 
-Finder tags are read with the file item resource-value snapshot and carried as immutable metadata through Grid, List, Columns and Gallery. Context-menu state uses the snapshot rather than performing synchronous disk reads while a menu is rendered. Tag mutations write native Finder tag names through URL resource values and preserve tags not targeted by the action. The tab's optional Finder-tag filter matches any selected tag; that tag group is AND-combined with type, date, size, Git and comment filters. Missing fields in older persisted FilterSet values decode as no tag filter.
+Finder tags are read with the file item resource-value snapshot and carried as immutable metadata through Grid, List, Columns and Gallery. Context-menu state uses the snapshot rather than performing synchronous disk reads while a menu is rendered. Tag mutations write native Finder tag names through URL resource values and preserve tags not targeted by the action. A context-menu action applies to the entire current multi-selection when the clicked row is already selected: the tag is added to all when at least one item lacks it, otherwise removed from all. Bulk updates run through the per-window operation queue and preserve successful results when individual files fail. The tab's optional Finder-tag filter matches any selected tag; that tag group is AND-combined with type, date, size, Git and comment filters. Missing fields in older persisted FilterSet values decode as no tag filter.
 
 ## Search and large-folder work
 

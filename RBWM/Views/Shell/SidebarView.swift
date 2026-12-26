@@ -69,17 +69,24 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
 
                 if navigationExpanded {
+                    VStack(alignment: .leading, spacing: 2) {
                     sectionHeader("Devices", expanded: $devicesExpanded)
-                    if devicesExpanded {
-                        ForEach(volumes) { volume in
-                            row(volume.name, symbol: "externaldrive", location: .folder(volume.url))
+                    Group {
+                        if devicesExpanded {
+                            ForEach(volumes) { volume in
+                                row(volume.name, symbol: "externaldrive", location: .folder(volume.url))
+                            }
                         }
                     }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
 
                     sectionHeader("Rama", expanded: $ramaExpanded)
-                    if ramaExpanded {
-                        row("Pin Me Homepage", symbol: "pin", location: .pinned)
+                    Group {
+                        if ramaExpanded {
+                            row("Pin Me Homepage", symbol: "pin", location: .pinned)
+                        }
                     }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
 
                     sectionHeader("Favorites", expanded: $favoritesExpanded)
                         .dropDestination(for: FileURLBatch.self) { batches, _ in
@@ -93,24 +100,32 @@ struct SidebarView: View {
                             Task { await addFavorites(urls) }
                             return true
                         }
-                    if favoritesExpanded {
-                        ForEach(Self.favorites) { shortcut in
-                            row(shortcut.title, symbol: "folder", location: .folder(shortcut.url))
-                        }
-                        ForEach(customFavorites, id: \.self) { favorite in
-                            row(
-                                favoriteNames[favorite] ?? favorite.lastPathComponent,
-                                symbol: "folder.badge.plus",
-                                location: .folder(favorite),
-                                isCustomFavorite: true
-                            )
+                    Group {
+                        if favoritesExpanded {
+                            ForEach(Self.favorites) { shortcut in
+                                row(shortcut.title, symbol: "folder", location: .folder(shortcut.url))
+                            }
+                            ForEach(customFavorites, id: \.self) { favorite in
+                                row(
+                                    favoriteNames[favorite] ?? favorite.lastPathComponent,
+                                    symbol: "folder.badge.plus",
+                                    location: .folder(favorite),
+                                    isCustomFavorite: true
+                                )
+                            }
                         }
                     }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
 
                     sectionHeader("Recent", expanded: $recentExpanded)
-                    if recentExpanded {
-                        row("Recent", symbol: "clock", location: .recents)
+                    Group {
+                        if recentExpanded {
+                            row("Recent", symbol: "clock", location: .recents)
+                        }
                     }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .padding(8)

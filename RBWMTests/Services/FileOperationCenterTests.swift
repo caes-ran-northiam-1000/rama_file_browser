@@ -3,27 +3,38 @@ import XCTest
 
 @MainActor
 final class FileOperationCenterTests: XCTestCase {
-    func testConcurrentBatchIsRejectedWithoutReplacingCurrentProgress() async {
+    func testConcurrentBatchesAreQueuedAndRunSequentially() async {
         let center = FileOperationCenter()
-        var didStart = false
+        var firstStarted = false
+        var secondStarted = false
         var continuation: CheckedContinuation<Void, Never>?
         let first = Task {
             await center.runBatch(
                 title: "First",
                 items: [URL(fileURLWithPath: "/tmp/first")]
             ) { _ in
-                didStart = true
+                firstStarted = true
                 await withCheckedContinuation { continuation = $0 }
             }
         }
 
-        while !didStart { await Task.yield() }
-        let secondStarted = await center.runBatch(title: "Second", items: []) { _ in }
+        while !firstStarted { await Task.yield() }
+        let second = Task {
+            await center.runBatch(title: "Second", items: [URL(fileURLWithPath: "/tmp/second")]) { _ in
+                secondStarted = true
+            }
+        }
+        while center.queuedCount != 1 { await Task.yield() }
         XCTAssertFalse(secondStarted)
         XCTAssertEqual(center.progress?.title, "First")
+        XCTAssertEqual(center.queuedTitles, ["Second"])
 
         continuation?.resume()
         _ = await first.value
+        _ = await second.value
+        XCTAssertTrue(secondStarted)
+        XCTAssertEqual(center.progress?.title, "Second")
+        XCTAssertEqual(center.queuedCount, 0)
     }
 
     func testRunBatchReportsProgressAndCompletion() async {
@@ -97,26 +108,6 @@ final class FileOperationCenterTests: XCTestCase {
         }
         XCTAssertEqual(center.progress?.completed, 1)
         XCTAssertEqual(center.progress?.state, .completed)
-    }
-
-    func testPausedBatchRejectsAnotherBatchWithoutReplacingProgress() async {
-        let center = FileOperationCenter()
-        var didPause = false
-        var continuation: CheckedContinuation<Void, Never>?
-        let first = Task {
-            await center.runBatch(title: "First", items: [URL(fileURLWithPath: "/tmp/first")]) { _ in
-                center.pauseCurrent()
-                didPause = true
-                await withCheckedContinuation { continuation = $0 }
-            }
-        }
-        while !didPause { await Task.yield() }
-        let secondStarted = await center.runBatch(title: "Second", items: []) { _ in }
-        XCTAssertFalse(secondStarted)
-        XCTAssertEqual(center.progress?.title, "First")
-        center.cancelCurrent()
-        continuation?.resume()
-        _ = await first.value
     }
 
     func testPausedBatchWaitsUntilResumed() async {

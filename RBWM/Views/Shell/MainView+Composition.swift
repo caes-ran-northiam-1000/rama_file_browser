@@ -95,6 +95,7 @@ extension MainView {
             if let progress = fileOperationCenter.progress {
                 FileOperationBanner(
                     progress: progress,
+                    queuedCount: fileOperationCenter.queuedCount,
                     onTogglePause: {
                         if progress.state == .paused {
                             fileOperationCenter.resumeCurrent()

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FileOperationBanner: View {
     let progress: FileOperationProgress
+    let queuedCount: Int
     let onTogglePause: () -> Void
     let onCancel: () -> Void
     let onDismiss: () -> Void
@@ -17,6 +18,10 @@ struct FileOperationBanner: View {
                         .foregroundStyle(Color.textSecondary)
                 }
                 ProgressView(value: progress.fractionCompleted)
+                if queuedCount > 0 {
+                    Text("\(queuedCount) more operations queued")
+                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                }
                 if case .completedWithErrors(let message) = progress.state {
                     Text(message).font(.caption2).foregroundStyle(.red).lineLimit(2)
                 } else if case .cancelledWithErrors(let message) = progress.state {

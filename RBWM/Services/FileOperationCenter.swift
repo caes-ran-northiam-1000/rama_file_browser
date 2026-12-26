@@ -25,11 +25,24 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Coordinates sequential multi-item jobs. Cancellation is honored between items, so an
-/// individual filesystem primitive is never interrupted halfway through a copy or rename.
+/// Serializes file-operation batches per window. New requests join the queue rather than
+/// being rejected while a previous batch is active. Pause/cancel checkpoints occur only
+/// between complete filesystem items, never inside an atomic primitive.
 @MainActor @Observable
 final class FileOperationCenter {
+    private struct PendingBatch {
+        let title: String
+        let items: [URL]
+        let operation: @MainActor (URL) async throws -> Void
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
     private(set) var progress: FileOperationProgress?
+    private(set) var queuedTitles: [String] = []
+    var queuedCount: Int { queuedTitles.count }
+
+    @ObservationIgnored private var pending: [PendingBatch] = []
+    @ObservationIgnored private var isDrainingQueue = false
     @ObservationIgnored private var cancellationRequested = false
     @ObservationIgnored private var pauseRequested = false
     @ObservationIgnored private var resumeWaiter: CheckedContinuation<Void, Never>?
@@ -40,13 +53,47 @@ final class FileOperationCenter {
         items: [URL],
         operation: @escaping @MainActor (URL) async throws -> Void
     ) async -> Bool {
-        guard progress?.state != .running, progress?.state != .paused, progress?.state != .cancelling else { return false }
+        await withCheckedContinuation { continuation in
+            pending.append(PendingBatch(
+                title: title,
+                items: items,
+                operation: operation,
+                continuation: continuation
+            ))
+            refreshQueuedTitles()
+            guard !isDrainingQueue else { return }
+            isDrainingQueue = true
+            Task { await drainQueue() }
+        }
+    }
+
+    private func refreshQueuedTitles() {
+        queuedTitles = pending.map(\.title)
+    }
+
+    private func drainQueue() async {
+        while !pending.isEmpty {
+            let batch = pending.removeFirst()
+            refreshQueuedTitles()
+            await executeBatch(title: batch.title, items: batch.items, operation: batch.operation)
+            batch.continuation.resume(returning: true)
+        }
+        isDrainingQueue = false
+        refreshQueuedTitles()
+    }
+
+    private func executeBatch(
+        title: String,
+        items: [URL],
+        operation: @MainActor (URL) async throws -> Void
+    ) async {
         let id = UUID()
         var completed = 0
         var processed = 0
         var failures: [String] = []
         cancellationRequested = false
         pauseRequested = false
+        resumeWaiter = nil
         progress = FileOperationProgress(
             id: id, title: title, completed: 0, processed: 0, total: items.count, state: .running
         )
@@ -82,7 +129,6 @@ final class FileOperationCenter {
         progress = FileOperationProgress(
             id: id, title: title, completed: completed, processed: processed, total: items.count, state: finalState
         )
-        return true
     }
 
     private func waitUntilResumed() async {

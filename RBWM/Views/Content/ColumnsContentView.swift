@@ -158,7 +158,7 @@ struct ColumnsContentView: View {
         }
         .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
-        .rbwmAnimate((isSelected, isHovered), using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
+        .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
         .draggable(dragPayload(for: item, in: columnItems))
         .dropDestination(for: FileURLBatch.self) { batches, _ in
             guard item.isDirectory else { return false }

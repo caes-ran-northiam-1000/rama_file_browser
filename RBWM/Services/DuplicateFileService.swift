@@ -299,7 +299,6 @@ struct DuplicateFileService: Sendable {
     }
 }
 
-
 private final class DuplicateScanErrorCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0

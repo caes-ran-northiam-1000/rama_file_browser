@@ -12,6 +12,18 @@ extension MainView {
             .environment(\.rbwmFontFace, mainFontFace)
             .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
             .environment(FolderColorStore.shared)
+            .focusedValue(
+                \.openQuickOpen,
+                QuickOpenAction(id: quickOpenActionID) { isQuickOpenPresented = true }
+            )
+            .sheet(isPresented: $isQuickOpenPresented) {
+                QuickOpenPanel(
+                    startingFolderURL: folderURL(of: selectedTab)
+                        ?? FileManager.default.homeDirectoryForCurrentUser
+                ) { url, isDirectory in
+                    openQuickOpen(url, isDirectory: isDirectory, in: selectedTab)
+                }
+            }
     }
 
     private var dialogBrowserView: some View {

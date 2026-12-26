@@ -6,6 +6,7 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.searchRootURL) private var searchRootURL
     @FocusedValue(\.windowActions) private var windowActions
+    @FocusedValue(\.openQuickOpen) private var openQuickOpen: QuickOpenAction?
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -108,6 +109,12 @@ struct AppCommands: Commands {
             Button("Go to Folder…") { windowActions?.perform(.focusGoToFolder) }
                 .keyboardShortcut(ShortcutRegistry.goToFolder.keyEquivalent, modifiers: ShortcutRegistry.goToFolder.eventModifiers)
                 .disabled(windowActions == nil)
+            Button("Quick Open in Project") { openQuickOpen?.perform() }
+                .keyboardShortcut(
+                    ShortcutRegistry.quickOpen.keyEquivalent,
+                    modifiers: ShortcutRegistry.quickOpen.eventModifiers
+                )
+                .disabled(openQuickOpen == nil)
             Button("Connect to Server…") { windowActions?.perform(.connectToServer) }
                 .keyboardShortcut(ShortcutRegistry.connectServer.keyEquivalent, modifiers: ShortcutRegistry.connectServer.eventModifiers)
                 .disabled(windowActions == nil)

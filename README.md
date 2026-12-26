@@ -43,6 +43,7 @@ brew install xcodegen swiftlint shellcheck
 From the project root:
 
 ~~~sh
+./scripts/setup_local_signing.sh
 xcodegen generate
 swiftlint lint --strict
 ./scripts/ci.sh
@@ -64,7 +65,7 @@ Xcode products are placed under build/<Configuration>/; the Debug app is build/D
 
 ## Data and security model
 
-RBWM is configured for personal use on the owner's Mac: local/ad-hoc signing, no App Store distribution, no notarization, App Sandbox disabled and Hardened Runtime disabled. It is not configured as a generally distributable signed product.
+Development builds use the persistent `Rama File Browser Local Development` code-signing identity installed in the login Keychain by `scripts/setup_local_signing.sh`. Release archives remain ad-hoc signed and are not notarized. The app has no App Store distribution configuration, App Sandbox or Hardened Runtime; it is not configured as a generally distributable signed product.
 
 - Preferences and per-window sessions are stored in UserDefaults. Session schema v6 persists ordinary tab state, full recently-closed tab snapshots and tab order, and migrates earlier single- and dual-pane sessions.
 - Recents, favorites and activity use versioned local JSON files under ~/Library/Application Support/RBWM. Persistence filenames are restricted to a single path component; the directory is set to owner-only `0700` and JSON files to owner-only `0600`. Legacy unwrapped JSON remains readable and is upgraded on save; corrupt or unsupported files are backed up before safe defaults are used.

@@ -15,18 +15,20 @@ xcodegen generate
 plutil -lint RBWM/Resources/Info.plist RBWM/Resources/RBWM.entitlements
 for script in scripts/*.sh; do bash -n "$script"; done
 shellcheck scripts/*.sh
-swiftlint lint --strict
+if [ "${RBWM_SKIP_SWIFTLINT:-0}" = "1" ]; then
+  echo "Skipping SwiftLint for this benchmark run (RBWM_SKIP_SWIFTLINT=1)"
+else
+  swiftlint lint --strict
+fi
 
 OUT="${BENCHMARK_OUTPUT_DIR:-$PWD/build/benchmarks}"
 mkdir -p "$OUT"
 RESULT_BUNDLE="${RESULT_BUNDLE:-$OUT/RBWM-Performance.xcresult}"
 rm -rf "$RESULT_BUNDLE"
 
-RBWM_RUN_PERFORMANCE_TESTS=1 \
-RBWM_PERF_FIXTURE_ROOT="$PWD/perf-fixtures" \
 xcodebuild \
   -project RBWM.xcodeproj \
-  -scheme RBWM \
+  -scheme RBWMPerformance \
   -destination "platform=macOS" \
   -only-testing:RBWMTests/FilePerformanceTests \
   -resultBundlePath "$RESULT_BUNDLE" \

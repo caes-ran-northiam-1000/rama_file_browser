@@ -5,6 +5,16 @@ extension FocusedValues {
     @Entry var selectedFolderURL: URL?
     @Entry var searchRootURL: URL?
     @Entry var windowActions: WindowActions?
+    @Entry var openQuickOpen: QuickOpenAction?
+}
+
+struct QuickOpenAction: Equatable {
+    let id: UUID
+    let perform: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id
+    }
 }
 
 /// Actions that can be performed on the focused browser window.

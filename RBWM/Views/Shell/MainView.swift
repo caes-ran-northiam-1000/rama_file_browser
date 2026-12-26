@@ -49,6 +49,9 @@ struct MainView: View {
     @State var batchRenameURLs: [URL] = []
     @State var batchRenameTabID: UUID?
     @State var toolbarSearchModel: SearchModel?
+    @State var isQuickOpenPresented = false
+    @State var pendingQuickOpenSelectionURL: URL?
+    @State var quickOpenActionID = UUID()
 
     let activityLog: ActivityLog
     let fileSystem = FileSystemService()

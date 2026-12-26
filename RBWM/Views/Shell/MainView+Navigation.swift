@@ -94,6 +94,16 @@ extension MainView {
         tab.navigate(to: location)
     }
 
+    func openQuickOpen(_ url: URL, isDirectory: Bool, in tab: TabModel) {
+        if isDirectory {
+            pendingQuickOpenSelectionURL = nil
+            navigate(to: .folder(url), in: tab)
+        } else {
+            pendingQuickOpenSelectionURL = url
+            navigate(to: .folder(url.deletingLastPathComponent()), in: tab)
+        }
+    }
+
     private func performNavigationCommand(_ command: BrowserCommand, in tab: TabModel) {
         switch command {
         case .navigate(let location):
@@ -281,6 +291,17 @@ extension MainView {
             guard await retainSelection(in: tab, from: loadedItems, at: requestedLocation) else { return }
             tab.items = loadedItems
             tab.loadState = .loaded
+            if let pendingURL = pendingQuickOpenSelectionURL,
+               case .folder(let directory) = requestedLocation,
+               directory.standardizedFileURL
+                   == pendingURL.deletingLastPathComponent().standardizedFileURL {
+                if let item = loadedItems.first(where: {
+                    $0.url.standardizedFileURL == pendingURL.standardizedFileURL
+                }) {
+                    tab.selection = [item.id]
+                }
+                pendingQuickOpenSelectionURL = nil
+            }
             await recordRecentIfNeeded(for: requestedLocation, enabled: recordRecent)
         } catch {
             handleLoadFailure(error, in: tab, requestedLocation: requestedLocation)

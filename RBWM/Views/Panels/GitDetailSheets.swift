@@ -55,7 +55,7 @@ struct GitFileDiffSheet: View {
       }
     }
     .padding(14)
-    .frame(minWidth: 520, minHeight: 420)
+    .frame(minWidth: 910, minHeight: 588)
     .task(id: entry.id) {
       diff = nil
       errorMessage = nil
@@ -127,7 +127,7 @@ struct GitCommitDetailsSheet: View {
       }
     }
     .padding(14)
-    .frame(minWidth: 560, minHeight: 480)
+    .frame(minWidth: 980, minHeight: 672)
     .task(id: commit.id) {
       details = nil
       errorMessage = nil

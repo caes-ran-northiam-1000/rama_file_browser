@@ -37,6 +37,18 @@ final class LargeTextFileServiceTests: XCTestCase {
         XCTAssertEqual(page.lines[1], "second")
     }
 
+    func testTruncatedLineEndingInsideUTF8ScalarKeepsValidPrefix() async throws {
+        let prefix = String(repeating: "x", count: LargeTextFileService.maximumLineBytes - 1)
+        let url = try makeFile(Data((prefix + "é" + "remaining\nnext").utf8))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let service = LargeTextFileService()
+        let index = try await service.makeIndex(for: url)
+        let page = try await service.readPage(from: url, index: index, startingAt: 1)
+        XCTAssertEqual(page.lines.first, prefix + "  … [line truncated]")
+        XCTAssertEqual(page.lines.last, "next")
+        XCTAssertEqual(page.truncatedLineCount, 1)
+    }
+
     func testBinaryInputIsRejected() async throws {
         let url = try makeFile(Data([0x61, 0x62, 0x00, 0x63]))
         defer { try? FileManager.default.removeItem(at: url) }

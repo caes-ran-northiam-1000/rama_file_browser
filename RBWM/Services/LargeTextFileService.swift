@@ -221,9 +221,21 @@ struct LargeTextFileService: Sendable {
     private static func decodeLine(_ data: Data, wasTruncated: Bool) throws -> String {
         var bytes = data
         if bytes.last == 0x0D { bytes.removeLast() }
+        if wasTruncated {
+            // A bounded line buffer can end inside a multi-byte UTF-8 scalar. Drop only
+            // the incomplete trailing scalar; invalid bytes earlier in the visible prefix
+            // still fail the strict UTF-8 check below.
+            for _ in 0..<4 {
+                if let value = String(data: bytes, encoding: .utf8) {
+                    return value + "  … [line truncated]"
+                }
+                if !bytes.isEmpty { bytes.removeLast() }
+            }
+            throw LargeTextFileError.unsupportedEncoding
+        }
         guard let value = String(data: bytes, encoding: .utf8) else {
             throw LargeTextFileError.unsupportedEncoding
         }
-        return wasTruncated ? value + "  … [line truncated]" : value
+        return value
     }
 }

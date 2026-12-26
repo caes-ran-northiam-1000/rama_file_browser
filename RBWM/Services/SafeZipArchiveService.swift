@@ -454,7 +454,7 @@ struct SafeZipArchiveService: Sendable {
                 throw ZipArchiveError.extractionFailed(message)
             }
             try validateExtractedTree(contents, listing: listing)
-            try FileManager.default.moveItem(at: contents, to: destination)
+            try FileOperations.moveWithoutReplacing(contents, to: destination)
             try? FileManager.default.removeItem(at: staging)
             return destination
         } catch {

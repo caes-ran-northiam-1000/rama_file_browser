@@ -16,6 +16,9 @@ for n in 10000 50000; do
     echo "Skipping $dir (already has $n files)"
     continue
   fi
+  if [ -d "$dir" ]; then
+    rm -rf "$dir"
+  fi
   mkdir -p "$dir"
   for i in $(seq 1 "$n"); do
     : > "$dir/file_$(printf '%06d' "$i").txt"

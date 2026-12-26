@@ -39,6 +39,16 @@ final class RemoteStorageProviderTests: XCTestCase {
         XCTAssertThrowsError(try SFTPReadOnlyProvider.validateRemotePath("/safe\nquit"))
     }
 
+    func testRootListingUsesAbsolutePathsAndAcceptsACLPermissionMarkers() throws {
+        let output = """
+        -rw-r--r--@  1 user group 20 Jan 14 12:34 file.txt
+        drwxr-xr-x+  2 user group 4096 Jan 14 12:34 folder
+        """
+        let entries = try SFTPReadOnlyProvider.parseLongListing(output, parentPath: "/")
+        XCTAssertEqual(entries.map(\.path), ["/file.txt", "/folder"])
+        XCTAssertEqual(entries.map(\.kind), [.file, .directory])
+    }
+
     func testParsesDirectorySymlinkAndRegularFiles() throws {
         let output = """
         drwxr-xr-x  2 user group 4096 Jan 14 12:34 folder

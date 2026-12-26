@@ -108,7 +108,7 @@ struct SFTPReadOnlyProvider: RemoteStorageProvider {
 
     static func parseLongListing(_ output: String, parentPath: String) throws -> [RemoteDirectoryEntry] {
         let expression = try NSRegularExpression(
-            pattern: #"^([bcdlps-][rwxStTs-]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+(.+)$"#
+            pattern: #"^([bcdlps-][rwxStTs-]{9}[+@.]?)\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+(.+)$"#
         )
         var entries: [RemoteDirectoryEntry] = []
         for line in output.components(separatedBy: .newlines) where !line.isEmpty && !line.hasPrefix("total ") {
@@ -133,7 +133,7 @@ struct SFTPReadOnlyProvider: RemoteStorageProvider {
             case "-": kind = .file
             default: kind = .unknown
             }
-            let parent = parentPath == "." ? "" : (parentPath.hasSuffix("/") ? String(parentPath.dropLast()) : parentPath)
+            let parent = parentPath == "." ? "" : (parentPath == "/" ? "/" : (parentPath.hasSuffix("/") ? String(parentPath.dropLast()) : parentPath))
             let fullPath = parent.isEmpty ? name : (parent == "/" ? "/" + name : parent + "/" + name)
             entries.append(RemoteDirectoryEntry(name: name, path: fullPath, kind: kind, size: size, permissions: permissions))
         }

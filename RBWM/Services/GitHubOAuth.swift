@@ -175,7 +175,9 @@ actor GitHubOAuthService {
 
     init(
         session: URLSession = .shared,
-        saveCredential: @escaping @Sendable (GitHubCredential) throws -> Void = GitHubCredentialStore.save
+        saveCredential: @escaping @Sendable (GitHubCredential) throws -> Void = {
+            try GitHubCredentialStore.save($0)
+        }
     ) {
         self.session = session
         self.saveCredential = saveCredential

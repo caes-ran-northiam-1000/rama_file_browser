@@ -28,9 +28,11 @@ struct GalleryContentView: View {
             if let selectedItem {
                 HStack(spacing: 0) {
                     previewPane(for: selectedItem)
+                        .transition(.opacity)
                     Divider()
                     filmstrip.frame(width: 190)
                 }
+                .rbwmAnimate(selectedItem.url, using: RBWMMotion.content)
             } else {
                 ContentUnavailableView(
                     "Nothing to preview",
@@ -98,6 +100,7 @@ struct GalleryContentView: View {
                 isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path)
             )
         }
+        .rbwmAnimate(item.url, using: RBWMMotion.content)
     }
 
     private func previewArtwork(for item: FileItem) -> some View {
@@ -206,6 +209,7 @@ struct GalleryContentView: View {
                     .stroke(isSelected ? Color.accentColor.opacity(0.8) : Color.clear, lineWidth: 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .rbwmAnimate(isSelected, using: RBWMMotion.selection)
         }
         .buttonStyle(.plain)
         .onTapGesture(count: 2) { onOpen(item) }

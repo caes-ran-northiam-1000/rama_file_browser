@@ -48,7 +48,7 @@ private struct IconItemHighlight: ViewModifier {
         content
             .padding(6)
             .background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .rbwmAnimate((isSelected, isHovered), using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
+            .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
     }
 
     private var fill: Color {

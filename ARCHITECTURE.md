@@ -68,6 +68,10 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 
 The cancellable FolderSizeService walk counts logical bytes by file extension and retains only the eight largest regular files. Hard links remain deduplicated for allocated-byte totals; symbolic links are counted as link objects and never followed. The inspector presents a bounded top-extension breakdown and the five largest files, whose rows reveal the original item in Finder. APFS clone extent sharing is still reported as an estimate rather than exclusive physical ownership.
 
+## Exact duplicate discovery
+
+DuplicateFileService first groups regular files by logical size, then streams SHA-256 over same-size candidates in 1 MiB chunks. It opens candidates with O_NOFOLLOW, verifies device/inode/size and modification/change timestamps around the read, skips symbolic links and packages, and de-duplicates hard links by device/inode. The scan is cancellable and capped at 100,000 examined regular files. The inspector sheet is read-only: it reports exact duplicate groups and estimated reclaimable logical bytes, and reveals paths in Finder without deleting or moving anything.
+
 ## Finder metadata and filters
 
 Finder tags are read with the file item resource-value snapshot and carried as immutable metadata through Grid, List, Columns and Gallery. Context-menu state uses the snapshot rather than performing synchronous disk reads while a menu is rendered. Tag mutations write native Finder tag names through URL resource values and preserve tags not targeted by the action. The tab's optional Finder-tag filter matches any selected tag; that tag group is AND-combined with type, date, size, Git and comment filters. Missing fields in older persisted FilterSet values decode as no tag filter.

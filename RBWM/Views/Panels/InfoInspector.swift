@@ -28,6 +28,7 @@ struct InfoInspector: View {
     @State private var isLargeTextPreviewPresented = false
     @State private var isGitFileHistoryPresented = false
     @State private var isZipArchivePresented = false
+    @State private var isDuplicateFinderPresented = false
 
     private var inspectedURL: URL? { item?.url ?? folderURL }
     private var displayedName: String { item?.name ?? folderURL?.lastPathComponent ?? "Get Info" }
@@ -141,6 +142,12 @@ struct InfoInspector: View {
                     .id(item.url.standardizedFileURL.path)
             }
         }
+        .sheet(isPresented: $isDuplicateFinderPresented) {
+            if let inspectedURL, inspectedDirectory {
+                DuplicateFilesSheet(rootURL: inspectedURL)
+                    .id(inspectedURL.standardizedFileURL.path)
+            }
+        }
         .task(id: folderSizeTaskKey) {
             guard folderSizeRequestToken > 0,
                   let requestedURL = folderSizeRequestedURL,
@@ -174,6 +181,14 @@ struct InfoInspector: View {
             HStack {
                 Text("Folder size").font(.caption.weight(.semibold))
                 Spacer()
+                Button {
+                    isDuplicateFinderPresented = true
+                } label: {
+                    Label("Find Duplicates", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .disabled(inspectedURL == nil)
+                .accessibilityIdentifier("inspector.duplicates.open")
                 Button {
                     folderSizeRequestedURL = inspectedURL
                     folderSizeRequestToken += 1

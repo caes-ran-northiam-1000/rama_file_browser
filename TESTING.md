@@ -188,6 +188,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Distribution decision is revisited before sharing outside the owner's Mac.
 
 - [ ] Folder storage analysis reports top extensions and largest files; selecting a largest-file result reveals that exact file in Finder.
+- [ ] Duplicate discovery groups exact content (not merely equal names/sizes), streams hashes, excludes symlinks and hard links, handles changing/unreadable files, cancels promptly and reports the 100,000-file truncation boundary.
 
 ## M13 — Advanced file management
 

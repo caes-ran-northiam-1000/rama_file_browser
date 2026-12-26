@@ -286,6 +286,6 @@ struct ColumnsContentView: View {
 #Preview {
     ColumnsContentView(items: PreviewFixtures.fileItems, selection: .constant([]))
         .frame(width: 720, height: 420)
-    .environment(FolderColorStore.shared)
+        .environment(FolderColorStore.shared)
 }
 #endif

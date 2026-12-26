@@ -40,7 +40,7 @@ final class FileOperationCenter {
         items: [URL],
         operation: @escaping @MainActor (URL) async throws -> Void
     ) async -> Bool {
-        guard progress?.state != .running, progress?.state != .cancelling else { return false }
+        guard progress?.state != .running, progress?.state != .paused, progress?.state != .cancelling else { return false }
         let id = UUID()
         var completed = 0
         var processed = 0

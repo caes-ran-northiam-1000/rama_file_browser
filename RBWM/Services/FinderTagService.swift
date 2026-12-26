@@ -42,6 +42,7 @@ enum FinderTagService {
     private static func setTags(_ tags: [String], on url: URL) throws {
         var values = URLResourceValues()
         values.tagNames = tags
-        try url.setResourceValues(values)
+        var mutableURL = url
+        try mutableURL.setResourceValues(values)
     }
 }

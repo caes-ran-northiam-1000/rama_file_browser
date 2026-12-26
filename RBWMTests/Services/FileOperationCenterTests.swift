@@ -99,6 +99,26 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertEqual(center.progress?.state, .completed)
     }
 
+    func testPausedBatchRejectsAnotherBatchWithoutReplacingProgress() async {
+        let center = FileOperationCenter()
+        var didPause = false
+        var continuation: CheckedContinuation<Void, Never>?
+        let first = Task {
+            await center.runBatch(title: "First", items: [URL(fileURLWithPath: "/tmp/first")]) { _ in
+                center.pauseCurrent()
+                didPause = true
+                await withCheckedContinuation { continuation = $0 }
+            }
+        }
+        while !didPause { await Task.yield() }
+        let secondStarted = await center.runBatch(title: "Second", items: []) { _ in }
+        XCTAssertFalse(secondStarted)
+        XCTAssertEqual(center.progress?.title, "First")
+        center.cancelCurrent()
+        continuation?.resume()
+        _ = await first.value
+    }
+
     func testPausedBatchWaitsUntilResumed() async {
         let center = FileOperationCenter()
         let items = (0..<3).map { URL(fileURLWithPath: "/tmp/paused-\($0)") }

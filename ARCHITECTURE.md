@@ -57,6 +57,10 @@ Store actors post narrowly named notifications after mutations. Each window obse
 
 These safeguards reduce accidental data loss; filesystem races and non-cooperating third-party writers cannot be eliminated completely.
 
+## Diagnostics export
+
+DiagnosticsExportService creates an explicitly user-requested JSON report containing app/build and OS versions, CPU architecture/count, physical memory, feature flags, activity counts by kind, and counts of saved workspaces/recent searches. It reads activity only to aggregate kind counts and never serializes event text, location, details, search query, workspace/tab data or file contents. The user selects the destination through NSSavePanel. Warnings in the report are fixed category labels and do not include error text or filesystem paths.
+
 ## Activity history and privacy
 
 Activity is a local bounded JSON history of at most 500 events. Action text is capped at 512 characters, paths at 4,096 characters and details at 2,048 characters, including legacy data loaded from disk. It does not store file contents or comment text. Users can filter it, export the visible filtered entries as CSV or clear the local history. CSV fields are quoted and formula-like values are neutralized for spreadsheet applications; exported paths remain sensitive local metadata.

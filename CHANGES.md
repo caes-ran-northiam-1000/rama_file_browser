@@ -1,5 +1,11 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Privacy-safe diagnostics export
+
+- Added a user-initiated diagnostics JSON export with app/OS/build details, CPU/memory, feature flags and aggregate activity/workspace/search-history counts.
+- Explicitly omitted filenames, paths, activity text/details, search query strings, comments, credentials, workspace/tab snapshots and document contents.
+- Added regression tests that seed private markers into local activity/search/workspace data and verify none are present in the report.
+
 ## 2026-12-27 — Named browser workspaces
 
 - Added a local library of up to 20 named workspaces using existing TabSnapshot values, including per-tab location/history/selection/view/sort/filter state and selected tab.

@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Native preferences for browsing, appearance, terminal and local integrations.
 struct SettingsView: View {
@@ -17,6 +19,7 @@ struct SettingsView: View {
     @State private var newActionName = ""
     @State private var newActionCommand = ""
     @State private var shortcutSearch = ""
+    @State private var diagnosticsNotice: String?
 
     var body: some View {
         TabView {
@@ -56,6 +59,14 @@ struct SettingsView: View {
         .onChange(of: quickActions) { _, _ in saveQuickActions() }
         .padding(16)
         .frame(width: 620, height: 540)
+        .alert("Diagnostics Export", isPresented: Binding(
+            get: { diagnosticsNotice != nil },
+            set: { if !$0 { diagnosticsNotice = nil } }
+        )) {
+            Button("OK", role: .cancel) { diagnosticsNotice = nil }
+        } message: {
+            Text(diagnosticsNotice ?? "")
+        }
     }
 
     private var generalSettings: some View {
@@ -157,6 +168,16 @@ struct SettingsView: View {
                 Text("Browse and organize files with Grid, List, Columns and Gallery views, search, filters, favorites and pinned items.")
                 Text("Your files stay in their original locations. Preferences and browser metadata are stored locally; the app does not run background telemetry.")
                 Text("Requires macOS 26 or later.")
+                Button(action: exportDiagnostics) {
+                    Label("Export Diagnostics…", systemImage: "doc.text.magnifyingglass")
+                }
+                .buttonStyle(.bordered)
+                Text(
+                    "The JSON report includes app/OS versions, architecture, memory and aggregate local counts. " +
+                    "It excludes file paths, filenames, search terms, comments, credentials and file contents."
+                )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .font(.footnote)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -326,6 +347,25 @@ struct SettingsView: View {
         guard let data = try? JSONEncoder().encode(quickActions),
               let encoded = String(data: data, encoding: .utf8) else { return }
         quickActionsJSON = encoded
+    }
+
+    private func exportDiagnostics() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = DiagnosticsExportService.suggestedFileName()
+        panel.title = "Export Privacy-Safe Diagnostics"
+        panel.message = "Choose where to save the aggregate diagnostics JSON report."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        Task {
+            do {
+                _ = try await DiagnosticsExportService().export(to: destination)
+                diagnosticsNotice = "The diagnostics report was saved."
+            } catch {
+                diagnosticsNotice = "The diagnostics report could not be saved: \(error.localizedDescription)"
+            }
+        }
     }
 
     private func addQuickAction() {

@@ -190,6 +190,10 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Activity text/details are bounded; legacy activity JSON without location/details still decodes; history is capped at 500 entries.
 - [ ] Run only trusted custom commands and verify output/error handling.
 
+- [ ] Export Diagnostics from Settings → Info; verify the user chooses the destination and the JSON contains only app/OS/build/system metadata, feature flags and aggregate counts.
+- [ ] Seed activity text/location/details, search terms and workspace paths with unique private markers; verify none appear in the diagnostics JSON.
+- [ ] Verify diagnostics export failure is surfaced and does not leave a partial destination file.
+
 ## M12 — System integration and release
 
 - [ ] Open Files in RBWM Finder Service works for files and folders.

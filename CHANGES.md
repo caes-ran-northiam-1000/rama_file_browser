@@ -78,3 +78,11 @@ Added targeted service/UI/performance test coverage, branch-specific macOS CI, r
 - Added exact ZIP post-extraction tree verification and protected worktree removal when ignored files are present.
 - Added bounded LRU eviction for Quick Open's tracked index cache.
 - Narrowed SwiftLint suppressions to individual declarations and corrected the first macOS 26 strict-lint findings. The latest CI status is recorded in PROJECT_STATUS.md; no passing build is claimed until a complete run finishes.
+ 
+## 2026-12-26 — front-end motion pass
+
+- Added a shared motion vocabulary with short ease and spring timings for selection, hover, content, disclosure, panel and feedback changes.
+- Added a system Reduce Motion-aware animation modifier and a root transaction that disables non-essential animation throughout the browser when Reduce Motion is enabled.
+- Animated view-mode and search transitions, sidebar and inspector presence, inspector content switches, sidebar disclosures, Miller-column navigation, selected cards/rows/tabs, Gallery previews and thumbnails, path-bar editing, active filter feedback, Quick Open states, comments editing/replies, Activity History empty/list changes and file-operation progress/banner feedback.
+- Kept large result collections free from per-row insertion choreography to avoid unnecessary movement during bulk directory refreshes.
+- Manual macOS visual, keyboard and Reduce Motion acceptance remains required; implementation is not considered a CI pass until the workflow completes.

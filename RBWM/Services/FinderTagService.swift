@@ -24,9 +24,8 @@ enum FinderTagService {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
         let existing = try tags(on: url)
-        let alreadyPresent = existing.contains { $0.caseInsensitiveCompare(tagName) == .orderedSame }
         let preserved = existing.filter { $0.caseInsensitiveCompare(tagName) != .orderedSame }
-        let updated = present && !alreadyPresent ? preserved + [tagName] : preserved
+        let updated = present ? preserved + [tagName] : preserved
         if updated != existing { try setTags(updated, on: url) }
     }
 

@@ -102,22 +102,24 @@ final class SmokeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "Close tab").count, 2)
     }
 
-    func testSearchFieldOpensFromToolbarButton() throws {
+    func testSearchButtonOpensDedicatedSearchWindow() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
 
-        let searchField = app.textFields["Search files"]
-        XCTAssertFalse(searchField.exists)
         let searchButton = app.buttons["Search files"]
         XCTAssertTrue(searchButton.waitForExistence(timeout: 10))
         searchButton.click()
-        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
 
+        let searchWindow = app.windows.matching(
+            NSPredicate(format: "title CONTAINS %@", "Search")
+        ).firstMatch
+        XCTAssertTrue(searchWindow.waitForExistence(timeout: 5))
+        XCTAssertEqual(searchWindow.title, "Search")
+
+        let searchField = searchWindow.textFields["Search"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.typeText("report")
         XCTAssertEqual(searchField.value as? String, "report")
-
-        app.buttons["Hide search"].click()
-        XCTAssertFalse(searchField.exists)
     }
 
     func testNavigateIntoFolderAndBack() throws {

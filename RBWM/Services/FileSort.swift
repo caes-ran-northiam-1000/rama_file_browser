@@ -113,8 +113,8 @@ enum FileSort {
                 return firstItem.name.localizedStandardCompare(secondItem.name)
             }
             return order(
-                gitRanks[firstItem.url] ?? statusRank(firstItem, in: gitStatus),
-                gitRanks[secondItem.url] ?? statusRank(secondItem, in: gitStatus)
+                gitRanks[firstItem.url] ?? 6,
+                gitRanks[secondItem.url] ?? 6
             )
         }
     }

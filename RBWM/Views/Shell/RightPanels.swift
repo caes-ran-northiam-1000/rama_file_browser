@@ -12,12 +12,16 @@ struct RightPanels: View {
             switch panel {
             case .git:
                 gitCard
+                    .transition(.opacity)
             case .comments:
                 CommentsPanel(itemName: selectedItem?.name, folderURL: folderURL)
+                    .transition(.opacity)
             case .info:
                 InfoInspector(item: selectedItem, folderURL: folderURL, onClose: onClose)
+                    .transition(.opacity)
             }
         }
+        .rbwmAnimate(panel.rawValue, using: RBWMMotion.content)
         .background(Color.sidePanelBackground)
     }
 

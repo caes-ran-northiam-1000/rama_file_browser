@@ -3,6 +3,7 @@ import Foundation
 enum FileItemAction {
     case open
     case openInNewTab
+    case openWith(URL)
     case openInTerminal
     case pasteIntoFolder
     case copy
@@ -13,6 +14,8 @@ enum FileItemAction {
     case duplicate
     case moveToBin
     case copyPath
+    case toggleFinderTag(String)
+    case clearFinderTags
     case reveal
     case addToFavorites
     case pin

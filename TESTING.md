@@ -81,6 +81,13 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Multi-item progress shows completed and processed counts; cancellation takes effect between filesystem items.
 - [ ] An operation failure is visible and does not silently replace a running operation.
 
+- [ ] Pause a multi-item operation and verify no next item starts until Resume; then verify completion.
+- [ ] Cancel a paused operation; verify the worker wakes cleanly and completed work is retained.
+- [ ] Verify the operation banner and pause/resume/cancel/dismiss controls across operation states.
+- [ ] Set, toggle and clear Finder tags from context menus; verify tags persist in Finder and after app refresh.
+- [ ] Open a supported file with an alternate installed application; verify it receives the original file URL.
+- [ ] Search Settings → Shortcuts by action name, displayed key and normalized key combination; verify empty results are explained.
+
 ## M5 — Terminal
 
 - [x] Embedded SwiftTerm/PTY drawer is intentionally disabled in Core and excluded from the active build.

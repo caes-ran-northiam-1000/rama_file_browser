@@ -3,6 +3,7 @@ import Observation
 
 enum FileOperationState: Equatable, Sendable {
     case running
+    case paused
     case cancelling
     case completed
     case cancelled
@@ -29,7 +30,9 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
 @MainActor @Observable
 final class FileOperationCenter {
     private(set) var progress: FileOperationProgress?
-    private var cancellationRequested = false
+    @ObservationIgnored private var cancellationRequested = false
+    @ObservationIgnored private var pauseRequested = false
+    @ObservationIgnored private var resumeWaiter: CheckedContinuation<Void, Never>?
 
     @discardableResult
     func runBatch(
@@ -43,11 +46,13 @@ final class FileOperationCenter {
         var processed = 0
         var failures: [String] = []
         cancellationRequested = false
+        pauseRequested = false
         progress = FileOperationProgress(
             id: id, title: title, completed: 0, processed: 0, total: items.count, state: .running
         )
 
         for item in items {
+            await waitUntilResumed()
             if cancellationRequested { break }
             do {
                 try await operation(item)
@@ -56,8 +61,11 @@ final class FileOperationCenter {
                 failures.append("\(item.lastPathComponent): \(error.localizedDescription)")
             }
             processed += 1
+            let currentState: FileOperationState = cancellationRequested
+                ? .cancelling
+                : pauseRequested ? .paused : .running
             progress = FileOperationProgress(
-                id: id, title: title, completed: completed, processed: processed, total: items.count, state: .running
+                id: id, title: title, completed: completed, processed: processed, total: items.count, state: currentState
             )
         }
 
@@ -77,9 +85,45 @@ final class FileOperationCenter {
         return true
     }
 
-    func cancelCurrent() {
+    private func waitUntilResumed() async {
+        guard pauseRequested, !cancellationRequested else { return }
+        await withCheckedContinuation { continuation in
+            if !pauseRequested || cancellationRequested {
+                continuation.resume()
+            } else {
+                resumeWaiter = continuation
+            }
+        }
+    }
+
+    func pauseCurrent() {
         guard progress?.state == .running else { return }
+        pauseRequested = true
+        guard let progress else { return }
+        self.progress = FileOperationProgress(
+            id: progress.id, title: progress.title, completed: progress.completed,
+            processed: progress.processed, total: progress.total, state: .paused
+        )
+    }
+
+    func resumeCurrent() {
+        guard progress?.state == .paused else { return }
+        pauseRequested = false
+        guard let progress else { return }
+        self.progress = FileOperationProgress(
+            id: progress.id, title: progress.title, completed: progress.completed,
+            processed: progress.processed, total: progress.total, state: .running
+        )
+        resumeWaiter?.resume()
+        resumeWaiter = nil
+    }
+
+    func cancelCurrent() {
+        guard progress?.state == .running || progress?.state == .paused else { return }
         cancellationRequested = true
+        pauseRequested = false
+        resumeWaiter?.resume()
+        resumeWaiter = nil
         guard let progress else { return }
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
@@ -88,7 +132,7 @@ final class FileOperationCenter {
     }
 
     func dismiss() {
-        guard progress?.state != .running, progress?.state != .cancelling else { return }
+        guard progress?.state != .running, progress?.state != .paused, progress?.state != .cancelling else { return }
         progress = nil
     }
 }

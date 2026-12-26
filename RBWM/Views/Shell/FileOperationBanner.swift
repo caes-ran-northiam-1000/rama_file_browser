@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FileOperationBanner: View {
     let progress: FileOperationProgress
+    let onTogglePause: () -> Void
     let onCancel: () -> Void
     let onDismiss: () -> Void
 
@@ -25,12 +26,17 @@ struct FileOperationBanner: View {
                 } else if progress.state == .cancelled {
                     Text("Stopped after the current item. Completed items were kept.")
                         .font(.caption2).foregroundStyle(Color.textSecondary)
+                } else if progress.state == .paused {
+                    Text("Paused after the current item. Resume to continue, or cancel to keep completed work.")
+                        .font(.caption2).foregroundStyle(Color.textSecondary)
                 } else if progress.state == .cancelling {
                     Text("Stopping after the current item…")
                         .font(.caption2).foregroundStyle(Color.textSecondary)
                 }
             }
-            if progress.state == .running {
+            if progress.state == .running || progress.state == .paused {
+                Button(progress.state == .paused ? "Resume" : "Pause", systemImage: progress.state == .paused ? "play.fill" : "pause.fill", action: onTogglePause)
+                    .buttonStyle(.borderless)
                 Button("Cancel", action: onCancel).buttonStyle(.borderless)
             } else if progress.state == .cancelling {
                 ProgressView().controlSize(.small)

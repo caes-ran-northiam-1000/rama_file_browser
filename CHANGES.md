@@ -1,5 +1,16 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Integrated interaction and native file workflow pass
+
+- Fixed the strict Swift compiler error in the ejectable-volume sidebar indicator found by macOS CI run #155.
+- Mounted the operation banner in the main browser and added pause/resume/cancel controls. Pausing takes effect between filesystem items; cancellation wakes a paused batch and preserves completed work.
+- Added native Finder tag read/toggle/clear actions and Open With application discovery to item context menus, routed through the shared file-action handler.
+- Added live filtering to the central Shortcuts catalogue by action name and key combination.
+- Added regression tests for pause/resume and cancellation while paused, plus Finder tag metadata operations.
+
+Manual macOS acceptance remains required for alternate-application launching, Finder metadata propagation, cross-window interactions, accessibility and live filesystem behavior.
+
+
 ## Stage 2 — Integration and application completion
 
 - Reconnected the Git Core UI and service, active-tab status refresh, Git-aware list sorting, executable-path override and repository operation panel.

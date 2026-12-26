@@ -48,11 +48,11 @@ extension MainView {
 
     func handle(_ item: FileItem, action: FileItemAction, in tab: TabModel) {
         switch action {
-        case .open, .openInNewTab:
+        case .open, .openInNewTab, .openWith:
             handleOpenAction(item, action: action, in: tab)
         case .openInTerminal:
             openInTerminal(at: item.url)
-        case .pasteIntoFolder, .copy, .copyPath, .reveal:
+        case .pasteIntoFolder, .copy, .copyPath, .reveal, .toggleFinderTag, .clearFinderTags:
             handleUtilityAction(item, action: action, in: tab)
         case .compress, .duplicate, .moveToBin, .rename:
             handleMutationAction(item, action: action, in: tab)
@@ -89,6 +89,16 @@ extension MainView {
             open(item, in: tab)
         case .openInNewTab:
             openInNewTab(item, from: tab)
+        case .openWith(let applicationURL):
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            NSWorkspace.shared.open([item.url], withApplicationAt: applicationURL, configuration: configuration) { _, error in
+                guard let error else { return }
+                let message = error.localizedDescription
+                Task { @MainActor in
+                    NSApp.presentError(NSError(domain: "RBWMOpenWith", code: 1, userInfo: [NSLocalizedDescriptionKey: message]))
+                }
+            }
         default:
             break
         }
@@ -235,6 +245,10 @@ extension MainView {
             NSPasteboard.general.setString(item.url.path, forType: .string)
         case .reveal:
             NSWorkspace.shared.activateFileViewerSelecting([item.url])
+        case .toggleFinderTag(let tagName):
+            do { try FinderTagService.toggle(tagName, on: item.url) } catch { showError(error) }
+        case .clearFinderTags:
+            do { try FinderTagService.clear(on: item.url) } catch { showError(error) }
         default:
             break
         }

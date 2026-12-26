@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var quickActions: [QuickAction] = []
     @State private var newActionName = ""
     @State private var newActionCommand = ""
+    @State private var shortcutSearch = ""
 
     var body: some View {
         TabView {
@@ -73,6 +74,19 @@ struct SettingsView: View {
         .padding(16)
     }
 
+    private var visibleShortcutSections: [AppShortcutSection] {
+        let query = shortcutSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return ShortcutRegistry.sections }
+        return ShortcutRegistry.sections.compactMap { section in
+            let matches = section.shortcuts.filter { shortcut in
+                shortcut.action.localizedCaseInsensitiveContains(query)
+                    || shortcut.displayCombination.localizedCaseInsensitiveContains(query)
+                    || shortcut.combination.localizedCaseInsensitiveContains(query)
+            }
+            return matches.isEmpty ? nil : AppShortcutSection(title: section.title, shortcuts: matches)
+        }
+    }
+
     private var shortcutsSettings: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -85,7 +99,17 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
-                ForEach(ShortcutRegistry.sections) { section in
+                TextField("Search actions or key combinations", text: $shortcutSearch)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("settings.shortcuts.search")
+                if visibleShortcutSections.isEmpty {
+                    ContentUnavailableView(
+                        "No matching shortcuts",
+                        systemImage: "keyboard",
+                        description: Text("Try another action name or key combination.")
+                    )
+                }
+                ForEach(visibleShortcutSections) { section in
                     VStack(alignment: .leading, spacing: 7) {
                         Text(section.title)
                             .font(.headline)

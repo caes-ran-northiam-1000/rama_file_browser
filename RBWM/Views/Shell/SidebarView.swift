@@ -301,7 +301,7 @@ struct SidebarView: View {
                 ))
                 .foregroundStyle(Color.textPrimary)
             Spacer()
-            if let ejectAction {
+            if ejectAction != nil {
                 if isEjecting {
                     ProgressView().controlSize(.mini)
                 } else {

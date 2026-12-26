@@ -8,6 +8,13 @@ struct FileItemContextMenu: View {
     var isPinned = false
     @Environment(\.openWindow) private var openWindow
 
+    private func applicationDisplayName(for url: URL) -> String {
+        let bundle = Bundle(url: url)
+        return bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String
+            ?? FileManager.default.displayName(atPath: url.path)
+    }
+
     var body: some View {
         Button(isPinned ? "Unpin" : "Pin me", systemImage: isPinned ? "pin.slash" : "pin") {
             onAction(item, isPinned ? .unpin : .pin)
@@ -52,6 +59,41 @@ struct FileItemContextMenu: View {
         Button("Quick Actions", systemImage: "bolt") { onAction(item, .quickActions) }
         Button("Reveal in Finder") { onAction(item, .reveal) }
         Button("Copy Path") { onAction(item, .copyPath) }
+        Menu("Finder Tags", systemImage: "tag") {
+            ForEach(FinderTagService.standardTags, id: \.self) { tagName in
+                Button {
+                    onAction(item, .toggleFinderTag(tagName))
+                } label: {
+                    HStack(spacing: 8) {
+                        Circle().fill(Color(nsColor: FinderTagService.color(for: tagName))).frame(width: 9, height: 9)
+                        Text(tagName)
+                        if FinderTagService.currentTags(on: item.url).contains(where: { $0.caseInsensitiveCompare(tagName) == .orderedSame }) {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Clear Finder Tags", systemImage: "xmark.circle") {
+                onAction(item, .clearFinderTags)
+            }
+            .disabled(FinderTagService.currentTags(on: item.url).isEmpty)
+        }
+        if !item.isDirectory {
+            let applications = NSWorkspace.shared.urlsForApplications(toOpen: item.url).sorted {
+                applicationDisplayName(for: $0).localizedStandardCompare(applicationDisplayName(for: $1)) == .orderedAscending
+            }
+            if !applications.isEmpty {
+                Menu("Open With", systemImage: "app") {
+                    ForEach(applications, id: \.self) { applicationURL in
+                        Button(applicationDisplayName(for: applicationURL)) {
+                            onAction(item, .openWith(applicationURL))
+                        }
+                    }
+                }
+            }
+        }
     }
 
 }

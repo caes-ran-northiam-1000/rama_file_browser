@@ -92,6 +92,23 @@ extension MainView {
             )
             .accessibilityIdentifier("store.notice.banner")
             browserMainArea(for: current)
+            if let progress = fileOperationCenter.progress {
+                FileOperationBanner(
+                    progress: progress,
+                    onTogglePause: {
+                        if progress.state == .paused {
+                            fileOperationCenter.resumeCurrent()
+                        } else {
+                            fileOperationCenter.pauseCurrent()
+                        }
+                    },
+                    onCancel: { fileOperationCenter.cancelCurrent() },
+                    onDismiss: { fileOperationCenter.dismiss() }
+                )
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
         .onChange(of: current.selection) { _, selection in

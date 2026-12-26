@@ -99,6 +99,42 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertEqual(center.progress?.state, .completed)
     }
 
+    func testPausedBatchWaitsUntilResumed() async {
+        let center = FileOperationCenter()
+        let items = (0..<3).map { URL(fileURLWithPath: "/tmp/paused-\($0)") }
+        var processed: [URL] = []
+        let task = Task {
+            await center.runBatch(title: "Copying", items: items) { item in
+                processed.append(item)
+                if processed.count == 1 { center.pauseCurrent() }
+            }
+        }
+        while center.progress?.state != .paused { await Task.yield() }
+        XCTAssertEqual(processed.count, 1)
+        center.resumeCurrent()
+        _ = await task.value
+        XCTAssertEqual(processed.count, 3)
+        XCTAssertEqual(center.progress?.state, .completed)
+    }
+
+    func testCancellingPausedBatchWakesWorkerAndKeepsCompletedItems() async {
+        let center = FileOperationCenter()
+        let items = (0..<3).map { URL(fileURLWithPath: "/tmp/paused-cancel-\($0)") }
+        var processed: [URL] = []
+        let task = Task {
+            await center.runBatch(title: "Moving", items: items) { item in
+                processed.append(item)
+                if processed.count == 1 { center.pauseCurrent() }
+            }
+        }
+        while center.progress?.state != .paused { await Task.yield() }
+        center.cancelCurrent()
+        _ = await task.value
+        XCTAssertEqual(processed.count, 1)
+        XCTAssertEqual(center.progress?.completed, 1)
+        XCTAssertEqual(center.progress?.state, .cancelled)
+    }
+
     func testDismissClearsTerminalOperation() async {
         let center = FileOperationCenter()
         await center.runBatch(title: "Working", items: [URL(fileURLWithPath: "/tmp/item")]) { _ in }

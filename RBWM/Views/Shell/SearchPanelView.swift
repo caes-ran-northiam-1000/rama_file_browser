@@ -117,6 +117,7 @@ struct SearchPanelView: View {
                     .textFieldStyle(.plain)
                     .font(MainFontCatalog.font(faceName: mainFontFace, size: 20))
                     .focused($fieldFocused)
+                    .accessibilityIdentifier("search.window.query")
                     .onSubmit { model.submit() }
                     .onExitCommand { model.query = "" }
                 if !model.query.isEmpty {

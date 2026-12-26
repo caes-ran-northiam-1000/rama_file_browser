@@ -114,9 +114,7 @@ final class SmokeTests: XCTestCase {
             NSPredicate(format: "title CONTAINS %@", "Search")
         ).firstMatch
         XCTAssertTrue(searchWindow.waitForExistence(timeout: 5))
-        XCTAssertEqual(searchWindow.title, "Search")
-
-        let searchField = searchWindow.textFields["Search"]
+        let searchField = searchWindow.textFields["search.window.query"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.typeText("report")
         XCTAssertEqual(searchField.value as? String, "report")

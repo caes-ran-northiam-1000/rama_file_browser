@@ -16,3 +16,14 @@ Q13: Do any supported filesystems omit important metadata? Status: unknown/optio
 Q15: Does macOS 26 CI pass for the current further_development head? Status: the current head's CI run is queued. Earlier branch runs were cancelled by later pushes; the only completed failures stopped at strict lint before compilation. Inspect the current Xcode result bundle and all macOS tests before considering this revision verified. The 10k/50k performance job is manual opt-in.
 
 Q16: Does formula-neutralized CSV behave as text in the spreadsheet applications used on macOS? Status: regression tests cover formula-like leading values; manually verify Numbers and Excel import behavior.
+
+
+## alfa follow-through gates
+
+1. What are the actual 50k folder Time Profiler/Hangs hot stacks and time-to-first-useful-content on the reference Mac?
+2. Does Instruments show Foundation reusing the enumerator's prefetched URL resource values in FileItem construction?
+3. Can an incremental presentation preserve full tab snapshots, sort/filter semantics, selection and scroll anchoring under cancellation?
+4. How does the current native directory event + debounce + adaptive polling behavior compare with FSEvents on APFS, removable and network volumes?
+5. Does the full app pass keyboard-only and VoiceOver acceptance, including Increase Contrast, Reduce Motion and text scaling?
+6. Which real OpenSSH/non-OpenSSH SFTP server variants must the read-only prototype support?
+7. Is the personal-use, ad-hoc and unnotarized distribution decision still the desired release boundary?

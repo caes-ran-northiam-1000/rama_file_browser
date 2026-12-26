@@ -343,4 +343,58 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
     }
 
+    func testQuickOpenKeyboardFlowFiltersNavigatesAndDismisses() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-quick-open-ui-\\(UUID().uuidString)", isDirectory: true)
+        let sources = root.appendingPathComponent("Sources", isDirectory: true)
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        temporaryFolder = root
+        try Data("build/\\nignored.txt\\n".utf8).write(to: root.appendingPathComponent(".gitignore"))
+        try Data("struct QuickOpenPanel {}\\n".utf8)
+            .write(to: sources.appendingPathComponent("QuickOpenPanel.swift"))
+        try Data("struct OtherType {}\\n".utf8)
+            .write(to: sources.appendingPathComponent("OtherType.swift"))
+
+        func runGit(_ arguments: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = arguments
+            process.currentDirectoryURL = root
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "Git fixture command failed: \\(arguments)")
+        }
+        try runGit(["init", "--quiet", "--initial-branch=main"])
+        try runGit(["config", "user.name", "RBWM UI Test"])
+        try runGit(["config", "user.email", "rbwm-ui@example.invalid"])
+        try runGit(["add", "--", ".gitignore", "Sources/QuickOpenPanel.swift", "Sources/OtherType.swift"])
+        try runGit(["commit", "--quiet", "-m", "Quick Open fixture"])
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-rbwmStartFolder", root.path]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey("p", modifierFlags: [.command, .shift])
+
+        let query = app.textFields["quickOpen.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.click()
+        query.typeText("qop")
+        let result = app.buttons["quickOpen.result.0"]
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertTrue(result.label.localizedCaseInsensitiveContains("QuickOpenPanel.swift"))
+        XCTAssertFalse(app.buttons["quickOpen.result.1"].exists)
+
+        query.typeKey(.downArrow, modifierFlags: [])
+        query.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(query.waitForNonExistence(timeout: 5))
+
+        app.typeKey("p", modifierFlags: [.command, .shift])
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(query.waitForNonExistence(timeout: 5))
+    }
+
 }

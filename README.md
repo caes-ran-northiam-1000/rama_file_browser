@@ -112,3 +112,14 @@ See RELEASE.md before creating a tag.
 - TESTING.md — automated and manual acceptance checklist.
 - RELEASE.md — tag, archive and personal-use release process.
 - SECURITY.md — local data handling, filesystem guarantees and executable integration boundaries.
+
+
+## alfa handoff expansion
+
+The alfa implementation adds tracked-index caching and a keyboard-driven Git Quick Open palette, developer search operators, folder-size reporting, sparse large-text preview, bounded Git diff rendering, Git worktrees, per-file Git history/blame, read-only GitHub pull-request/check status, a read-only OpenSSH SFTP prototype, and validated ZIP inspection/extraction.
+
+Search operators: `ext:swift`, `-ext:generated`, `path:Sources/**/*.swift`, and `-path:**/Build/**`. Plain text terms remain AND-matched. Quoted and escaped values are supported; regex is deliberately not.
+
+The Info inspector exposes on-demand folder sizing, large text preview, tracked-file history/blame, and ZIP browsing. The Branches panel exposes worktree operations and an opt-in read-only GitHub PR/CI status card. Quick Open is `⌘⇧P`; Print remains `⌘P`.
+
+See `TESTING.md`, `PERFORMANCE_PROFILING.md`, `ACCESSIBILITY_AUDIT.md`, and `REMOTE_STORAGE.md` for the new coverage and remaining macOS-only acceptance steps. New source code and tests are not represented as passing until the corresponding macOS 26 CI run finishes.

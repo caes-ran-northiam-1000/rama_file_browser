@@ -205,3 +205,23 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Confirm directory watcher does not create a reload storm on large copy operations.
 - [ ] Observe memory usage with thumbnails and a 50k snapshot.
 - [ ] Record Mac model, macOS build, Xcode version, runner architecture, commit and benchmark result bundle.
+
+
+## alfa handoff coverage
+
+New focused tests cover Quick Open cache freshness and ranking, folder sizes and hard links, diff size/type policies, developer search syntax, large-file seeking, ZIP adversarial inputs, Git worktrees, file history/blame, SFTP parsing and GitHub status lookups.
+
+The branch CI now runs on pushes to `alfa`. A dedicated performance job runs three 10k/50k benchmark passes for `alfa` pushes and manual dispatches. Result bundles and logs are uploaded as Actions artifacts.
+
+### macOS-only verification still required
+
+- Inspect the CI run for the exact commit and resolve any compiler, strict-concurrency, lint, unit-test or UI-test failures.
+- Capture Instruments Time Profiler/Hangs traces for 50k folder opening, continuous scrolling, tab switching, rapid navigation, load cancellation and file-copy/unzip bursts.
+- Measure the filesystem cache condition and memory on the target Mac. The automated three-pass benchmark does not flush caches; it must not be described as a cold-cache test.
+- Compare the existing directory event/debounce/adaptive polling watcher against FSEvents on actual APFS, removable and network volumes before replacing it.
+- Complete keyboard-only, VoiceOver, Increase Contrast, Reduce Motion and text-size checks from `ACCESSIBILITY_AUDIT.md`.
+- Check diff-sheet sizing/scrolling on small laptop and large external displays.
+- Test SFTP against live OpenSSH and non-OpenSSH servers and exercise cancellation/authentication errors.
+- Reaffirm the documented personal-use, ad-hoc and unnotarized release decision before any wider distribution.
+
+This environment did not provide macOS/Xcode, Instruments, VoiceOver or live SFTP credentials. Those verifications remain open rather than being counted as passes.

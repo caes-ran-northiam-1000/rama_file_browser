@@ -39,3 +39,32 @@ D37 Performance tests are opt-in and use generated 10k/50k directory fixtures pl
 D38 Release automation creates a draft personal-use release only. Artifacts are ad-hoc signed, unnotarized ZIPs with SHA-256 checksums; the workflow does not enable public or enterprise distribution.
 
 D39 Open folder in Terminal is a direct toolbar action. It launches macOS Terminal at the active tab's resolved folder using `/usr/bin/open` with separate arguments; it does not invoke a shell or interpolate paths into a command string.
+
+
+## D40 — Profile before replacing the directory enumerator
+
+The existing enumerator requests the resource keys read by FileItem and streams cancellable batches. Low-level enumeration or virtualized presentation changes require Instruments evidence plus same-machine A/B and behavior-equivalence tests. Preserve tab snapshots, sort/filter semantics, selection and scroll stability until proven safe.
+
+## D41 — SFTP starts read-only and delegates authentication
+
+The first remote provider uses the system OpenSSH SFTP client and existing ssh_config/agent/Keychain configuration. It exposes listing, metadata, pagination and cancellation only. RBWM does not collect or persist remote passwords/private keys; remote mutations and S3 are not included.
+
+## D42 — GitHub status stays least-privilege and read-only
+
+The opt-in PR/check panel uses the existing Keychain credential, reads open PR/check-run state and does not request new OAuth scopes or mutate GitHub resources. Existing public_repo/read:user permissions may not authorize private repositories; the app reports denial rather than escalating automatically.
+
+## D43 — ZIP extraction uses validated staging
+
+Classic single-disk ZIP entries are inspected before extraction. ZIP64, encrypted items, traversal/absolute paths, symlinks, special files, path collisions and excessive expansion are rejected. Extraction targets a new destination through private staging and never overwrites.
+
+## D44 — Folder size separates logical and allocated bytes
+
+Logical size counts each file path. Allocated block estimates deduplicate hard links by device/inode. APFS clones may share physical extents, so this is not exclusive disk ownership. Symlinks are counted but never followed.
+
+## D45 — Search syntax is small and non-regex
+
+Plain text remains backward-compatible. Only ext:, -ext:, path:, and -path: are added, with quoted/escaped values and * / ** globs. Regex is explicitly unsupported.
+
+## D46 — Personal-use release assumption remains unchanged
+
+The current release stays ad-hoc signed and unnotarized for personal use. No Developer ID, notarization, sandbox or wider distribution scope is inferred by this implementation.

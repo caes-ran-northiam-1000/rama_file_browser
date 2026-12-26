@@ -146,6 +146,7 @@ struct QuickOpenPanel: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("quickOpen.result.\(row)")
+                        .accessibilityLabel("\(entry.path) \(entry.isDirectory ? "folder" : "file")")
                         .id(row)
                     }
                 }

@@ -65,3 +65,16 @@ The performance suite measures 10k/50k directory listing, 10k/50k ordinary sorti
 ## Known architectural boundaries
 
 Directory listing uses a cancellable direct-child enumerator that emits bounded batches. The active tab publishes the first batch and coalesces later snapshots while the scan continues; cancellation is propagated to the worker. The FileItem snapshot and each prepared sorted/filtered snapshot still scale with directory size, and repeated published snapshots still trigger a complete preparation pass. Active-folder polling adapts to the volume: local disks use a 2-second/2,000-entry profile, removable volumes 5 seconds/500 entries, and network volumes 10 seconds/250 entries. Search result memory is bounded by service limits; thumbnails use the existing bounded cache. The embedded terminal is excluded; Git status and its panel are active. Git status is refreshed for the active tab and the Git panel performs repository operations only on explicit user actions.
+
+
+## Handoff service extensions
+
+The Git layer now has dedicated QuickOpenIndexCache, GitWorktreeService, GitFileHistoryService, GitDiffPolicy and a read-only GitHubStatusService. The tracked Quick Open index is keyed by Git's index-file fingerprint; untracked/excluded results are re-queried so ignore changes and new files remain visible.
+
+The inspector delegates expensive recursive folder size and large text preview to cancellable utility-priority services. Large text indexing stores sparse line offsets rather than the whole file. ZIP inspection validates central/local metadata and path/type/expansion limits before extraction into private staging.
+
+RemoteStorageProvider is a separate read-only contract. Its first SFTPReadOnlyProvider implementation delegates transport and authentication to the system OpenSSH client and the user's existing SSH agent/configuration. It is not connected to the local file-operation center and exposes no remote mutation API.
+
+## Explicitly unchanged performance architecture
+
+The current Foundation directory enumerator, complete per-tab snapshots, sort/filter publication semantics and hybrid directory watcher remain. They are change-gated on Instruments and same-machine A/B evidence. This is deliberate: enumeration, snapshot virtualization or watcher replacement can alter file metadata, folder-first order, Git rank, selection, scroll anchoring and cancellation semantics.

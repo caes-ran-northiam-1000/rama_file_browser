@@ -62,3 +62,10 @@ Nineteen changes across data safety, file operations, UI responsiveness, search,
 
 ## Not verified here
 This pass was edited and checked without Xcode. Every changed Swift file parses with a Swift grammar (tree-sitter), and the two errors that remain also exist in the original code. Run `scripts/ci.sh` on macOS before relying on it. The performance budgets are conservative starting values and should be calibrated on reference hardware.
+
+
+## 2026-12-26 — alfa handoff master pass
+
+Added Quick Open tracked-index caching, developer search syntax, folder-size calculation, sparse large-file preview, ZIP archive inspection/extraction safeguards, diff limits/responsive sheets, safe Git worktrees, per-file history/blame, read-only GitHub PR/check status and the read-only OpenSSH SFTP prototype.
+
+Added targeted service/UI/performance test coverage, branch-specific macOS CI, repeatable three-pass performance automation, and accessibility/profiling/remote-storage acceptance documents. macOS test execution, Instruments, VoiceOver, live SFTP integration and target-volume measurements remain pending the dedicated environment and are not recorded as completed.

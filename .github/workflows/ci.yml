@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - further_development
+      - alfa
   pull_request:
     branches:
       - main
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test (Apple Silicon)
+    name: Build, lint and test (macOS 26)
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -33,24 +34,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-
       - name: Show Apple toolchain
         run: |
           sw_vers
           xcodebuild -version
           swift --version
-
       - name: Install project tools
         run: brew install xcodegen swiftlint
-
       - name: Install pinned ShellCheck binary
         run: ./scripts/install_shellcheck.sh
-
-      - name: Build, lint, and test
+      - name: Build, lint and test
         env:
           RESULT_BUNDLE: ${{ runner.temp }}/RBWM-test-results.xcresult
         run: ./scripts/ci.sh
-
       - name: Upload Xcode result bundle
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -61,32 +57,42 @@ jobs:
           retention-days: 14
 
   performance:
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_performance == 'true'
+    if: (github.event_name == 'workflow_dispatch' && github.event.inputs.run_performance == 'true') || (github.event_name == 'push' && github.ref == 'refs/heads/alfa')
     name: Performance benchmarks (macOS 26)
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-
+      - name: Show toolchain and hardware
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          uname -m
+          diskutil info / | grep -E "Device Node|Solid State|Protocol|File System Personality" || true
+          git rev-parse HEAD
       - name: Install project tools
         run: brew install xcodegen swiftlint
-
       - name: Install pinned ShellCheck binary
         run: ./scripts/install_shellcheck.sh
-
-      - name: Run opt-in benchmarks
+      - name: Run three comparable benchmark passes
         env:
           RESULT_BUNDLE: ${{ runner.temp }}/RBWM-performance.xcresult
+          BENCHMARK_OUTPUT_DIR: ${{ runner.temp }}
+          RBWM_BENCHMARK_RUNS: "3"
+          RBWM_RUN_PERFORMANCE_TESTS: "1"
         run: ./scripts/benchmark.sh
-
-      - name: Upload performance result bundle
+      - name: Upload performance result bundles and summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: RBWM-performance-results
-          path: ${{ runner.temp }}/RBWM-performance.xcresult
+          path: |
+            ${{ runner.temp }}/RBWM-performance-run-*.xcresult
+            ${{ runner.temp }}/RBWM-performance-run-*.log
+            ${{ runner.temp }}/RBWM-benchmark-summary.md
           if-no-files-found: ignore
           retention-days: 30

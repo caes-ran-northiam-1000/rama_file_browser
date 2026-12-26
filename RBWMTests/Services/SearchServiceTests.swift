@@ -211,4 +211,45 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertEqual(String(data: buffer, encoding: .utf8), "/Users/example/partial")
     }
 
+    func testDeveloperSearchSyntaxFiltersByExtensionAndPath() async throws {
+        let matching = root.appendingPathComponent("nested/deep-invoice.md")
+        try "invoice details".write(to: matching, atomically: true, encoding: .utf8)
+        let excluded = root.appendingPathComponent("nested/skip-invoice.md")
+        try "invoice details".write(to: excluded, atomically: true, encoding: .utf8)
+
+        let query = SearchQuery(
+            text: #"invoice ext:md -path:nested/skip-*.md"#,
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false
+        )
+        let results = try await service.search(query)
+        XCTAssertTrue(results.contains { $0.url == matching })
+        XCTAssertFalse(results.contains { $0.url == excluded })
+        XCTAssertFalse(results.contains { $0.name == "readme.txt" })
+    }
+
+    func testFilterOnlySearchReturnsMatchingFiles() async throws {
+        let query = SearchQuery(text: "ext:txt", scope: .recursive, root: root, naturalLanguage: false)
+        let results = try await service.search(query)
+        XCTAssertTrue(results.contains { $0.name == "readme.txt" })
+        XCTAssertTrue(results.contains { $0.name == "notes.txt" })
+        XCTAssertFalse(results.contains { $0.name == "deep-readme.md" })
+    }
+
+    func testMalformedDeveloperSyntaxIsReported() async throws {
+        let query = SearchQuery(
+            text: #"path:"unfinished"#,
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false
+        )
+        do {
+            _ = try await service.search(query)
+            XCTFail("Malformed quoted syntax should be reported.")
+        } catch let error as DeveloperSearchSyntaxError {
+            XCTAssertEqual(error, .unmatchedQuote)
+        }
+    }
+
 }

@@ -1,3 +1,5 @@
+// swiftlint:disable file_length type_body_length
+import AppKit
 import SwiftUI
 
 struct GitBranchesPanel: View {
@@ -21,7 +23,15 @@ struct GitBranchesPanel: View {
     @State private var comparisonsByBranch: [String: [GitBranchComparison]] = [:]
     @State private var comparisonErrors: [String: String] = [:]
     @State private var loadingComparisonIDs: Set<String> = []
+    @State private var worktrees: [GitWorktree] = []
+    @State private var worktreePath = ""
+    @State private var worktreeBranch = ""
+    @State private var pendingWorktreeRemoval: GitWorktree?
+    @State private var githubRepositoryStatus: GitHubRepositoryStatus?
+    @State private var githubStatusError: String?
+    @State private var isLoadingGitHubStatus = false
     private let service = GitService()
+    private let worktreeService = GitWorktreeService()
 
     private var localBranches: [GitBranch] {
         branches.filter { !$0.isRemote }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -105,10 +115,15 @@ struct GitBranchesPanel: View {
                             remoteBranchCard(branch)
                         }
                     }
+                    worktreesSection
+                    githubStatusSection
                 }
                 .padding(.bottom, 4)
             }
             .scrollIndicators(.automatic)
+        }
+        .task(id: status.root.standardizedFileURL.path) {
+            await refreshWorktrees()
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -250,6 +265,103 @@ struct GitBranchesPanel: View {
             Button("Cancel", role: .cancel) { pendingRemoteDelete = nil }
         } message: {
             Text("This deletes the branch from the remote for everyone. Local branches and commits are not deleted.")
+        }
+        .confirmationDialog(
+            "Remove worktree at \(pendingWorktreeRemoval?.path.path ?? "")?",
+            isPresented: Binding(
+                get: { pendingWorktreeRemoval != nil },
+                set: { if !$0 { pendingWorktreeRemoval = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Remove Worktree", role: .destructive) {
+                guard let worktree = pendingWorktreeRemoval else { return }
+                pendingWorktreeRemoval = nil
+                run {
+                    try await worktreeService.remove(
+                        at: worktree.path,
+                        activeWorktree: status.root,
+                        in: status.root,
+                        overridePath: gitOverridePath
+                    )
+                    worktrees = try await worktreeService.list(in: status.root, overridePath: gitOverridePath)
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingWorktreeRemoval = nil }
+        } message: {
+            Text("Removal is non-forced. The active worktree and every worktree with uncommitted changes are protected.")
+        }
+    }
+
+    private var worktreesSection: some View {
+        GitWorktreesSection(
+            worktrees: worktrees,
+            activePath: status.root,
+            isWorking: isWorking,
+            path: $worktreePath,
+            branch: $worktreeBranch,
+            onOpen: { NSWorkspace.shared.open($0.path) },
+            onRemove: { pendingWorktreeRemoval = $0 },
+            onCreate: createWorktree
+        )
+    }
+
+    private var githubStatusSection: some View {
+        GitHubStatusSection(
+            repositoryStatus: githubRepositoryStatus,
+            errorMessage: githubStatusError,
+            isLoading: isLoadingGitHubStatus,
+            canRefresh: status.branch != nil,
+            onRefresh: refreshGitHubStatus
+        )
+    }
+
+    private func createWorktree() {
+        let path = worktreePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let branch = worktreeBranch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty, !branch.isEmpty else { return }
+        run {
+            try await worktreeService.addNewBranch(
+                at: URL(fileURLWithPath: path, isDirectory: true),
+                branch: branch,
+                in: status.root,
+                overridePath: gitOverridePath
+            )
+            worktrees = try await worktreeService.list(in: status.root, overridePath: gitOverridePath)
+            worktreePath = ""
+            worktreeBranch = ""
+        }
+    }
+
+    private func refreshWorktrees() async {
+        do {
+            worktrees = try await worktreeService.list(in: status.root, overridePath: gitOverridePath)
+        } catch {
+            errorMessage = error.localizedDescription
+            worktrees = []
+        }
+    }
+
+    private func refreshGitHubStatus() {
+        guard let branch = status.branch else { return }
+        isLoadingGitHubStatus = true
+        githubStatusError = nil
+        githubRepositoryStatus = nil
+        Task {
+            defer { isLoadingGitHubStatus = false }
+            do {
+                let remote = try await service.runGitOutput(
+                    ["remote", "get-url", "origin"],
+                    in: status.root,
+                    overridePath: gitOverridePath
+                )
+                githubRepositoryStatus = try await GitHubStatusService().lookup(
+                    remoteURL: remote.trimmingCharacters(in: .whitespacesAndNewlines),
+                    branch: branch
+                )
+            } catch {
+                githubStatusError = error.localizedDescription
+            }
         }
     }
 

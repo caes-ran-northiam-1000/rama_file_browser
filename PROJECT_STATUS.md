@@ -55,3 +55,21 @@ The supplied notes refer to rbwm_file_browser_design.txt v1.1 and Coding Agent B
 ## Latest hardening pass (caes)
 
 Stage 1 and Stage 2 source work now includes malformed-Spotlight parser handling, adaptive volume-aware directory polling, visible/accessible tab and resize controls, Control-Tab cycling, reopen/reorder controls, corrupt/future session backup and export, active Git integration with a branch-status pill, schema-v6 recently-closed tab restoration, identity-checked reversible undo/redo including batch rename and folder-comment relocation, Gallery mode, partial-batch clipboard recovery, and back-pressured progressive direct-child enumeration. Smart Folders are intentionally excluded as extra sophistication. These are implementation changes, not a claim of a passing macOS build; branch CI and manual acceptance remain the verification gate.
+
+
+## alfa master handoff pass (2026-12-26)
+
+Implementation added and queued for macOS CI:
+
+- Quick Open tracked index cache with fresh untracked/ignore enumeration.
+- Search operators `ext:`, `-ext:`, `path:`, `-path:` with quoting, escapes, and path globs.
+- Folder size service with logical bytes, allocated blocks, hard-link deduplication, symlink safety and cancellation.
+- Sparse-index large text file preview with bounded pages and explicit binary/encoding/stale-file errors.
+- ZIP central-directory inspection, traversal/symlink/type/size validation, private staging extraction and no-overwrite semantics.
+- Git diff input policy, responsive detail sheet and external file opening fallback.
+- Git worktree list/create/remove with active and dirty worktree protection.
+- Rename-aware per-file Git history and line blame.
+- Existing-credential, read-only GitHub PR/CI status.
+- Read-only SFTP prototype using system OpenSSH and the user's existing SSH authentication setup.
+
+Verification status: source and test additions are committed separately from any claim of a passing CI run. macOS Instruments, VoiceOver, live SFTP and target-volume watcher measurements remain manual gates. See `TESTING.md` and the audit documents.

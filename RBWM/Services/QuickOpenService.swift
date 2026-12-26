@@ -3,7 +3,6 @@ import Foundation
 struct QuickOpenEntry: Hashable, Identifiable, Sendable {
     let path: String
     let isDirectory: Bool
-
     var id: String { path }
 }
 
@@ -13,30 +12,45 @@ struct QuickOpenIndex: Sendable {
 }
 
 struct QuickOpenService: Sendable {
+    private let trackedIndexCache: QuickOpenIndexCache
+
+    init(cache: QuickOpenIndexCache = .shared) { trackedIndexCache = cache }
+
     func index(startingAt directory: URL, overridePath: String? = nil) async throws -> QuickOpenIndex {
         let controller = QuickOpenProcessController()
         let worker = Task.detached(priority: .userInitiated) {
             guard let gitURL = GitService.locateGit(overridePath: overridePath) else {
                 throw GitServiceError.gitNotFound
             }
-            let rootOutput = try controller.run(
-                gitURL,
-                arguments: ["rev-parse", "--show-toplevel"],
-                directory: directory
-            )
-            guard let rootPath = String(data: rootOutput, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
+            let rootOutput = try controller.run(gitURL, arguments: ["rev-parse", "--show-toplevel"], directory: directory)
+            guard let rootPath = String(data: rootOutput, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !rootPath.isEmpty else {
                 throw GitServiceError.commandFailed("Git did not return a repository root.")
             }
             let root = URL(fileURLWithPath: rootPath, isDirectory: true).standardizedFileURL
-            let filesOutput = try controller.run(
+            let indexOutput = try controller.run(gitURL, arguments: ["rev-parse", "--git-path", "index"], directory: root)
+            guard let indexPath = String(data: indexOutput, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !indexPath.isEmpty else {
+                throw GitServiceError.commandFailed("Git did not return its index path.")
+            }
+            let indexURL = indexPath.hasPrefix("/") ? URL(fileURLWithPath: indexPath) : root.appendingPathComponent(indexPath)
+            let fingerprint = Self.fingerprint(at: indexURL)
+            let trackedPaths: [String]
+            if let cached = await trackedIndexCache.paths(for: root.path, fingerprint: fingerprint) {
+                trackedPaths = cached
+            } else {
+                let trackedOutput = try controller.run(gitURL, arguments: ["ls-files", "--cached", "-z"], directory: root)
+                let values = Self.pathStrings(from: trackedOutput)
+                await trackedIndexCache.store(values, for: root.path, fingerprint: fingerprint)
+                trackedPaths = values
+            }
+            // Refresh untracked paths every query so new files and ignore-rule changes never go stale.
+            let untrackedOutput = try controller.run(
                 gitURL,
-                arguments: ["ls-files", "--cached", "--others", "--exclude-standard", "--directory", "-z"],
+                arguments: ["ls-files", "--others", "--exclude-standard", "--directory", "-z"],
                 directory: root
             )
-            try Task.checkCancellation()
-            let paths = Self.parsePaths(filesOutput)
+            let paths = Self.parsePaths(trackedPaths + Self.pathStrings(from: untrackedOutput))
             return QuickOpenIndex(root: root, entries: Self.entries(in: paths))
         }
         return try await withTaskCancellationHandler {
@@ -44,6 +58,25 @@ struct QuickOpenService: Sendable {
         } onCancel: {
             controller.cancel()
             worker.cancel()
+        }
+    }
+
+    private static func fingerprint(at url: URL) -> QuickOpenIndexCacheFingerprint {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return QuickOpenIndexCacheFingerprint(exists: false, modifiedAt: nil, size: 0, fileNumber: 0)
+        }
+        return QuickOpenIndexCacheFingerprint(
+            exists: true,
+            modifiedAt: attributes[.modificationDate] as? Date,
+            size: (attributes[.size] as? NSNumber)?.uint64Value ?? 0,
+            fileNumber: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+        )
+    }
+
+    private static func pathStrings(from data: Data) -> [String] {
+        data.split(separator: 0, omittingEmptySubsequences: true).compactMap {
+            let value = String(data: $0, encoding: .utf8) ?? ""
+            return value.isEmpty ? nil : value
         }
     }
 
@@ -59,6 +92,14 @@ struct QuickOpenService: Sendable {
         }
     }
 
+    static func parsePaths(_ paths: [String]) -> [(path: String, isDirectory: Bool)] {
+        let data = paths.reduce(into: Data()) { output, path in
+            output.append(contentsOf: path.utf8)
+            output.append(0)
+        }
+        return parsePaths(data)
+    }
+
     static func entries(in paths: [(path: String, isDirectory: Bool)]) -> [QuickOpenEntry] {
         var entries: [String: Bool] = [:]
         for item in paths {
@@ -69,48 +110,35 @@ struct QuickOpenService: Sendable {
                 parent = (parent as NSString).deletingLastPathComponent
             }
         }
-        return entries
-            .map { QuickOpenEntry(path: $0.key, isDirectory: $0.value) }
+        return entries.map { QuickOpenEntry(path: $0.key, isDirectory: $0.value) }
             .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 }
 
 enum QuickOpenMatcher {
-    static func rank(
-        _ entries: [QuickOpenEntry],
-        query: String,
-        limit: Int = 50
-    ) throws -> [QuickOpenEntry] {
+    static func rank(_ entries: [QuickOpenEntry], query: String, limit: Int = 50) throws -> [QuickOpenEntry] {
         let needle = normalize(query)
         guard !needle.isEmpty else { return Array(entries.prefix(limit)) }
         var matches: [(entry: QuickOpenEntry, score: Int)] = []
         matches.reserveCapacity(min(entries.count, limit * 4))
-
         for (index, entry) in entries.enumerated() {
             if index.isMultiple(of: 512) { try Task.checkCancellation() }
-            if let score = score(entry.path, for: needle) {
-                matches.append((entry, score))
-            }
+            if let score = score(entry.path, for: needle) { matches.append((entry, score)) }
         }
-        return matches
-            .sorted {
-                if $0.score != $1.score { return $0.score > $1.score }
-                return $0.entry.path.localizedStandardCompare($1.entry.path) == .orderedAscending
-            }
-            .prefix(limit)
-            .map(\.entry)
+        return matches.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.entry.path.localizedStandardCompare($1.entry.path) == .orderedAscending
+        }.prefix(limit).map(\.entry)
     }
 
     private static func score(_ path: String, for needle: String) -> Int? {
         let candidate = Array(normalize(path))
         let query = Array(needle)
         guard !query.isEmpty else { return 0 }
-
         var queryIndex = 0
         var previousMatch = -2
         var total = 0
-        let basenameStart = (candidate.lastIndex(of: "/").map { $0 + 1 }) ?? 0
-
+        let basenameStart = candidate.lastIndex(of: "/").map { $0 + 1 } ?? 0
         for (index, character) in candidate.enumerated() {
             guard queryIndex < query.count else { break }
             guard character == query[queryIndex] else { continue }
@@ -149,33 +177,24 @@ private final class QuickOpenProcessController: @unchecked Sendable {
         process.currentDirectoryURL = directory
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-
         lock.lock()
-        guard !isCancelled else {
-            lock.unlock()
-            throw CancellationError()
-        }
+        guard !isCancelled else { lock.unlock(); throw CancellationError() }
         activeProcess = process
-        do {
-            try process.run()
-            lock.unlock()
-        } catch {
+        do { try process.run(); lock.unlock() } catch {
             activeProcess = nil
             lock.unlock()
             throw error
         }
-
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-
         lock.lock()
         activeProcess = nil
         let cancelled = isCancelled
         lock.unlock()
         if cancelled { throw CancellationError() }
         guard process.terminationStatus == 0 else {
-            let message = String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "Git could not index this repository."
+            let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                ?? "Git could not index this repository."
             throw GitServiceError.commandFailed(message)
         }
         return data

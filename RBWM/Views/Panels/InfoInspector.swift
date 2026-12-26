@@ -19,10 +19,23 @@ struct InfoInspector: View {
     @State private var replyTargetID: UUID?
     @State private var replyDraft = ""
     @State private var store = CommentsStore.shared
+    @State private var folderSizeResult: FolderSizeResult?
+    @State private var folderSizeProgress: FolderSizeProgress?
+    @State private var folderSizeError: String?
+    @State private var folderSizeRequestToken = 0
+    @State private var folderSizeRequestedURL: URL?
+    @State private var folderSizeIsCalculating = false
+    @State private var isLargeTextPreviewPresented = false
+    @State private var isGitFileHistoryPresented = false
+    @State private var isZipArchivePresented = false
 
     private var inspectedURL: URL? { item?.url ?? folderURL }
     private var displayedName: String { item?.name ?? folderURL?.lastPathComponent ?? "Get Info" }
     private var itemName: String? { item?.name }
+    private var inspectedDirectory: Bool { item?.isDirectory ?? (folderURL != nil) }
+    private var folderSizeTaskKey: String {
+        "\(inspectedURL?.standardizedFileURL.path ?? "")|\(folderSizeRequestToken)"
+    }
 
     var body: some View {
         ScrollView {
@@ -77,6 +90,11 @@ struct InfoInspector: View {
                         }
                     }
                     .buttonStyle(.bordered)
+                    if inspectedDirectory {
+                        folderSizeSection
+                    } else if let item {
+                        fileToolsSection(for: item)
+                    }
                 } else {
                     Text("Select a file or folder to inspect its metadata.")
                         .font(.callout)
@@ -105,6 +123,124 @@ struct InfoInspector: View {
             }
         }
         .task(id: commentsTaskKey) { await loadComments() }
+        .sheet(isPresented: $isLargeTextPreviewPresented) {
+            if let inspectedURL {
+                LargeTextFileViewer(url: inspectedURL)
+                    .id(inspectedURL.standardizedFileURL.path)
+            }
+        }
+        .sheet(isPresented: $isGitFileHistoryPresented) {
+            if let item, !item.isDirectory {
+                GitFileHistorySheet(fileURL: item.url)
+                    .id(item.url.standardizedFileURL.path)
+            }
+        }
+        .sheet(isPresented: $isZipArchivePresented) {
+            if let item, !item.isDirectory {
+                ZipArchiveBrowserSheet(archiveURL: item.url)
+                    .id(item.url.standardizedFileURL.path)
+            }
+        }
+        .task(id: folderSizeTaskKey) {
+            guard folderSizeRequestToken > 0,
+                  let requestedURL = folderSizeRequestedURL,
+                  requestedURL.standardizedFileURL == inspectedURL?.standardizedFileURL else { return }
+            folderSizeResult = nil
+            folderSizeProgress = nil
+            folderSizeError = nil
+            folderSizeIsCalculating = true
+            defer { folderSizeIsCalculating = false }
+            do {
+                folderSizeResult = try await FolderSizeService().calculate(requestedURL) { progress in
+                    folderSizeProgress = progress
+                }
+            } catch is CancellationError {
+                // A changed selection cancels the previous folder scan.
+            } catch {
+                folderSizeError = error.localizedDescription
+            }
+        }
+        .onChange(of: inspectedURL?.standardizedFileURL.path) { _, _ in
+            folderSizeResult = nil
+            folderSizeProgress = nil
+            folderSizeError = nil
+            folderSizeRequestedURL = nil
+        }
+    }
+
+    private var folderSizeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            HStack {
+                Text("Folder size").font(.caption.weight(.semibold))
+                Spacer()
+                Button {
+                    folderSizeRequestedURL = inspectedURL
+                    folderSizeRequestToken += 1
+                } label: {
+                    Label(folderSizeResult == nil ? "Calculate" : "Recalculate", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                }
+                .buttonStyle(.borderless)
+                .disabled(folderSizeIsCalculating || inspectedURL == nil)
+                .accessibilityIdentifier("inspector.folderSize.calculate")
+            }
+            if folderSizeIsCalculating {
+                if let progress = folderSizeProgress {
+                    ProgressView()
+                    Text("\(progress.visitedEntries.formatted()) entries examined")
+                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                } else {
+                    ProgressView("Calculating folder size…").font(.caption)
+                }
+            }
+            if let folderSizeError {
+                Text(folderSizeError).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+            }
+            if let folderSizeResult {
+                metadataRow("Files / Folders", value: "\(folderSizeResult.files.formatted()) / \(folderSizeResult.directories.formatted())")
+                metadataRow("Symbolic links", value: folderSizeResult.symbolicLinks.formatted())
+                metadataRow("Logical size", value: ByteFormat.string(from: folderSizeResult.logicalBytes))
+                metadataRow("Size on disk", value: ByteFormat.string(from: folderSizeResult.allocatedBytes))
+                if folderSizeResult.unreadableEntries > 0 {
+                    metadataRow("Unreadable entries", value: folderSizeResult.unreadableEntries.formatted())
+                }
+                Text("Hard links are counted once for allocated size. APFS clones may share physical extents, so allocated bytes are an estimate rather than exclusive disk ownership.")
+                    .font(.caption2).foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fileToolsSection(for item: FileItem) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider()
+            Button {
+                isGitFileHistoryPresented = true
+            } label: {
+                Label("Git history & blame…", systemImage: "clock.arrow.circlepath")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("inspector.gitFileHistory")
+            if (item.size ?? 0) >= LargeTextFileService.previewThreshold {
+                Button {
+                    isLargeTextPreviewPresented = true
+                } label: {
+                    Label("Preview large text file…", systemImage: "doc.text.magnifyingglass")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("inspector.largeText.preview")
+            }
+            if item.url.pathExtension.lowercased() == "zip" {
+                Button {
+                    isZipArchivePresented = true
+                } label: {
+                    Label("Browse ZIP archive…", systemImage: "archivebox")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("inspector.zipArchive")
+            }
+        }
     }
 
     private var metadataTaskKey: String {

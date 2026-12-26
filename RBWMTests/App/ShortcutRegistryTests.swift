@@ -55,4 +55,9 @@ final class ShortcutRegistryTests: XCTestCase {
         XCTAssertEqual(ShortcutRegistry.previousTab.combination, "control+shift+tab")
     }
 
+    func testQuickOpenRemainsDistinctFromPrint() {
+        XCTAssertEqual(ShortcutRegistry.quickOpen.combination, "command+shift+p")
+        XCTAssertEqual(ShortcutRegistry.print.combination, "command+p")
+    }
+
 }

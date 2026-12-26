@@ -35,7 +35,14 @@ struct SearchService: Sendable {
         let searchContents = query.searchContents
 
         return AsyncThrowingStream<Event, Error> { continuation in
-            guard let matcher = SearchMatcher(text) else {
+            let matcher: SearchMatcher
+            do {
+                matcher = try SearchMatcher(text)
+            } catch {
+                continuation.finish(throwing: error)
+                return
+            }
+            guard !matcher.isEmpty else {
                 continuation.finish()
                 return
             }
@@ -131,13 +138,19 @@ struct SearchService: Sendable {
                 batcher: &batcher
             )
         case .global:
-            let arguments = context.naturalLanguage && !context.searchContents && !context.text.hasPrefix("-")
+            let arguments = context.naturalLanguage
+                && !context.searchContents
+                && !context.matcher.hasOperators
+                && !context.text.hasPrefix("-")
                 ? ["-interpret", context.text]
                 : [spotlightPredicate(for: context.matcher, searchContents: context.searchContents)]
             let outcome = try spotlight(
                 arguments: arguments,
                 showHidden: context.showHidden,
                 limit: context.limit,
+                matcher: context.matcher,
+                root: context.root,
+                searchContents: context.searchContents,
                 batcher: &batcher,
                 cancellation: context.cancellation
             )
@@ -168,8 +181,12 @@ struct SearchService: Sendable {
         )
         for url in urls {
             try Task.checkCancellation()
-            guard matches(url, matcher: matcher, searchContents: searchOptions.searchContents),
-                  let item = try? FileItem(url: url) else { continue }
+            guard matches(
+                url,
+                matcher: matcher,
+                searchContents: searchOptions.searchContents,
+                root: root
+            ), let item = try? FileItem(url: url) else { continue }
             batcher.add(item)
             if batcher.total >= searchOptions.limit { return true }
         }
@@ -193,10 +210,19 @@ struct SearchService: Sendable {
     private static func matches(
         _ url: URL,
         matcher: SearchMatcher,
-        searchContents: Bool
+        searchContents: Bool,
+        root: URL,
+        absolutePathMatching: Bool = false
     ) -> Bool {
-        matcher.matches(url.lastPathComponent)
-            || (searchContents && matchesTextContent(url, matcher: matcher))
+        let rootPath = root.standardizedFileURL.path
+        let itemPath = url.standardizedFileURL.path
+        let prefix = rootPath == "/" ? "/" : rootPath + "/"
+        let relativePath = !absolutePathMatching && itemPath.hasPrefix(prefix)
+            ? String(itemPath.dropFirst(prefix.count))
+            : itemPath
+        guard matcher.matchesPath(relativePath, fileExtension: url.pathExtension) else { return false }
+        if matcher.matches(url.lastPathComponent) { return true }
+        return searchContents && !matcher.terms.isEmpty && matchesTextContent(url, matcher: matcher)
     }
 
     private static func matchesTextContent(_ url: URL, matcher: SearchMatcher) -> Bool {
@@ -268,14 +294,20 @@ struct SearchService: Sendable {
             if visited % 256 == 0 { batcher.flushIfDue() }
 
             let name = url.lastPathComponent
-            if matches(url, matcher: matcher, searchContents: searchOptions.searchContents),
-               let item = try? FileItem(url: url) {
+            if matches(
+                url,
+                matcher: matcher,
+                searchContents: searchOptions.searchContents,
+                root: root
+            ), let item = try? FileItem(url: url) {
                 batcher.add(item)
                 if batcher.total >= searchOptions.limit { return true }
             }
             // Dependency and build folders are huge and rarely searched by accident. Descend into them
             // only when the search names the folder itself.
-            if Self.heavyDirectoryNames.contains(name), !matcher.matches(name) {
+            if Self.heavyDirectoryNames.contains(name),
+               !matcher.hasPathFilters,
+               !matcher.matches(name) {
                 enumerator.skipDescendants()
             }
         }
@@ -295,13 +327,14 @@ struct SearchService: Sendable {
         searchContents: Bool
     ) -> String {
         let filenameQuery = spotlightTermPredicates(matcher.terms, attribute: "kMDItemFSName")
-        guard searchContents else { return filenameQuery }
+        guard searchContents, !matcher.terms.isEmpty else { return filenameQuery }
         let contentQuery = spotlightTermPredicates(matcher.terms, attribute: "kMDItemTextContent")
         return "(\(filenameQuery)) || (\(contentQuery))"
     }
 
     private static func spotlightTermPredicates(_ terms: [String], attribute: String) -> String {
-        terms.map { term in
+        guard !terms.isEmpty else { return "\(attribute) == \"*\"" }
+        return terms.map { term in
             let escaped = term
                 .replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")
@@ -334,6 +367,9 @@ struct SearchService: Sendable {
         arguments: [String],
         showHidden: Bool,
         limit: Int,
+        matcher: SearchMatcher,
+        root: URL,
+        searchContents: Bool,
         batcher: inout SearchBatcher,
         cancellation: SearchProcessCancellation
     ) throws -> SpotlightOutcome {
@@ -356,6 +392,9 @@ struct SearchService: Sendable {
             reader: output.fileHandleForReading,
             showHidden: showHidden,
             limit: limit,
+            matcher: matcher,
+            root: root,
+            searchContents: searchContents,
             batcher: &batcher
         )
         process.waitUntilExit()
@@ -371,6 +410,9 @@ struct SearchService: Sendable {
         reader: FileHandle,
         showHidden: Bool,
         limit: Int,
+        matcher: SearchMatcher,
+        root: URL,
+        searchContents: Bool,
         batcher: inout SearchBatcher
     ) throws -> SpotlightReadResult {
         var buffer = Data()
@@ -383,8 +425,15 @@ struct SearchService: Sendable {
             buffer.append(chunk)
 
             for path in Self.extractCompleteSpotlightLines(from: &buffer) {
+                let url = URL(fileURLWithPath: path)
                 guard isWanted(path: path, showHidden: showHidden),
-                      let item = try? FileItem(url: URL(fileURLWithPath: path)) else { continue }
+                      matches(
+                        url,
+                        matcher: matcher,
+                        searchContents: searchContents,
+                        root: root
+                      ),
+                      let item = try? FileItem(url: url) else { continue }
                 batcher.add(item)
                 produced += 1
                 if produced >= limit {
@@ -456,18 +505,25 @@ enum SpotlightSearchResult: Sendable {
     case unavailable
 }
 
-/// Splits a query into terms. A name matches when it contains every term.
+/// Applies the plain-text and optional developer search operators consistently in every scope.
 struct SearchMatcher: Sendable {
-    let terms: [String]
+    private let query: DeveloperSearchQuery
 
-    init?(_ text: String) {
-        let terms = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !terms.isEmpty else { return nil }
-        self.terms = terms
+    var terms: [String] { query.textTerms }
+    var hasOperators: Bool { query.hasOperators }
+    var hasPathFilters: Bool { query.hasPathFilters }
+    var isEmpty: Bool { query.isEmpty }
+
+    init(_ text: String) throws {
+        query = try DeveloperSearchQuery.parse(text)
     }
 
-    func matches(_ name: String) -> Bool {
-        terms.allSatisfy { name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    func matches(_ value: String) -> Bool {
+        query.matchesText(value)
+    }
+
+    func matchesPath(_ relativePath: String, fileExtension: String) -> Bool {
+        query.matchesPath(relativePath, fileExtension: fileExtension)
     }
 }
 

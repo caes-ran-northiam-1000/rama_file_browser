@@ -13,6 +13,7 @@ struct ColumnsContentView: View {
     var pinnedPaths: Set<String> = []
     var folderURL: URL?
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
+    var onDrop: ([URL], URL) -> Void = { _, _ in }
     var showHidden = false
     var sortKey: SortKey = .name
     var sortAscending = true
@@ -150,13 +151,31 @@ struct ColumnsContentView: View {
         }
         .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
-        .draggable(item.url)
+        .draggable(dragPayload(for: item, in: columnItems))
+        .dropDestination(for: FileURLBatch.self) { batches, _ in
+            guard item.isDirectory else { return false }
+            let urls = batches.flatMap(\\.urls)
+            guard !urls.isEmpty else { return false }
+            onDrop(urls, item.url)
+            return true
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard item.isDirectory, !urls.isEmpty else { return false }
+            onDrop(urls, item.url)
+            return true
+        }
         .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })
         .onHover { hovered in
             hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
         }
         .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
         .contextMenu { itemContextMenu(for: item) }
+    }
+
+    private func dragPayload(for item: FileItem, in columnItems: [FileItem]) -> FileURLBatch {
+        let selected = columnItems.filter { selection.contains($0.id) }
+        return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
+                            ? selected.map(\\.url) : [item.url])
     }
 
     private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {

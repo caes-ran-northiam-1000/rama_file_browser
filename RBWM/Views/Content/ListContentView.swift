@@ -12,6 +12,7 @@ struct ListContentView: View {
     var onOpen: (FileItem) -> Void = { _ in }
     var onAction: (FileItem, FileItemAction) -> Void = { _, _ in }
     var onBackgroundAction: (FolderBackgroundAction, URL) -> Void = { _, _ in }
+    var onDrop: ([URL], URL) -> Void = { _, _ in }
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
     @State private var quickLookURL: URL?
@@ -33,7 +34,19 @@ struct ListContentView: View {
                             .foregroundStyle(Color.textSecondary)
                     }
                 }
-                .draggable(item.url)
+                .draggable(dragPayload(for: item))
+                .dropDestination(for: FileURLBatch.self) { batches, _ in
+                    guard item.isDirectory else { return false }
+                    let urls = batches.flatMap(\\.urls)
+                    guard !urls.isEmpty else { return false }
+                    onDrop(urls, item.url)
+                    return true
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard item.isDirectory, !urls.isEmpty else { return false }
+                    onDrop(urls, item.url)
+                    return true
+                }
             }
             .width(min: 180 * cardSize.scale, ideal: 260 * cardSize.scale)
             TableColumn("Date Modified") { item in
@@ -98,6 +111,12 @@ struct ListContentView: View {
             }
             return .ignored
         }
+    }
+
+    private func dragPayload(for item: FileItem) -> FileURLBatch {
+        let selected = displayItems.filter { selection.contains($0.id) }
+        return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
+                            ? selected.map(\\.url) : [item.url])
     }
 
     private static func gitLabel(_ entry: GitEntry?) -> String {

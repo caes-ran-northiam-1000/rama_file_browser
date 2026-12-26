@@ -330,7 +330,8 @@ struct ContentArea: View {
                     folderURL: currentFolderURL,
                     onOpen: onOpen,
                     onAction: onAction,
-                    onBackgroundAction: onBackgroundAction
+                    onBackgroundAction: onBackgroundAction,
+                    onDrop: onDrop
                 )
             case .columns:
                 ColumnsContentView(
@@ -349,7 +350,8 @@ struct ContentArea: View {
                     sortAscending: tab.sortAscending,
                     filters: tab.filters,
                     gitStatus: FeatureFlags.gitEnabled ? gitStatus : nil,
-                    backgroundStyle: window.backgroundStyle
+                    backgroundStyle: window.backgroundStyle,
+                    onDrop: onDrop
                 )
             case .gallery:
                 GalleryContentView(

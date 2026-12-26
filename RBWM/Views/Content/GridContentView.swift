@@ -1,7 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Icon grid with separate folder and file sections.
+private struct GridItemFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [URL: CGRect] = [:]
+
+    static func reduce(value: inout [URL: CGRect], nextValue: () -> [URL: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
+    }
+}
+
+/// Icon grid with separate folder and file sections, marquee selection and folder drop targets.
 struct GridContentView: View {
     private struct PinnedParentGroup: Identifiable {
         let parentURL: URL
@@ -34,9 +42,14 @@ struct GridContentView: View {
 
     @State private var selectionAnchorID: FileItem.ID?
     @State private var quickLookURL: URL?
+    @State private var itemFrames: [URL: CGRect] = [:]
+    @State private var dragOrigin: CGPoint?
+    @State private var dragCurrent: CGPoint?
+    @State private var selectionBeforeDrag = Set<FileItem.ID>()
     @FocusState private var contentFocused: Bool
 
     private var allItems: [FileItem] { folders + files }
+    private var selectionCoordinateSpace: String { "rbwm-grid-selection-\\(tabID.uuidString)" }
     private var pinnedItems: [FileItem] {
         allItems.filter { pinnedPaths.contains($0.url.standardizedFileURL.path) }
     }
@@ -63,13 +76,20 @@ struct GridContentView: View {
                     : comparison == .orderedAscending
             }
     }
-
     private var folderColumns: [GridItem] {
         [GridItem(.adaptive(minimum: Metrics.folderIconCell.width * cardSize.scale), spacing: gridSpacing)]
     }
-
     private var fileColumns: [GridItem] {
         [GridItem(.adaptive(minimum: Metrics.fileIconCell.width * cardSize.scale), spacing: gridSpacing)]
+    }
+    private var dragSelectionRect: CGRect? {
+        guard let dragOrigin, let dragCurrent else { return nil }
+        return CGRect(
+            x: min(dragOrigin.x, dragCurrent.x),
+            y: min(dragOrigin.y, dragCurrent.y),
+            width: abs(dragCurrent.x - dragOrigin.x),
+            height: abs(dragCurrent.y - dragOrigin.y)
+        )
     }
 
     var body: some View {
@@ -101,12 +121,33 @@ struct GridContentView: View {
             }
             .padding(16)
         }
+        .coordinateSpace(name: selectionCoordinateSpace)
+        .onPreferenceChange(GridItemFramePreferenceKey.self) { itemFrames = $0 }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .named(selectionCoordinateSpace))
+                .onChanged(updateMarqueeSelection)
+                .onEnded { _ in
+                    dragOrigin = nil
+                    dragCurrent = nil
+                    selectionBeforeDrag.removeAll()
+                }
+        )
+        .overlay(alignment: .topLeading) {
+            if let rect = dragSelectionRect {
+                Rectangle()
+                    .fill(Color.accentColor.opacity(0.12))
+                    .overlay(Rectangle().stroke(Color.accentColor.opacity(0.85), lineWidth: 1))
+                    .frame(width: rect.width, height: rect.height)
+                    .offset(x: rect.minX, y: rect.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .focusable()
         .focused($contentFocused)
         .focusEffectDisabled()
         .background {
-            Color.clear
-                .contentShape(Rectangle())
+            Color.clear.contentShape(Rectangle())
                 .onTapGesture(count: 2) {
                     guard let folderURL else { return }
                     onBackgroundAction(.openInTerminal, folderURL)
@@ -117,7 +158,7 @@ struct GridContentView: View {
                 FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)
             }
         }
-        .quickLookPreview($quickLookURL, in: allItems.map(\.url))
+        .quickLookPreview($quickLookURL, in: allItems.map(\\.url))
         .onReceive(NotificationCenter.default.publisher(for: .rbwmQuickLookSelected)) { notification in
             guard let request = notification.object as? QuickLookRequest,
                   request.tabID == tabID,
@@ -125,19 +166,38 @@ struct GridContentView: View {
             quickLookURL = request.url
         }
         .onKeyPress(.space) {
-            guard !selection.isEmpty else { return .ignored }
-            if let selectedID = selection.first, let selectedItem = allItems.first(where: { $0.id == selectedID }) {
-                quickLookURL = selectedItem.url
-                return .handled
-            }
-            return .ignored
+            guard let selectedID = selection.first,
+                  let selectedItem = allItems.first(where: { $0.id == selectedID }) else { return .ignored }
+            quickLookURL = selectedItem.url
+            return .handled
         }
+    }
+
+    private func updateMarqueeSelection(_ value: DragGesture.Value) {
+        if dragOrigin == nil {
+            guard !itemFrames.values.contains(where: { $0.contains(value.startLocation) }) else { return }
+            dragOrigin = value.startLocation
+            selectionBeforeDrag = NSEvent.modifierFlags.contains(.command) ? selection : []
+        }
+        guard let dragOrigin else { return }
+        dragCurrent = value.location
+        guard let rect = dragSelectionRect else { return }
+        let intersecting = Set(itemFrames.compactMap { id, frame in
+            rect.intersects(frame) ? id : nil
+        })
+        selection = selectionBeforeDrag.union(intersecting)
+    }
+
+    private func dragPayload(for item: FileItem) -> FileURLBatch {
+        let selected = allItems.filter { selection.contains($0.id) }
+        return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
+                            ? selected.map(\\.url) : [item.url])
     }
 
     private func select(_ item: FileItem) {
         let update = BrowserSelection.applying(
             itemID: item.id,
-            orderedIDs: allItems.map(\.id),
+            orderedIDs: allItems.map(\\.id),
             currentSelection: selection,
             anchorID: selectionAnchorID,
             modifiers: NSEvent.modifierFlags
@@ -159,6 +219,14 @@ struct GridContentView: View {
                     card(item)
                         .contentShape(Rectangle())
                         .id(item.id)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(
+                                    key: GridItemFramePreferenceKey.self,
+                                    value: [item.url: proxy.frame(in: .named(selectionCoordinateSpace))]
+                                )
+                            }
+                        }
                         .onTapGesture(count: 2) {
                             contentFocused = true
                             onOpen(item)
@@ -168,7 +236,7 @@ struct GridContentView: View {
                             select(item)
                         }
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityHint("Click to select. Double-click to open.")
+                        .accessibilityHint("Click to select. Double-click to open. Drag across empty space to select multiple items.")
                         .accessibilityAction(.default) {
                             contentFocused = true
                             onOpen(item)
@@ -181,10 +249,17 @@ struct GridContentView: View {
                                 isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path)
                             )
                         }
-                        .draggable(item.url)
-                        .dropDestination(for: URL.self) { droppedURLs, _ in
-                            guard item.isDirectory, !droppedURLs.isEmpty else { return false }
-                            onDrop(droppedURLs, item.url)
+                        .draggable(dragPayload(for: item))
+                        .dropDestination(for: FileURLBatch.self) { batches, _ in
+                            guard item.isDirectory else { return false }
+                            let urls = batches.flatMap(\\.urls)
+                            guard !urls.isEmpty else { return false }
+                            onDrop(urls, item.url)
+                            return true
+                        }
+                        .dropDestination(for: URL.self) { urls, _ in
+                            guard item.isDirectory, !urls.isEmpty else { return false }
+                            onDrop(urls, item.url)
                             return true
                         }
                 }
@@ -215,13 +290,13 @@ struct GridContentView: View {
             )
         }
     }
-
 }
 
 #if DEBUG
 #Preview {
     GridContentView(folders: PreviewFixtures.folderItems, files: PreviewFixtures.fileItems,
                     selection: .constant([]))
+        .environment(FolderColorStore.shared)
         .frame(width: 940, height: 600)
 }
 #endif

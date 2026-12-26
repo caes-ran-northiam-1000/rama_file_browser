@@ -17,6 +17,8 @@ struct SidebarView: View {
 
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(\.openWindow) private var openWindow
+    @Environment(FolderColorStore.self) private var folderColors
     @AppStorage("rbwm.sidebar.navigationExpanded") private var navigationExpanded = true
     @AppStorage("rbwm.sidebar.devicesExpanded") private var devicesExpanded = true
     @AppStorage("rbwm.sidebar.ramaExpanded") private var ramaExpanded = true
@@ -91,22 +93,12 @@ struct SidebarView: View {
                             row(shortcut.title, symbol: "folder", location: .folder(shortcut.url))
                         }
                         ForEach(customFavorites, id: \.self) { favorite in
-                            row(favoriteNames[favorite] ?? favorite.lastPathComponent, symbol: "folder.badge.plus", location: .folder(favorite))
-                                .draggable(favorite)
-                                .dropDestination(for: URL.self) { urls, _ in
-                                    guard let source = urls.first else { return false }
-                                    if customFavorites.contains(source) {
-                                        Task { await moveFavorite(source, before: favorite) }
-                                    } else {
-                                        onDropIntoFavorite(urls, favorite)
-                                    }
-                                    return true
-                                }
-                                .contextMenu {
-                                    Button("Remove from Favorites", role: .destructive) {
-                                        Task { await removeFavorite(favorite) }
-                                    }
-                                }
+                            row(
+                                favoriteNames[favorite] ?? favorite.lastPathComponent,
+                                symbol: "folder.badge.plus",
+                                location: .folder(favorite),
+                                isCustomFavorite: true
+                            )
                         }
                     }
 
@@ -221,10 +213,19 @@ struct SidebarView: View {
         .padding(.horizontal, 8)
     }
 
-    private func row(_ title: String, symbol: String, location: Location) -> some View {
+    private func row(
+        _ title: String,
+        symbol: String,
+        location: Location,
+        isCustomFavorite: Bool = false
+    ) -> some View {
         let isCurrent = current == location
         let isHovered = hoveredLocation == location
-        return HStack(spacing: 6) {
+        let folderURL = Self.folderURL(for: location)
+        let row = HStack(spacing: 6) {
+            if let folderURL, let color = folderColors.color(for: folderURL) {
+                Circle().fill(color.swatch).frame(width: 7, height: 7)
+            }
             if symbol == "folder" || symbol == "folder.badge.plus" {
                 SystemFolderIcon(size: 15)
             } else {
@@ -246,10 +247,89 @@ struct SidebarView: View {
             isCurrent ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
             in: Capsule()
         )
+        .contentShape(Capsule())
         .onTapGesture { onSelect(location) }
         .onHover { hovered in
             hoveredLocation = hovered ? location : (hoveredLocation == location ? nil : hoveredLocation)
         }
+
+        return Group {
+            if let folderURL {
+                row
+                    .draggable(FileURLBatch(urls: [folderURL]))
+                    .dropDestination(for: FileURLBatch.self) { batches, _ in
+                        handleDrop(batches.flatMap(\\.urls), on: location, isCustomFavorite: isCustomFavorite)
+                    }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite)
+                    }
+            } else {
+                row
+            }
+        }
+        .contextMenu { sidebarContextMenu(for: location, isCustomFavorite: isCustomFavorite) }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(folderURL == nil
+                           ? "Click to open. Right-click for actions."
+                           : "Click to open. Right-click for actions. Drop files or folders here to move them into this folder.")
+    }
+
+    @ViewBuilder
+    private func sidebarContextMenu(for location: Location, isCustomFavorite: Bool) -> some View {
+        switch location {
+        case .folder(let url):
+            Button("Open") { onSelect(location) }
+            Button("Open in New Window", systemImage: "macwindow") {
+                openWindow(value: FolderWindow(url: url))
+            }
+            Button("Reveal in Finder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+            Button("Copy Path", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.path, forType: .string)
+            }
+            Divider()
+            if isCustomFavorite {
+                Button("Remove from Favorites", systemImage: "star.slash", role: .destructive) {
+                    Task { await removeFavorite(url) }
+                }
+            } else {
+                Button("Add to Favorites", systemImage: "star") {
+                    Task { await addFavorites([url]) }
+                }
+            }
+            FolderColorMenu(url: url)
+        case .smartFolder(let savedSearch):
+            Button("Open Smart Folder") { onSelect(location) }
+            Button("Delete Smart Folder", systemImage: "trash", role: .destructive) {
+                onDeleteSavedSearch(savedSearch)
+            }
+        case .pinned:
+            Button("Open Pinned Items") { onSelect(location) }
+        case .recents:
+            Button("Open Recent Items") { onSelect(location) }
+        }
+    }
+
+    private func handleDrop(
+        _ urls: [URL],
+        on location: Location,
+        isCustomFavorite: Bool
+    ) -> Bool {
+        guard let destination = Self.folderURL(for: location), !urls.isEmpty else { return false }
+        if isCustomFavorite, urls.count == 1,
+           customFavorites.contains(urls[0].standardizedFileURL) {
+            Task { await moveFavorite(urls[0], before: destination) }
+        } else {
+            onDropIntoFavorite(urls, destination)
+        }
+        return true
+    }
+
+    private static func folderURL(for location: Location) -> URL? {
+        guard case .folder(let url) = location else { return nil }
+        return url
     }
 
     /// Mount enumeration and display names run off the main thread (brief §1).
@@ -270,6 +350,7 @@ struct SidebarView: View {
 #Preview {
     SidebarView(current: PreviewFixtures.location, savedSearches: [], onSelect: { _ in },
                 onDeleteSavedSearch: { _ in }, onDropIntoFavorite: { _, _ in })
+        .environment(FolderColorStore.shared)
         .frame(width: 250, height: 600)
 }
 #endif

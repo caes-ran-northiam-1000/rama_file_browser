@@ -11,6 +11,7 @@ extension MainView {
             .environment(\.rbwmTextScale, TextSize(rawValue: textSizeRaw)?.scale ?? 1)
             .environment(\.rbwmFontFace, mainFontFace)
             .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
+            .environment(FolderColorStore.shared)
     }
 
     private var dialogBrowserView: some View {
@@ -215,6 +216,12 @@ extension MainView {
             toggleQuickActions: { window.quickActionsOpen.toggle() },
             toggleInfo: { window.rightPanel = window.rightPanel == .info ? nil : .info },
             openFolder: { presentOpenPanel() },
+            openSearchWindow: { naturalLanguage in
+                openWindow(value: SearchWindow(
+                    root: folderURL(of: current) ?? FileManager.default.homeDirectoryForCurrentUser,
+                    naturalLanguage: naturalLanguage
+                ))
+            },
             perform: { performBrowserCommand($0, in: current) }
         ))
     }
@@ -242,10 +249,12 @@ extension MainView {
         BrowserToolbar(
             tab: tab,
             window: window,
-            onSearch: { text, scope, naturalLanguage in
-                handleToolbarSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
+            onOpenSearchWindow: { naturalLanguage in
+                openWindow(value: SearchWindow(
+                    root: folderURL(of: tab) ?? FileManager.default.homeDirectoryForCurrentUser,
+                    naturalLanguage: naturalLanguage
+                ))
             },
-            toolbarSearchModel: $toolbarSearchModel,
             gitStatus: gitStatus
         )
     }

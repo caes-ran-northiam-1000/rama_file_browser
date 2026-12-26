@@ -114,6 +114,15 @@ struct GalleryContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("gallery.preview")
+        .draggable(FileURLBatch(urls: selection.contains(item.id)
+                                ? items.filter { selection.contains($0.id) }.map(\\.url) : [item.url]))
+        .dropDestination(for: FileURLBatch.self) { batches, _ in
+            guard item.isDirectory else { return false }
+            let urls = batches.flatMap(\\.urls)
+            guard !urls.isEmpty else { return false }
+            onDrop(urls, item.url)
+            return true
+        }
         .dropDestination(for: URL.self) { urls, _ in
             guard item.isDirectory, !urls.isEmpty else { return false }
             onDrop(urls, item.url)
@@ -198,7 +207,20 @@ struct GalleryContentView: View {
         .accessibilityLabel(item.name)
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityIdentifier("gallery.item.\(item.id.hashValue)")
-        .draggable(item.url)
+        .draggable(FileURLBatch(urls: selection.contains(item.id)
+                                ? items.filter { selection.contains($0.id) }.map(\\.url) : [item.url]))
+        .dropDestination(for: FileURLBatch.self) { batches, _ in
+            guard item.isDirectory else { return false }
+            let urls = batches.flatMap(\\.urls)
+            guard !urls.isEmpty else { return false }
+            onDrop(urls, item.url)
+            return true
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard item.isDirectory, !urls.isEmpty else { return false }
+            onDrop(urls, item.url)
+            return true
+        }
         .contextMenu {
             FileItemContextMenu(
                 item: item,

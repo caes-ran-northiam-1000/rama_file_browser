@@ -3,17 +3,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for tool in xcodegen xcodebuild swiftlint shellcheck plutil; do
+for tool in xcodegen xcodebuild swiftlint shellcheck plutil node npm; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     case "$tool" in
       xcodegen|swiftlint|shellcheck) echo "error: $tool is required (brew install xcodegen swiftlint shellcheck)" >&2 ;;
       plutil) echo "error: plutil is required; run this script on macOS" >&2 ;;
       xcodebuild) echo "error: xcodebuild is required; run this script on macOS with Xcode installed" >&2 ;;
+      node|npm) echo "error: Node.js 20+ and npm are required for the diff highlighter tests" >&2 ;;
     esac
     exit 1
   fi
 done
 
+npm ci --no-audit --no-fund
+npm run test:diff-highlighter
 xcodegen generate
 plutil -lint RBWM/Resources/Info.plist RBWM/Resources/RBWM.entitlements
 for script in scripts/*.sh; do bash -n "$script"; done

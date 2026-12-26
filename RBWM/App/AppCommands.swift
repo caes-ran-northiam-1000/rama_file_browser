@@ -193,12 +193,17 @@ struct AppCommands: Commands {
             Button("Quick Actions") { windowActions?.toggleQuickActions() }
                 .disabled(windowActions == nil)
             Button("Search in New Window") {
-                openWindow(value: SearchWindow(root: searchRootURL ?? FileManager.default.homeDirectoryForCurrentUser))
+                openWindow(value: SearchWindow(
+                    root: searchRootURL ?? FileManager.default.homeDirectoryForCurrentUser,
+                    scope: .recursive
+                ))
             }
                 .keyboardShortcut(ShortcutRegistry.searchWindow.keyEquivalent, modifiers: ShortcutRegistry.searchWindow.eventModifiers)
-            Button("Search") { NotificationCenter.default.post(name: .rbwmFocusSearch, object: nil) }
+            Button("Search") { windowActions?.openSearchWindow(false) }
                 .keyboardShortcut(ShortcutRegistry.search.keyEquivalent, modifiers: ShortcutRegistry.search.eventModifiers)
-            Button("Natural-Language Search") { NotificationCenter.default.post(name: .rbwmFocusNaturalSearch, object: nil) }
+                .disabled(windowActions == nil)
+            Button("Natural-Language Search") { windowActions?.openSearchWindow(true) }
+                .disabled(windowActions == nil)
             Button("Get Info") { windowActions?.toggleInfo() }
                 .keyboardShortcut(ShortcutRegistry.getInfo.keyEquivalent, modifiers: ShortcutRegistry.getInfo.eventModifiers)
                 .disabled(windowActions == nil)

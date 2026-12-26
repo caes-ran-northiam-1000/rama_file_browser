@@ -90,6 +90,7 @@ struct FolderCard: View {
                    cardSize: .medium)
         FolderCard(item: PreviewFixtures.folderItems[1])
     }
+    .environment(FolderColorStore.shared)
     .padding()
 }
 #endif

@@ -28,6 +28,7 @@ struct WindowActions {
     var toggleQuickActions: () -> Void
     var toggleInfo: () -> Void
     var openFolder: () -> Void
+    var openSearchWindow: (Bool) -> Void
     var perform: (BrowserCommand) -> Void
 }
 

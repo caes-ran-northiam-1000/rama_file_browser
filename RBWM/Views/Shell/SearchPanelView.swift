@@ -21,7 +21,11 @@ struct SearchPanelView: View {
     private let browserTab: TabModel?
 
     init(initial: SearchWindow) {
-        _model = State(initialValue: SearchModel(root: initial.root, query: initial.query))
+        let searchModel = SearchModel(root: initial.root, query: initial.query)
+        searchModel.scope = initial.naturalLanguage ? .global : initial.scope
+        searchModel.naturalLanguage = initial.naturalLanguage
+        searchModel.searchContents = initial.searchContents
+        _model = State(initialValue: searchModel)
         showsHeader = true
         onOpenFolder = nil
         browserTab = nil

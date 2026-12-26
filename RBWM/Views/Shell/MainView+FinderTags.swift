@@ -47,12 +47,13 @@ extension MainView {
         Task {
             var changedURLs: [URL] = []
             let didStart = await fileOperationCenter.runBatch(title: title, items: items.map(\.url)) { url in
+                let didChange: Bool
                 if let tagName, let present {
-                    try FinderTagService.set(tagName, present: present, on: url)
+                    didChange = try FinderTagService.set(tagName, present: present, on: url)
                 } else {
-                    try FinderTagService.clear(on: url)
+                    didChange = try FinderTagService.clear(on: url)
                 }
-                changedURLs.append(url)
+                if didChange { changedURLs.append(url) }
             }
             guard didStart else {
                 showErrorMessage(String(localized: "Another file operation is already running in this window."))

@@ -19,14 +19,17 @@ enum FinderTagService {
         try set(tagName, present: !present, on: url)
     }
 
-    static func set(_ tagName: String, present: Bool, on url: URL) throws {
+    @discardableResult
+    static func set(_ tagName: String, present: Bool, on url: URL) throws -> Bool {
         guard standardTags.contains(where: { $0.caseInsensitiveCompare(tagName) == .orderedSame }) else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
         let existing = try tags(on: url)
         let preserved = existing.filter { $0.caseInsensitiveCompare(tagName) != .orderedSame }
         let updated = present ? preserved + [tagName] : preserved
-        if updated != existing { try setTags(updated, on: url) }
+        guard updated != existing else { return false }
+        try setTags(updated, on: url)
+        return true
     }
 
     /// For a multi-selection, add the tag when at least one selected item lacks it;
@@ -37,8 +40,11 @@ enum FinderTagService {
         }
     }
 
-    static func clear(on url: URL) throws {
+    @discardableResult
+    static func clear(on url: URL) throws -> Bool {
+        guard !(try tags(on: url)).isEmpty else { return false }
         try setTags([], on: url)
+        return true
     }
 
     static func color(for tagName: String) -> NSColor {

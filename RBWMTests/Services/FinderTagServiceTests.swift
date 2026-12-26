@@ -61,6 +61,13 @@ final class FinderTagServiceTests: XCTestCase {
         XCTAssertEqual(Set(try FinderTagService.tags(on: file)), Set(["Green", "Yellow"]))
     }
 
+    func testClearingAnUntaggedItemIsANoOp() throws {
+        let file = directory.appendingPathComponent("untagged.txt")
+        try Data("tags".utf8).write(to: file)
+        XCTAssertFalse(try FinderTagService.clear(on: file))
+        XCTAssertTrue(try FinderTagService.tags(on: file).isEmpty)
+    }
+
     func testUnsupportedTagNameIsRejected() throws {
         let file = directory.appendingPathComponent("invalid-tag.txt")
         try Data("tags".utf8).write(to: file)

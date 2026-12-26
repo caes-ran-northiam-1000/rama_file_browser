@@ -78,8 +78,7 @@ struct FileItemContextMenu: View {
             Button("Clear Finder Tags", systemImage: "xmark.circle") {
                 onAction(item, .clearFinderTags)
             }
-            .disabled(item.finderTags.isEmpty)
-        }
+                    }
         if !item.isDirectory {
             let applications = NSWorkspace.shared.urlsForApplications(toOpen: item.url).sorted {
                 applicationDisplayName(for: $0).localizedStandardCompare(applicationDisplayName(for: $1)) == .orderedAscending

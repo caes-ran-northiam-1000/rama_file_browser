@@ -60,6 +60,18 @@ struct ContentArea: View {
                     .clipped()
             }
             .background(Color.clear.contentShape(Rectangle()))
+            .dropDestination(for: FileURLBatch.self) { batches, _ in
+                guard let destination = currentFolderURL else { return false }
+                let urls = batches.flatMap(\\.urls)
+                guard !urls.isEmpty else { return false }
+                onDrop(urls, destination)
+                return true
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let destination = currentFolderURL, !urls.isEmpty else { return false }
+                onDrop(urls, destination)
+                return true
+            }
             .contextMenu {
                 if let folderURL = currentFolderURL {
                     FolderBackgroundContextMenu(folderURL: folderURL, onAction: onBackgroundAction)

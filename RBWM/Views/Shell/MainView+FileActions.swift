@@ -514,6 +514,9 @@ extension MainView {
                     }
                     throw error
                 }
+                let colorMoves = [FolderColorPathMove(source: item.url, destination: renamedURL)]
+                FolderColorStore.shared.remapSubtrees(colorMoves)
+                let colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
                 let commentUndo = commentsRenameUndoCommand(
                     store: commentsIndex,
                     from: newName,
@@ -522,7 +525,7 @@ extension MainView {
                 )
                 let combinedUndo = UndoableOperation.grouped(
                     label: fileUndo.label,
-                    operations: [fileUndo, commentUndo]
+                    operations: [fileUndo, commentUndo, colorUndo]
                 )
                 FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
                 recordActivity(.rename, "\(item.name) → \(newName)", at: renamedURL)
@@ -588,10 +591,17 @@ extension MainView {
         let (destination, fileUndo) = try await Task.detached {
             try FileOperations().transferUndoable(url, into: folder, copy: false)
         }.value
-        let undoOperation = try await folderMoveUndo(
+        let fileAndCommentsUndo = try await folderMoveUndo(
             fileUndo,
             sourceCommentsURL: sourceCommentsURL,
             destination: destination
+        )
+        let colorMoves = [FolderColorPathMove(source: url, destination: destination)]
+        FolderColorStore.shared.remapSubtrees(colorMoves)
+        let colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
+        let undoOperation = UndoableOperation.grouped(
+            label: fileAndCommentsUndo.label,
+            operations: [fileAndCommentsUndo, colorUndo]
         )
         FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
     }

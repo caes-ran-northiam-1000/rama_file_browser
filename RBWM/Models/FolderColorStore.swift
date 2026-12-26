@@ -38,6 +38,15 @@ enum FolderColor: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+struct FolderColorPathMove: Sendable {
+    let source: URL
+    let destination: URL
+
+    var reversed: FolderColorPathMove {
+        FolderColorPathMove(source: destination, destination: source)
+    }
+}
+
 /// App-local folder labels. These never modify Finder metadata or the user's files.
 @MainActor @Observable
 final class FolderColorStore {
@@ -66,9 +75,46 @@ final class FolderColorStore {
         } else {
             colors.removeValue(forKey: path)
         }
+        persist()
+        NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: url)
+    }
+
+    /// Rewrites every color label inside a moved or renamed folder subtree.
+    func remapSubtrees(_ moves: [FolderColorPathMove]) {
+        guard !moves.isEmpty else { return }
+        var relocated: [String: FolderColor] = [:]
+        var removedPaths = Set<String>()
+
+        for move in moves {
+            let source = move.source.standardizedFileURL.path
+            let destination = move.destination.standardizedFileURL.path
+            let prefix = source.hasSuffix("/") ? source : source + "/"
+            for (path, color) in colors where path == source || path.hasPrefix(prefix) {
+                let suffix = path == source ? "" : String(path.dropFirst(source.count))
+                relocated[destination + suffix] = color
+                removedPaths.insert(path)
+            }
+        }
+
+        guard !removedPaths.isEmpty else { return }
+        removedPaths.forEach { colors.removeValue(forKey: $0) }
+        relocated.forEach { colors[$0.key] = $0.value }
+        persist()
+        NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: nil)
+    }
+
+    /// Produces an inverse that keeps folder labels aligned when the user undoes or redoes a move.
+    func remapUndoCommand(moves: [FolderColorPathMove]) -> UndoableOperation {
+        let inverseMoves = moves.map(\\.reversed)
+        return UndoableOperation(label: "Folder Color") {
+            await self.remapSubtrees(inverseMoves)
+            return await self.remapUndoCommand(moves: inverseMoves)
+        }
+    }
+
+    private func persist() {
         guard let data = try? JSONEncoder().encode(colors) else { return }
         UserDefaults.standard.set(data, forKey: Self.defaultsKey)
-        NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: url)
     }
 }
 

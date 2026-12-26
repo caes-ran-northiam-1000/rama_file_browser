@@ -84,6 +84,10 @@ extension MainView {
             try await rollBackBatchRename(renamed: renamedURLs, originals: originals)
             throw error
         }
+        let colorMoves = zip(originals, renamedURLs).map {
+            FolderColorPathMove(source: $0.0, destination: $0.1)
+        }
+        FolderColorStore.shared.remapSubtrees(colorMoves)
         return renamedURLs
     }
 
@@ -109,6 +113,14 @@ extension MainView {
             parent: parent,
             commentsStore: commentsIndex
         )
-        FileUndoCoordinator.shared.register(undo, with: undoManager)
+        let colorMoves = zip(originals, renamed).map {
+            FolderColorPathMove(source: $0.0, destination: $0.1)
+        }
+        let colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
+        let combinedUndo = UndoableOperation.grouped(
+            label: undo.label,
+            operations: [undo, colorUndo]
+        )
+        FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
     }
 }

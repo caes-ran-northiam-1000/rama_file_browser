@@ -23,6 +23,7 @@ struct ColumnsContentView: View {
 
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(FolderColorStore.self) private var folderColors
     @State private var columns: [[FileItem]] = []
     @State private var selectedURLs: [Int: URL] = [:]
     @State private var selectionAnchors: [Int: FileItem.ID] = [:]
@@ -127,6 +128,9 @@ struct ColumnsContentView: View {
         } label: {
             HStack(spacing: 7) {
                 SystemFileIcon(item: item, size: 16 * cardSize.scale)
+                if item.isDirectory, let color = folderColors.color(for: item.url) {
+                    Circle().fill(color.swatch).frame(width: 7, height: 7)
+                }
                 Text(item.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 if pinnedPaths.contains(item.url.standardizedFileURL.path) {

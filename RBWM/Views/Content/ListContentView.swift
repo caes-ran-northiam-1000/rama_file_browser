@@ -15,6 +15,7 @@ struct ListContentView: View {
     var onDrop: ([URL], URL) -> Void = { _, _ in }
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(FolderColorStore.self) private var folderColors
     @State private var quickLookURL: URL?
 
     private var displayItems: [FileItem] {
@@ -28,6 +29,9 @@ struct ListContentView: View {
             TableColumn("Name") { item in
                 HStack(spacing: 7) {
                     SystemFileIcon(item: item, size: 16 * cardSize.scale)
+                    if item.isDirectory, let color = folderColors.color(for: item.url) {
+                        Circle().fill(color.swatch).frame(width: 7, height: 7)
+                    }
                     Text(item.name).lineLimit(1).truncationMode(.middle)
                     if pinnedPaths.contains(item.url.standardizedFileURL.path) {
                         Image(systemName: "pin.fill")

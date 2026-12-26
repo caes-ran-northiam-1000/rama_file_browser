@@ -15,6 +15,7 @@ struct GalleryContentView: View {
 
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(FolderColorStore.self) private var folderColors
     @State private var quickLookURL: URL?
     @FocusState private var galleryFocused: Bool
 
@@ -133,6 +134,9 @@ struct GalleryContentView: View {
     private func previewDetails(for item: FileItem) -> some View {
         VStack(spacing: 5) {
             HStack(spacing: 7) {
+                if item.isDirectory, let color = folderColors.color(for: item.url) {
+                    Circle().fill(color.swatch).frame(width: 9, height: 9)
+                }
                 Text(item.name)
                     .font(MainFontCatalog.font(faceName: fontFace, size: 16 * textScale, weight: .semibold))
                     .lineLimit(2)

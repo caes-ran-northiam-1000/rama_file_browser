@@ -85,6 +85,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Cancel a paused operation; verify the worker wakes cleanly and completed work is retained.
 - [ ] Verify the operation banner and pause/resume/cancel/dismiss controls across operation states.
 - [ ] Set, toggle and clear Finder tags from context menus; verify tags persist in Finder and after app refresh.
+- [ ] Filter by multiple Finder tags; verify any selected tag matches, while tag filtering combines with type/date/size/Git/comment filters using AND.
 - [ ] Open a supported file with an alternate installed application; verify it receives the original file URL.
 - [ ] Search Settings → Shortcuts by action name, displayed key and normalized key combination; verify empty results are explained.
 

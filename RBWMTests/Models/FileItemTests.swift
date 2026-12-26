@@ -55,6 +55,16 @@ final class FileItemTests: XCTestCase {
         XCTAssertTrue(item.isSymlink)
     }
 
+    func testFinderTagsAreLoadedIntoTheFileSnapshot() throws {
+        let url = root.appendingPathComponent("tagged.txt")
+        try "hello".write(to: url, atomically: true, encoding: .utf8)
+        var values = URLResourceValues()
+        values.tagNames = ["Green", "Blue"]
+        var mutableURL = url
+        try mutableURL.setResourceValues(values)
+        XCTAssertEqual(Set(try FileItem(url: url).finderTags), Set(["Green", "Blue"]))
+    }
+
     func testMissingItemThrows() {
         let missing = root.appendingPathComponent("gone.txt")
         XCTAssertThrowsError(try FileItem(url: missing))

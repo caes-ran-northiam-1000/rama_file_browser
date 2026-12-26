@@ -39,7 +39,8 @@ enum PreviewFixtures {
         isDirectory: Bool = false,
         size: Int64? = nil,
         modified: Date? = nil,
-        kind: String = ""
+        kind: String = "",
+        finderTags: [String] = []
     ) -> FileItem {
         FileItem(
             preview: folderURL.appendingPathComponent(name),
@@ -47,7 +48,8 @@ enum PreviewFixtures {
             isDirectory: isDirectory,
             size: isDirectory ? nil : size,
             modified: modified,
-            kind: kind
+            kind: kind,
+            finderTags: finderTags
         )
     }
 }

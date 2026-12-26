@@ -14,6 +14,7 @@ struct FileItem: Identifiable, Hashable, Sendable {
     let modified: Date?
     let kind: String           // localized, e.g. "PDF Document"
     let contentType: UTType?
+    let finderTags: [String]
 
     var id: URL { url }
 
@@ -33,13 +34,14 @@ struct FileItem: Identifiable, Hashable, Sendable {
         self.modified = values.contentModificationDate
         self.kind = values.localizedTypeDescription ?? ""
         self.contentType = values.contentType
+        self.finderTags = values.tagNames ?? []
     }
 }
 
 #if DEBUG
 extension FileItem {
     /// Preview-only initializer. Reads nothing from disk.
-    init(preview url: URL, name: String, isDirectory: Bool, size: Int64?, modified: Date?, kind: String) {
+    init(preview url: URL, name: String, isDirectory: Bool, size: Int64?, modified: Date?, kind: String, finderTags: [String] = []) {
         self.url = url
         self.name = name
         self.isPackage = false
@@ -50,6 +52,7 @@ extension FileItem {
         self.modified = modified
         self.kind = kind
         self.contentType = nil
+        self.finderTags = finderTags
     }
 }
 #endif

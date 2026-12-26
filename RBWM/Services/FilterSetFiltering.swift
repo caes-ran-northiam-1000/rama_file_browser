@@ -24,6 +24,8 @@ enum FilterSetFiltering {
             if let dateFilter = filters.date,
                !dateContext.matches(item.modified, filter: dateFilter) { return false }
             if let sizeFilter = filters.size, !matchesSize(item, filter: sizeFilter) { return false }
+            if let selectedTags = filters.finderTags, !selectedTags.isEmpty,
+               Set(item.finderTags).isDisjoint(with: selectedTags) { return false }
             if gitEnabled, !filters.git.isEmpty,
                !matchesGit(item, filters: filters.git, status: gitStatus) { return false }
             if commentsEnabled, let commentFilter = filters.comments {

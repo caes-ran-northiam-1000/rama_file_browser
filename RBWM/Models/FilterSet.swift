@@ -21,6 +21,7 @@ struct FilterSet: Hashable, Codable, Sendable {
     var size: SizeFilter?
     var git: Set<GitFilter> = []
     var comments: CommentFilter?
+    var finderTags: Set<String>?
 
     var isEmpty: Bool {
         hasNoActiveFilters(gitEnabled: FeatureFlags.gitEnabled, commentsEnabled: FeatureFlags.commentsEnabled)
@@ -32,5 +33,6 @@ struct FilterSet: Hashable, Codable, Sendable {
         types.isEmpty && date == nil && size == nil
             && (!gitEnabled || git.isEmpty)
             && (!commentsEnabled || comments == nil)
+            && (finderTags?.isEmpty != false)
     }
 }

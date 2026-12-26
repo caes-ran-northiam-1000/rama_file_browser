@@ -67,7 +67,7 @@ struct FileItemContextMenu: View {
                     HStack(spacing: 8) {
                         Circle().fill(Color(nsColor: FinderTagService.color(for: tagName))).frame(width: 9, height: 9)
                         Text(tagName)
-                        if FinderTagService.currentTags(on: item.url).contains(where: { $0.caseInsensitiveCompare(tagName) == .orderedSame }) {
+                        if item.finderTags.contains(where: { $0.caseInsensitiveCompare(tagName) == .orderedSame }) {
                             Spacer()
                             Image(systemName: "checkmark")
                         }
@@ -78,7 +78,7 @@ struct FileItemContextMenu: View {
             Button("Clear Finder Tags", systemImage: "xmark.circle") {
                 onAction(item, .clearFinderTags)
             }
-            .disabled(FinderTagService.currentTags(on: item.url).isEmpty)
+            .disabled(item.finderTags.isEmpty)
         }
         if !item.isDirectory {
             let applications = NSWorkspace.shared.urlsForApplications(toOpen: item.url).sorted {

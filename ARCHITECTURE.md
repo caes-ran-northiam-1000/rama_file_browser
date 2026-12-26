@@ -56,6 +56,10 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 - scripts/release.sh verifies the tag against MARKETING_VERSION, runs CI, archives an ad-hoc signed app and creates a ZIP/checksum.
 - The release workflow creates a draft release only. No Developer ID signing, notarization, sandbox or App Store packaging is configured.
 
+## Finder metadata and filters
+
+Finder tags are read with the file item resource-value snapshot and carried as immutable metadata through Grid, List, Columns and Gallery. Context-menu state uses the snapshot rather than performing synchronous disk reads while a menu is rendered. Tag mutations write native Finder tag names through URL resource values and preserve tags not targeted by the action. The tab's optional Finder-tag filter matches any selected tag; that tag group is AND-combined with type, date, size, Git and comment filters. Missing fields in older persisted FilterSet values decode as no tag filter.
+
 ## Search and large-folder work
 
 Global search distinguishes a successful empty Spotlight result from an unavailable Spotlight process. Only the unavailable/error case triggers the local home-directory fallback; an empty successful result returns immediately instead of starting an unnecessary full tree walk. Filtering computes calendar cutoffs once per listing. Git-status sort ranks are computed once per item before the comparator runs.

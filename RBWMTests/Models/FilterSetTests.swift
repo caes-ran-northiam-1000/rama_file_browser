@@ -110,6 +110,24 @@ final class FilterSetTests: XCTestCase {
         )
     }
 
+    func testFinderTagFiltersMatchAnySelectedTag() {
+        let red = PreviewFixtures.makeItem(name: "red.txt", size: 10, finderTags: ["Red"])
+        let blue = PreviewFixtures.makeItem(name: "blue.txt", size: 10, finderTags: ["Blue"])
+        let untagged = PreviewFixtures.makeItem(name: "plain.txt", size: 10)
+        var filters = FilterSet()
+        filters.finderTags = ["Red", "Blue"]
+        let result = FilterSetFiltering.apply([red, blue, untagged], filters: filters)
+        XCTAssertEqual(Set(result.map(\.name)), Set(["red.txt", "blue.txt"]))
+    }
+
+    func testFinderTagFilterCountsAsAnActiveFilter() {
+        var filters = FilterSet()
+        filters.finderTags = ["Red"]
+        XCTAssertFalse(filters.isEmpty)
+        filters.finderTags = []
+        XCTAssertTrue(filters.isEmpty)
+    }
+
     func testDateFilterUsesCalendarDay() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let item = PreviewFixtures.makeItem(name: "today", size: 10, modified: now)

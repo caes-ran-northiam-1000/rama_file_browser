@@ -27,6 +27,13 @@ struct FilterBar: View {
                     Button("Medium (1–100 MB)") { tab.filters.size = .medium }
                     Button("Large (100 MB or more)") { tab.filters.size = .large }
                 }
+                Section("Finder tags · match any") {
+                    ForEach(FinderTagService.standardTags, id: \.self) { tagName in
+                        Toggle(tagName, isOn: finderTagBinding(for: tagName))
+                    }
+                    Button("Clear tag filter") { tab.filters.finderTags = nil }
+                        .disabled(tab.filters.finderTags?.isEmpty != false)
+                }
                 if showsGitFilters {
                     Section("Git status") {
                         ForEach(GitFilter.allCases, id: \.self) { filter in
@@ -80,6 +87,9 @@ struct FilterBar: View {
         if showsCommentFilters, let comments = tab.filters.comments {
             values.append("Comments: \(comments == .hasComments ? "yes" : "no")")
         }
+        if let tags = tab.filters.finderTags, !tags.isEmpty {
+            values.append("Tags: \(tags.sorted().joined(separator: ", "))")
+        }
         return values.joined(separator: " · ")
     }
 
@@ -97,6 +107,17 @@ struct FilterBar: View {
             get: { tab.filters.git.contains(filter) },
             set: { enabled in
                 if enabled { tab.filters.git.insert(filter) } else { tab.filters.git.remove(filter) }
+            }
+        )
+    }
+
+    private func finderTagBinding(for tagName: String) -> Binding<Bool> {
+        Binding(
+            get: { tab.filters.finderTags?.contains(tagName) == true },
+            set: { enabled in
+                var selected = tab.filters.finderTags ?? []
+                if enabled { selected.insert(tagName) } else { selected.remove(tagName) }
+                tab.filters.finderTags = selected.isEmpty ? nil : selected
             }
         )
     }

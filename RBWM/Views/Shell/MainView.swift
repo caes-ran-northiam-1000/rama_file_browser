@@ -8,6 +8,7 @@ struct MainView: View {
     @Environment(\.undoManager) var undoManager
     @Environment(\.openWindow) var openWindow
     @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("rbwm.textSize") var textSizeRaw = TextSize.medium.rawValue
     @AppStorage("rbwm.mainFontFace") var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") var storedShowHidden = false
@@ -68,6 +69,12 @@ struct MainView: View {
 
     var body: some View {
         finalBrowserView
+            .transaction { transaction in
+                if reduceMotion {
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
+            }
             .tint(Color.themeAccent)
             .background(Color.canvasBackground.ignoresSafeArea())
             .background {

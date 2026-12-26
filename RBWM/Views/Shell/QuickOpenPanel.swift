@@ -87,7 +87,7 @@ struct QuickOpenPanel: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .rbwmAnimate((isLoading, errorMessage, results.count), using: RBWMMotion.content)
+            .rbwmAnimate("\(isLoading)|\(errorMessage ?? "")|\(results.count)", using: RBWMMotion.content)
 
             Divider()
             HStack {

@@ -51,12 +51,18 @@ struct FolderColorPathMove: Sendable {
 @MainActor @Observable
 final class FolderColorStore {
     static let shared = FolderColorStore()
-    private static let defaultsKey = "rbwm.folderColors.v1"
 
+    private let defaults: UserDefaults
+    private let defaultsKey: String
     private(set) var colors: [String: FolderColor]
 
-    private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+    init(
+        defaults: UserDefaults = .standard,
+        defaultsKey: String = "rbwm.folderColors.v1"
+    ) {
+        self.defaults = defaults
+        self.defaultsKey = defaultsKey
+        if let data = defaults.data(forKey: defaultsKey),
            let stored = try? JSONDecoder().decode([String: FolderColor].self, from: data) {
             colors = stored
         } else {
@@ -114,7 +120,7 @@ final class FolderColorStore {
 
     private func persist() {
         guard let data = try? JSONEncoder().encode(colors) else { return }
-        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        defaults.set(data, forKey: defaultsKey)
     }
 }
 

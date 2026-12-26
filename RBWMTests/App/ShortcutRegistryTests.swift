@@ -13,7 +13,7 @@ final class ShortcutRegistryTests: XCTestCase {
         for shortcut in ShortcutRegistry.all {
             XCTAssertFalse(shortcut.action.isEmpty)
             XCTAssertTrue(
-                shortcut.key.count == 1 || ["space", "return", "delete", "up", "down"].contains(shortcut.key),
+                shortcut.key.count == 1 || ["space", "return", "delete", "up", "down", "tab"].contains(shortcut.key),
                 "Unexpected key name: \(shortcut.key)"
             )
         }

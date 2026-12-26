@@ -71,6 +71,7 @@ enum ShortcutRegistry {
     static let newFolder = AppShortcut(action: "New Folder", key: "n", modifiers: [.command, .shift])
     static let newFolderWithSelection = AppShortcut(action: "New Folder with Selection", key: "n", modifiers: [.command, .control])
     static let closeTab = AppShortcut(action: "Close Tab", key: "w", modifiers: [.command])
+    static let reopenTab = AppShortcut(action: "Reopen Closed Tab", key: "t", modifiers: [.command, .shift])
     static let closeAllWindows = AppShortcut(action: "Close All Windows", key: "w", modifiers: [.command, .option])
     static let showOriginal = AppShortcut(action: "Show Original", key: "r", modifiers: [.command])
     static let home = AppShortcut(action: "Home", key: "h", modifiers: [.command, .shift])
@@ -128,7 +129,7 @@ enum ShortcutRegistry {
             showOriginal, undo, redo, print
         ]),
         AppShortcutSection(title: "Windows and Tabs", shortcuts: [
-            newWindow, newTab, closeTab, closeAllWindows, nextTab, previousTab
+            newWindow, newTab, closeTab, reopenTab, closeAllWindows, nextTab, previousTab
         ]),
         AppShortcutSection(title: "Navigation", shortcuts: [
             home, enclosingFolder, goBack, goForward, goToFolder,

@@ -40,6 +40,7 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut(ShortcutRegistry.closeAllWindows.keyEquivalent, modifiers: ShortcutRegistry.closeAllWindows.eventModifiers)
             Button("Reopen Closed Tab") { windowActions?.reopenTab() }
+                .keyboardShortcut(ShortcutRegistry.reopenTab.keyEquivalent, modifiers: ShortcutRegistry.reopenTab.eventModifiers)
                 .disabled(windowActions == nil)
             Divider()
             Button("Copy") { windowActions?.perform(.copy) }

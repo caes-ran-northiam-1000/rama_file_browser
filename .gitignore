@@ -18,6 +18,7 @@ RBWM.xcodeproj/xcshareddata/xcschemes/
 # SwiftPM
 .build/
 .swiftpm/
+node_modules/
 
 # macOS metadata
 .DS_Store

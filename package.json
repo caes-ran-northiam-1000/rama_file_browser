@@ -1,0 +1,13 @@
+{
+  "name": "rama-file-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:diff-highlighter": "esbuild scripts/build-diff-highlighter.js --bundle --minify --format=iife --target=es2022 --outfile=RBWM/Resources/diff-highlighter.js",
+    "test:diff-highlighter": "npm run build:diff-highlighter && node --test scripts/diff-highlighter.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "shiki": "4.8.2"
+  }
+}

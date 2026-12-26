@@ -7,6 +7,7 @@ Do not mark a milestone complete from source inspection alone. Record the actual
 ~~~sh
 brew install xcodegen swiftlint shellcheck
 xcodegen generate
+npm ci && npm run test:diff-highlighter
 plutil -lint RBWM/Resources/Info.plist RBWM/Resources/RBWM.entitlements
 for script in scripts/*.sh; do bash -n "$script"; done
 shellcheck scripts/*.sh
@@ -93,7 +94,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Branch, upstream, ahead/behind, clean, staged, unstaged, untracked and conflict states match Git CLI.
 - [ ] All local branches are listed; switching a branch preserves dirty work or reports Git's refusal without force.
 - [ ] The Branches tab lists local and remote-tracking branches with current/upstream/ahead/behind state; expanded local cards show ahead/behind counts against every other local branch; Fetch All refreshes refs and prunes deleted remote branches.
-- [ ] Changes content scrolls when it exceeds the panel height; selecting an unstaged tracked or untracked file shows its working-tree diff.
+- [ ] Changes content scrolls when it exceeds the panel height; selecting an unstaged tracked or untracked file shows a syntax-highlighted working-tree diff with distinct added/removed rows.
 - [ ] History loads the latest 20 commits reachable from the current `HEAD`, and Load more appends the next 20; selecting a commit shows author metadata, message, changed-file summary and patch.
 - [ ] Creating a branch from HEAD or another start point works with and without checkout; rename and upstream selection update the branch list.
 - [ ] Set Upstream checks the selected remote: it uses an existing same-name branch without pushing, or creates and tracks one when absent.

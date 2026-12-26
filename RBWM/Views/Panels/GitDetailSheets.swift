@@ -6,6 +6,7 @@ struct GitFileDiffSheet: View {
   let gitOverridePath: String?
 
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var colorScheme
   @State private var diff: String?
   @State private var errorMessage: String?
   private let service = GitService()
@@ -41,15 +42,12 @@ struct GitFileDiffSheet: View {
             description: Text("The file may have changed since the diff was requested.")
           )
         } else {
-          ScrollView([.horizontal, .vertical]) {
-            Text(diff)
-              .font(.system(.caption, design: .monospaced))
-              .textSelection(.enabled)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .fixedSize(horizontal: true, vertical: false)
-              .padding(8)
-          }
-          .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 10))
+          GitHighlightedDiffView(
+            diff: diff,
+            filePath: entry.path,
+            colorScheme: colorScheme
+          )
+          .clipShape(RoundedRectangle(cornerRadius: 10))
         }
       } else {
         ProgressView("Loading diff…")
@@ -80,6 +78,7 @@ struct GitCommitDetailsSheet: View {
   let gitOverridePath: String?
 
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var colorScheme
   @State private var details: String?
   @State private var errorMessage: String?
   private let service = GitService()
@@ -116,15 +115,12 @@ struct GitCommitDetailsSheet: View {
           description: Text(errorMessage)
         )
       } else if let details {
-        ScrollView([.horizontal, .vertical]) {
-          Text(details)
-            .font(.system(.caption, design: .monospaced))
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(8)
-        }
-        .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 10))
+        GitHighlightedDiffView(
+          diff: details,
+          filePath: nil,
+          colorScheme: colorScheme
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
       } else {
         ProgressView("Loading commit details…")
           .frame(maxWidth: .infinity, maxHeight: .infinity)

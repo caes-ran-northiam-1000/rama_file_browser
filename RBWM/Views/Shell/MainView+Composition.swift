@@ -116,14 +116,17 @@ extension MainView {
                 TabBar(
                     toolbar: browserToolbar(for: current)
                 )
+                .transition(.opacity.combined(with: .move(edge: .top)))
             } else {
                 browserTabSwitcher
                     .frame(width: 210, height: 36, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .frame(height: 44)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .rbwmAnimate(window.showToolbar, using: RBWMMotion.panel)
     }
 
     private func browserMainArea(for current: TabModel) -> some View {
@@ -138,6 +141,7 @@ extension MainView {
                         onDropIntoFavorite: { urls, folder in transfer(urls, into: folder, in: current) }
                     )
                     .frame(width: geometry.size.width * 0.2)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                 }
                 browserContentArea(for: current)
                 if let panel = window.rightPanel {
@@ -149,8 +153,11 @@ extension MainView {
                             onClose: { window.rightPanel = nil }
                         )
                     }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
+            .rbwmAnimate(window.showSidebar, using: RBWMMotion.panel)
+            .rbwmAnimate(window.rightPanel?.rawValue ?? "", using: RBWMMotion.panel)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -110,7 +110,24 @@ final class FileUndoCoordinator: NSObject {
             Task.detached(priority: .userInitiated) {
                 defer { semaphore.signal() }
                 do {
-                    outcome.set(.success(try await registeredOperation.undo()))
+                    let inverse = try await registeredOperation.undo()
+                    let journaledInverse = inverse.withDurableJournalID(journalID)
+                    if let descriptor = journaledInverse.durableDescriptor {
+                        do {
+                            try await DurableOperationStore.shared.upsertUndoEntry(
+                                id: journalID,
+                                label: journaledInverse.label,
+                                descriptor: descriptor,
+                                direction: durableDirection.toggled
+                            )
+                        } catch {
+                            try? await DurableOperationStore.shared.removeUndoEntry(journalID)
+                            NSLog("RBWM durable undo direction could not be saved: %@", error.localizedDescription)
+                        }
+                    } else {
+                        try? await DurableOperationStore.shared.removeUndoEntry(journalID)
+                    }
+                    outcome.set(.success(journaledInverse))
                 } catch {
                     outcome.set(.failure(error.localizedDescription))
                 }

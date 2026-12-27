@@ -245,7 +245,8 @@ extension MainView {
             let result = await fileOperationCenter.runBatchWithByteProgress(
                 title: "Duplicating item",
                 items: [item.url],
-                bytesTotal: estimates[item.url] ?? 0
+                bytesTotal: estimates[item.url] ?? 0,
+                retryFailedItems: false
             ) { url, reportBytes in
                 let (duplicateURL, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url, onBytesCopied: reportBytes)
@@ -876,7 +877,7 @@ extension MainView {
             title: isCopy ? "Copying items to \(folder.lastPathComponent)" : "Moving items",
             items: workItems.map(\.source),
             bytesTotal: bytesTotal,
-            retryFailedItems: durableCopyJob == nil
+            retryFailedItems: false
         ) { url, reportBytes in
             guard let item = itemByPath[url.standardizedFileURL.path] else {
                 throw FileOperationError.failed("The transfer queue lost its planned item.")

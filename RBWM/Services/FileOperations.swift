@@ -26,40 +26,67 @@ enum FileOperationError: Error, Equatable, LocalizedError, Sendable {
 
 /// Samples an operation-owned staging item while FileManager performs a metadata-preserving copy.
 /// The callback receives monotonic byte deltas, not repeated cumulative totals.
-private final class FileCopyProgressMonitor: @unchecked Sendable {
-    private let url: URL
+/// Carries an exact byte delta from Apple's copyfile write callback into the app queue.
+private final class CopyfileProgressContext: @unchecked Sendable {
     private let onBytesCopied: @Sendable (Int64) -> Void
-    private let timer: DispatchSourceTimer
     private let lock = NSLock()
-    private var reportedBytes: Int64 = 0
+    private var copiedBySource: [String: Int64] = [:]
+    private var callbackErrorCode: Int32?
 
-    init(url: URL, onBytesCopied: @escaping @Sendable (Int64) -> Void) {
-        self.url = url
+    init(onBytesCopied: @escaping @Sendable (Int64) -> Void) {
         self.onBytesCopied = onBytesCopied
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        self.timer = timer
-        timer.schedule(deadline: .now() + .milliseconds(250), repeating: .milliseconds(500))
-        timer.setEventHandler { [weak self] in self?.sample() }
-        timer.resume()
     }
 
-    func finish() {
-        timer.cancel()
-        sample()
-    }
-
-    private func sample() {
-        let current = FileTransferEstimator.logicalBytes(at: url)
+    func report(sourcePath: String, cumulativeBytes: Int64) {
+        guard cumulativeBytes >= 0 else { return }
         lock.lock()
-        let delta = max(0, current - reportedBytes)
-        reportedBytes = max(reportedBytes, current)
+        let previous = copiedBySource[sourcePath, default: 0]
+        let delta = cumulativeBytes >= previous
+            ? cumulativeBytes - previous
+            : cumulativeBytes
+        copiedBySource[sourcePath] = cumulativeBytes
         lock.unlock()
         if delta > 0 { onBytesCopied(delta) }
     }
 
-    deinit {
-        timer.cancel()
+    func recordCallbackError(_ code: Int32) {
+        lock.lock()
+        callbackErrorCode = code
+        lock.unlock()
     }
+
+    var errorCode: Int32? {
+        lock.lock()
+        defer { lock.unlock() }
+        return callbackErrorCode
+    }
+}
+
+private let rbwmCopyfileProgressCallback: copyfile_callback_t = {
+    what, stage, state, sourcePath, _, rawContext in
+
+    guard let rawContext else { return COPYFILE_QUIT }
+    let context = Unmanaged<CopyfileProgressContext>
+        .fromOpaque(rawContext)
+        .takeUnretainedValue()
+
+    if stage == COPYFILE_ERR {
+        context.recordCallbackError(errno)
+        return COPYFILE_QUIT
+    }
+
+    guard what == COPYFILE_COPY_DATA, stage == COPYFILE_PROGRESS else {
+        return COPYFILE_CONTINUE
+    }
+
+    var copied: off_t = 0
+    guard copyfile_state_get(state, UInt32(COPYFILE_STATE_COPIED), &copied) == 0 else {
+        return COPYFILE_CONTINUE
+    }
+
+    let path = sourcePath.map { String(cString: $0) } ?? "<unknown-source>"
+    context.report(sourcePath: path, cumulativeBytes: Int64(copied))
+    return COPYFILE_CONTINUE
 }
 
 struct FileOperations: Sendable {
@@ -857,6 +884,58 @@ struct FileOperations: Sendable {
 
     /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
     /// A destination created by another process is never removed when publication loses a race.
+    private static func copyItemWithProgress(
+        _ source: URL,
+        to destination: URL,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void
+    ) throws {
+        guard let state = copyfile_state_alloc() else {
+            throw FileOperationError.failed("macOS could not allocate a file-copy progress state.")
+        }
+        defer { _ = copyfile_state_free(state) }
+
+        let context = CopyfileProgressContext(onBytesCopied: onBytesCopied)
+        let opaqueContext = Unmanaged.passUnretained(context).toOpaque()
+        guard copyfile_state_set(
+            state,
+            UInt32(COPYFILE_STATE_STATUS_CTX),
+            UnsafeRawPointer(opaqueContext)
+        ) == 0 else {
+            throw FileOperationError.failed("macOS could not configure the file-copy progress context.")
+        }
+
+        let callbackPointer = unsafeBitCast(
+            rbwmCopyfileProgressCallback,
+            to: UnsafeRawPointer.self
+        )
+        guard copyfile_state_set(
+            state,
+            UInt32(COPYFILE_STATE_STATUS_CB),
+            callbackPointer
+        ) == 0 else {
+            throw FileOperationError.failed("macOS could not configure the file-copy callback.")
+        }
+
+        // COPYFILE_ALL preserves macOS data and metadata; RECURSIVE covers directory trees,
+        // EXCL prevents an unexpected staging collision from being overwritten, and NOFOLLOW
+        // copies a source symbolic link itself rather than traversing its target.
+        let flags = COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_EXCL | COPYFILE_NOFOLLOW_SRC
+        let result = source.path.withCString { sourcePath in
+            destination.path.withCString { destinationPath in
+                copyfile(sourcePath, destinationPath, state, flags)
+            }
+        }
+        guard result == 0 else {
+            let systemError = errno
+            let code = systemError == ECANCELED
+                ? (context.errorCode ?? systemError)
+                : systemError
+            throw FileOperationError.failed(
+                "Copy failed: \(String(cString: strerror(code)))."
+            )
+        }
+    }
+
     static func copyItemSafely(
         _ source: URL,
         to destination: URL,
@@ -870,14 +949,11 @@ struct FileOperations: Sendable {
         defer { discard(stagingDirectory) }
 
         let stagedItem = stagingDirectory.appendingPathComponent(source.lastPathComponent)
-        let monitor = FileCopyProgressMonitor(url: stagedItem, onBytesCopied: onBytesCopied)
-        do {
-            try FileManager.default.copyItem(at: source, to: stagedItem)
-            monitor.finish()
-        } catch {
-            monitor.finish()
-            throw FileOperationError.failed(error.localizedDescription)
-        }
+        try Self.copyItemWithProgress(
+            source,
+            to: stagedItem,
+            onBytesCopied: onBytesCopied
+        )
         if verify {
             try verifyCopy(source: source, destination: stagedItem)
         }

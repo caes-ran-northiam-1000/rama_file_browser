@@ -18,6 +18,11 @@ enum PersistenceError: Error, Equatable, Sendable {
     case blockedByNewerVersion(String)
 }
 
+enum PersistenceDurability: Sendable {
+    case standard
+    case durable
+}
+
 /// A loaded value, plus a notice the UI can show when saved data was reset.
 struct LoadResult<T: Sendable>: Sendable {
     let value: T
@@ -101,7 +106,11 @@ actor PersistenceStore {
         }
     }
 
-    func save<T: Codable & Sendable>(_ value: T, to name: String) throws {
+    func save<T: Codable & Sendable>(
+        _ value: T,
+        to name: String,
+        durability: PersistenceDurability = .standard
+    ) throws {
         let destination = try fileURL(for: name)
         // A file written by a newer build holds data this build cannot read. Overwriting it would destroy that data.
         if Self.holdsNewerVersion(destination) {
@@ -124,7 +133,9 @@ actor PersistenceStore {
                 [.posixPermissions: 0o600],
                 ofItemAtPath: destination.path
             )
-            try Self.synchronizeFileAndDirectory(destination: destination, directory: directory)
+            if durability == .durable {
+                try Self.synchronizeFileAndDirectory(destination: destination, directory: directory)
+            }
         } catch {
             Self.logger.error("A saved file could not be written")
             throw PersistenceError.writeFailed(name)

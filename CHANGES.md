@@ -182,3 +182,9 @@ Added targeted service/UI/performance test coverage, branch-specific macOS CI, r
 - Animated view-mode and search transitions, sidebar and inspector presence, inspector content switches, sidebar disclosures, Miller-column navigation, selected cards/rows/tabs, Gallery previews and thumbnails, path-bar editing, active filter feedback, Quick Open states, comments editing/replies, Activity History empty/list changes and file-operation progress/banner feedback.
 - Kept large result collections free from per-row insertion choreography to avoid unnecessary movement during bulk directory refreshes.
 - Manual macOS visual, keyboard and Reduce Motion acceptance remains required; implementation is not considered a CI pass until the workflow completes.
+
+## 2026-12-27 — Swift 6 test-target concurrency correction
+
+- Made the Finder-tag test URLs mutable at the call sites that invoke URL's mutating `setResourceValues` API.
+- Replaced the folder-size progress test's captured mutable local with a lock-protected, Sendable recorder, preserving the final-progress assertion without a Swift 6 data-race diagnostic.
+- These changes address the three test-target compiler errors reported by macOS CI run #189. A fresh macOS CI run is still required to establish the result.

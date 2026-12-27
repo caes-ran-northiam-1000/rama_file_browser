@@ -15,7 +15,7 @@ final class FinderTagServiceTests: XCTestCase {
     }
 
     func testTogglePreservesUnrelatedTagsAndCanRemoveOneTag() throws {
-        let file = directory.appendingPathComponent("tagged.txt")
+        var file = directory.appendingPathComponent("tagged.txt")
         try Data("tags".utf8).write(to: file)
         var values = URLResourceValues()
         values.tagNames = ["Green"]
@@ -29,7 +29,7 @@ final class FinderTagServiceTests: XCTestCase {
     }
 
     func testClearRemovesAllFinderTags() throws {
-        let file = directory.appendingPathComponent("clear-tags.txt")
+        var file = directory.appendingPathComponent("clear-tags.txt")
         try Data("tags".utf8).write(to: file)
         var values = URLResourceValues()
         values.tagNames = ["Blue", "Yellow"]

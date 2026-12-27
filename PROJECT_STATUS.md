@@ -125,3 +125,7 @@ SwiftLint cleanup after the latest CI run removed the extra blank lines in the d
 ## alfa duplicate-results view binding correction (2026-12-27)
 
 The duplicate-results sheet now instantiates the extracted `DuplicateGroupsList(groups:)` view directly. This corrects the stale helper-style call left behind by the SwiftUI type-check decomposition. The latest CI run passed lint and reached compilation, then stopped on this unresolved symbol; the next macOS run must verify compilation and tests.
+
+## alfa Swift 6 test-target correction (2026-12-27)
+
+macOS CI run #189 passed strict SwiftLint across 197 files and reached Xcode test-target compilation. It then reported two mutating-URL test errors in `FinderTagServiceTests` and one Swift 6 concurrently-captured mutable-variable error in `FolderSizeServiceTests`. The follow-up source change makes the affected URLs mutable and records progress through a lock-protected Sendable test helper. The next complete macOS CI run must confirm compilation and execute the unit/UI suite; no passing result is inferred from this source correction.

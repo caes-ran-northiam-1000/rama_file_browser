@@ -4,6 +4,23 @@ import XCTest
 
 @testable import RBWM
 
+private final class FolderSizeProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: FolderSizeProgress?
+
+    func set(_ progress: FolderSizeProgress) {
+        lock.lock()
+        stored = progress
+        lock.unlock()
+    }
+
+    func get() -> FolderSizeProgress? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+}
+
 final class FolderSizeServiceTests: XCTestCase {
     private func makeFolder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -22,14 +39,14 @@ final class FolderSizeServiceTests: XCTestCase {
         try Data("world!!".utf8).write(to: child.appendingPathComponent("two.txt"))
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("linked-child"), withDestinationURL: child)
 
-        var finalProgress: FolderSizeProgress?
-        let result = try await FolderSizeService().calculate(root) { finalProgress = $0 }
+        let finalProgress = FolderSizeProgressRecorder()
+        let result = try await FolderSizeService().calculate(root) { finalProgress.set($0) }
         XCTAssertEqual(result.files, 2)
         XCTAssertEqual(result.directories, 1)
         XCTAssertEqual(result.symbolicLinks, 1)
         XCTAssertEqual(result.logicalBytes, Int64(5 + 7 + child.path.utf8.count))
         XCTAssertGreaterThan(result.allocatedBytes, 0)
-        XCTAssertEqual(finalProgress?.visitedEntries, 4)
+        XCTAssertEqual(finalProgress.get()?.visitedEntries, 4)
     }
 
     func testReportsTopFileTypesAndLargestFiles() async throws {

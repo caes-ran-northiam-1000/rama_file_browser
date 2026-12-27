@@ -421,6 +421,8 @@ actor DurableOperationStore {
     private var hasLoaded = false
     private var hasReconciledLaunchState = false
     private var launchReconciliationTask: Task<Void, Error>?
+    private var isJournalAccessLocked = false
+    private var journalAccessWaiters: [CheckedContinuation<Void, Never>] = []
     private var didClaimPresentation = false
 
     init(store: PersistenceStore) {
@@ -428,6 +430,8 @@ actor DurableOperationStore {
     }
 
     func createCopyJob(items: [(source: URL, destinationFolder: URL)]) async throws -> DurableCopyJob {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         guard !items.isEmpty else { throw DurableOperationError.unsupportedOperation }
         var durableItems: [DurableCopyItem] = []
@@ -466,6 +470,8 @@ actor DurableOperationStore {
     }
 
     func markItemInProgress(jobID: UUID, itemID: UUID) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         try mutateItem(jobID: jobID, itemID: itemID) { item in
@@ -476,6 +482,8 @@ actor DurableOperationStore {
     }
 
     func markItemCompleted(jobID: UUID, itemID: UUID, outputURL: URL) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         guard let outputIdentity = FileOperations.identity(of: outputURL) else {
@@ -498,6 +506,8 @@ actor DurableOperationStore {
     /// An item that was active during a crash or failed after its publish boundary is ambiguous.
     /// It is never eligible for automatic replay.
     func markItemNeedsReview(jobID: UUID, itemID: UUID) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         try mutateItem(jobID: jobID, itemID: itemID) { item in
@@ -526,6 +536,8 @@ actor DurableOperationStore {
     }
 
     private func reconcileInterruptedJobs() async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         var changed = false
@@ -554,6 +566,8 @@ actor DurableOperationStore {
     }
 
     func recoverableCopyJobs() async throws -> [DurableCopyJob] {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         return snapshot.copyJobs.filter {
             $0.state != .dismissed && ($0.pendingCount > 0 || $0.needsReviewCount > 0)
@@ -561,6 +575,8 @@ actor DurableOperationStore {
     }
 
     func allUndoEntries() async throws -> [DurableUndoEntry] {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         return snapshot.undoEntries.sorted { $0.updatedAt > $1.updatedAt }
     }
@@ -572,6 +588,8 @@ actor DurableOperationStore {
     }
 
     func dismissCopyJob(_ id: UUID) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         guard let index = snapshot.copyJobs.firstIndex(where: { $0.id == id }) else { return }
@@ -586,6 +604,8 @@ actor DurableOperationStore {
         descriptor: DurableUndoDescriptor,
         direction: DurableUndoDirection
     ) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         let now = Date()
@@ -610,6 +630,8 @@ actor DurableOperationStore {
     }
 
     func removeUndoEntry(_ id: UUID) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         snapshot.undoEntries.removeAll { $0.id == id }
@@ -617,6 +639,8 @@ actor DurableOperationStore {
     }
 
     func beginUndoExecution(_ id: UUID) async throws -> DurableUndoEntry? {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return nil }
@@ -634,6 +658,8 @@ actor DurableOperationStore {
         inverse: DurableUndoDescriptor,
         direction: DurableUndoDirection
     ) async throws -> DurableUndoEntry? {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }),
@@ -649,6 +675,8 @@ actor DurableOperationStore {
     }
 
     func markUndoNeedsReview(_ id: UUID) async throws {
+        await acquireJournalAccess()
+        defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return }
@@ -728,6 +756,27 @@ actor DurableOperationStore {
         for index in snapshot.undoEntries.indices.reversed() where snapshot.undoEntries.count > Self.maximumUndoEntries {
             guard snapshot.undoEntries[index].effectiveExecutionState == .ready else { continue }
             snapshot.undoEntries.remove(at: index)
+        }
+    }
+
+    /// Actor methods are re-entrant across disk awaits. This gate keeps journal mutations
+    /// and their rollback snapshots atomic across independent windows and tasks.
+    private func acquireJournalAccess() async {
+        if !isJournalAccessLocked {
+            isJournalAccessLocked = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            journalAccessWaiters.append(continuation)
+        }
+    }
+
+    private func releaseJournalAccess() {
+        if !journalAccessWaiters.isEmpty {
+            let next = journalAccessWaiters.removeFirst()
+            next.resume()
+        } else {
+            isJournalAccessLocked = false
         }
     }
 

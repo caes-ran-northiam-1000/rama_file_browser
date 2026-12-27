@@ -101,7 +101,7 @@ extension MainView {
                           item.sourceSnapshot?.matches(source.url) == true else {
                         throw DurableOperationError.sourceChanged
                     }
-                    guard item.destinationFolderIdentity.matches(destination.url) else {
+                    guard item.destinationFolderIdentity.matchesStableContainer(destination.url) else {
                         throw DurableOperationError.destinationChanged
                     }
                     validItems.append(PreparedDurableCopyItem(
@@ -177,7 +177,7 @@ extension MainView {
         let matches = await Task.detached(priority: .utility) {
             preparedItem.item.sourceIdentity.matches(preparedItem.source.url)
                 && preparedItem.item.sourceSnapshot?.matches(preparedItem.source.url) == true
-                && preparedItem.item.destinationFolderIdentity.matches(preparedItem.destination.url)
+                && preparedItem.item.destinationFolderIdentity.matchesStableContainer(preparedItem.destination.url)
         }.value
         guard matches else { throw DurableOperationError.sourceChanged }
     }

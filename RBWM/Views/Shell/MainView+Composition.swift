@@ -120,9 +120,13 @@ extension MainView {
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
         }
-.onChange(of: window.workspaceRevision) { _, _ in
+        .onChange(of: window.isDualPaneEnabled) { _, enabled in
+            if !enabled { secondaryToolbarSearchModel = nil }
+        }
+        .onChange(of: window.workspaceRevision) { _, _ in
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
+            secondaryToolbarSearchModel = nil
         }
     }
 
@@ -217,9 +221,34 @@ extension MainView {
                 } label: {
                     Label(side == .primary ? "Primary" : "Secondary", systemImage: "scope")
                 }
-                .buttonStyle(window.activePaneSide == side ? .borderedProminent : .bordered)
+                .buttonStyle(.bordered)
+                .tint(window.activePaneSide == side ? Color.themeAccent : Color.secondary)
                 .controlSize(.small)
                 .accessibilityLabel("Focus \(side == .primary ? "primary" : "secondary") pane")
+                if let otherPane = window.secondaryPane {
+                    let sourcePane = side == .primary ? otherPane : window.activeTab
+                    Menu {
+                        Button("Copy Selected Here", systemImage: "doc.on.doc") {
+                            copyItems(
+                                selectedItems(in: sourcePane).map(\.url),
+                                into: tab,
+                                from: sourcePane
+                            )
+                        }
+                        Button("Move Selected Here", systemImage: "arrowshape.turn.up.right") {
+                            moveItems(
+                                selectedItems(in: sourcePane).map(\.url),
+                                into: tab,
+                                from: sourcePane
+                            )
+                        }
+                    } label: {
+                        Label("Transfer", systemImage: "arrow.left.arrow.right")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .disabled(selectedItems(in: sourcePane).isEmpty || !isLocalFolder(tab))
+                    .help("Copy or move the other pane's selection into this folder")
+                }
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -410,6 +439,8 @@ extension MainView {
         view
             .onChange(of: window.tabs.map(\.snapshot)) { _, _ in window.persistSession() }
             .onChange(of: window.selectedTabID) { _, _ in window.persistSession() }
+            .onChange(of: window.secondaryPane?.snapshot) { _, _ in window.persistSession() }
+            .onChange(of: window.activePaneSide) { _, _ in window.persistSession() }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
                 Task { await refreshComments(for: folderURL(of: selectedTab)) }
             }

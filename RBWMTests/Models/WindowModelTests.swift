@@ -57,7 +57,7 @@ final class WindowModelTests: XCTestCase {
 
         let migratedData = try XCTUnwrap(defaults.data(forKey: key))
         let migrated = try XCTUnwrap(JSONSerialization.jsonObject(with: migratedData) as? [String: Any])
-        XCTAssertEqual(migrated["version"] as? Int, 6)
+        XCTAssertEqual(migrated["version"] as? Int, 7)
         XCTAssertNil(migrated["dualPaneEnabled"])
         XCTAssertNil(migrated["secondaryTabID"])
         XCTAssertNil(migrated["activePane"])
@@ -234,6 +234,70 @@ final class WindowModelTests: XCTestCase {
         XCTAssertNotNil(restored.sessionRecoveryNotice)
         XCTAssertEqual(UserDefaults.standard.data(forKey: recoveryKey), future)
         XCTAssertEqual(restored.tabs.count, 1)
+    }
+
+
+    func testDualPaneRestoresBothLocationsAndActivePane() throws {
+        let sessionID = "dual-pane-\\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+
+        let window = makeWindow(sessionID: sessionID)
+        let primary = window.activeTab
+        primary.navigate(to: .folder(URL(fileURLWithPath: "/tmp/primary-documents")))
+        window.setDualPaneEnabled(true)
+        let secondary = try XCTUnwrap(window.secondaryPane)
+        XCTAssertEqual(window.activeBrowserTab.id, secondary.id)
+        secondary.navigate(to: .folder(URL(fileURLWithPath: "/tmp/secondary-projects")))
+        window.focusPane(.primary)
+        window.persistSession()
+
+        let restored = makeWindow(sessionID: sessionID)
+        let restoredSecondary = try XCTUnwrap(restored.secondaryPane)
+        XCTAssertTrue(restored.isDualPaneEnabled)
+        XCTAssertEqual(restored.activePaneSide, .primary)
+        XCTAssertEqual(restored.activeBrowserTab.id, restored.activeTab.id)
+        XCTAssertEqual(restored.activeTab.location, .folder(URL(fileURLWithPath: "/tmp/primary-documents")))
+        XCTAssertEqual(restoredSecondary.id, secondary.id)
+        XCTAssertEqual(restoredSecondary.location, .folder(URL(fileURLWithPath: "/tmp/secondary-projects")))
+
+        restored.focusPane(.secondary)
+        XCTAssertEqual(restored.activeBrowserTab.id, restoredSecondary.id)
+    }
+
+    func testDisablingDualPaneReturnsFocusToPrimary() {
+        let sessionID = "dual-pane-disable-\\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+
+        let window = makeWindow(sessionID: sessionID)
+        window.setDualPaneEnabled(true)
+        XCTAssertNotNil(window.secondaryPane)
+        window.setDualPaneEnabled(false)
+
+        XCTAssertNil(window.secondaryPane)
+        XCTAssertFalse(window.isDualPaneEnabled)
+        XCTAssertEqual(window.activePaneSide, .primary)
+        XCTAssertEqual(window.activeBrowserTab.id, window.activeTab.id)
+    }
+
+    func testWorkspaceSnapshotPreservesBothPaneLocations() throws {
+        let sessionID = "dual-workspace-\\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+
+        let window = makeWindow(sessionID: sessionID)
+        window.activeTab.navigate(to: .folder(URL(fileURLWithPath: "/tmp/a")))
+        window.setDualPaneEnabled(true)
+        let secondary = try XCTUnwrap(window.secondaryPane)
+        secondary.navigate(to: .folder(URL(fileURLWithPath: "/tmp/b")))
+        window.focusPane(.secondary)
+
+        let workspace = window.makeWorkspaceSnapshot(named: "Two folders")
+        let fresh = makeWindow(sessionID: "fresh-\\(UUID().uuidString)")
+        fresh.restoreWorkspace(workspace)
+
+        XCTAssertTrue(fresh.isDualPaneEnabled)
+        XCTAssertEqual(fresh.activePaneSide, .secondary)
+        XCTAssertEqual(fresh.activeTab.location, .folder(URL(fileURLWithPath: "/tmp/a")))
+        XCTAssertEqual(fresh.secondaryPane?.location, .folder(URL(fileURLWithPath: "/tmp/b")))
     }
 
 }

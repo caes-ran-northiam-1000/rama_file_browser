@@ -603,6 +603,48 @@ extension MainView {
         }
     }
 
+
+    func copyItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
+        guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
+            showErrorMessage("Choose a local folder in the destination pane first.")
+            return
+        }
+        let unique = urls.filter { !FileOperations.isAlreadyInFolder($0, in: destinationFolder) }
+        guard !unique.isEmpty else { return }
+
+        Task {
+            var copied: [URL] = []
+            var undoOperations: [UndoableOperation] = []
+            let result = await fileOperationCenter.runBatch(
+                title: "Copying items to \(destinationFolder.lastPathComponent)",
+                items: unique
+            ) { url in
+                let (destination, undoOperation) = try await Task.detached {
+                    try FileOperations().transferUndoable(url, into: destinationFolder, copy: true)
+                }.value
+                copied.append(destination)
+                undoOperations.append(undoOperation)
+            }
+            registerUndoBatch(undoOperations, action: "Copy")
+            guard !copied.isEmpty else {
+                if let message = result.errorMessage { showErrorMessage(message) }
+                return
+            }
+            recordActivity(.copy, copied.map(\\.lastPathComponent).joined(separator: ", "), at: destinationFolder)
+            postFolderContentsChanged(destinationFolder)
+            await refreshTab(id: destinationTab.id)
+            if let message = result.errorMessage { showErrorMessage(message) }
+        }
+    }
+
+    func moveItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
+        guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
+            showErrorMessage("Choose a local folder in the destination pane first.")
+            return
+        }
+        transfer(urls, into: destinationFolder, in: destinationTab)
+    }
+
     func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (([URL]) -> Void)? = nil) {
         guard !urls.isEmpty else { return }
         var seenPaths = Set<String>()

@@ -100,7 +100,7 @@ extension MainView {
         let primary = window.activeTab
         let secondary = window.secondaryPane
         let primaryFolder = folderURL(of: primary)
-        let secondaryFolder = secondary.flatMap(folderURL(of:))
+        let secondaryFolder = secondary.flatMap { folderURL(of: $0) }
         let key = DirectoryWatchKey(
             primaryTabID: primary.id,
             primaryPath: primaryFolder?.standardizedFileURL.path,
@@ -113,9 +113,9 @@ extension MainView {
                     stopDirectoryWatching()
                     return
                 }
-                startDirectoryWatching(primaryFolder, tabID: primary.id)
-                if let secondary, let secondaryFolder {
-                    startSecondaryDirectoryWatching(secondaryFolder, tabID: secondary.id)
+                startDirectoryWatching(primaryFolder)
+                if let secondaryFolder {
+                    startSecondaryDirectoryWatching(secondaryFolder)
                 } else {
                     stopSecondaryDirectoryWatching()
                 }
@@ -163,18 +163,18 @@ extension MainView {
         if savedPanelWidth > 0 { panelWidth = CGFloat(savedPanelWidth).clamped(to: Metrics.inspectorRange) }
     }
 
-    private func startDirectoryWatching(_ folder: URL, tabID: UUID) {
+    private func startDirectoryWatching(_ folder: URL) {
         directoryWatcher.start(watching: folder) {
             Task {
                 await FileSystemChangeCoordinator.shared.publish(folder, source: "filesystem watcher")
             }
         }
-        startDirectoryPolling(folder, tabID: tabID)
+        startDirectoryPolling(folder)
     }
 
     /// Rechecks small local folders frequently, but backs off on removable and network volumes
     /// to avoid repeatedly touching slow external metadata servers.
-    private func startDirectoryPolling(_ folder: URL, tabID: UUID) {
+    private func startDirectoryPolling(_ folder: URL) {
         directoryPollTask?.cancel()
         directoryPollTask = Task { @MainActor in
             let profile = await DirectoryFingerprint.pollingProfile(for: folder)
@@ -200,7 +200,7 @@ extension MainView {
     }
 
 
-    private func startSecondaryDirectoryWatching(_ folder: URL, tabID: UUID) {
+    private func startSecondaryDirectoryWatching(_ folder: URL) {
         secondaryDirectoryWatcher.start(watching: folder) {
             Task {
                 await FileSystemChangeCoordinator.shared.publish(folder, source: "secondary-pane watcher")

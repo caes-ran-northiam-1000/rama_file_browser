@@ -160,8 +160,13 @@ extension MainView {
     }
 
     func refreshTab(id: UUID) async {
-        guard let tab = window.tabs.first(where: { $0.id == id }) else { return }
+        guard let tab = window.tab(withID: id) else { return }
         await load(tab, recordRecent: false)
+    }
+
+    func isLocalFolder(_ tab: TabModel) -> Bool {
+        if case .folder = tab.location { return true }
+        return false
     }
 
     func selectedItems(in tab: TabModel) -> [FileItem] {

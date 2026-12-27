@@ -221,6 +221,18 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         outputName: String,
         expectedIdentity: PersistedFileIdentity
     )
+    case restoreBinnedItem(
+        binItem: FileAccessBookmark,
+        originalParent: FileAccessBookmark,
+        originalParentIdentity: PersistedFileIdentity,
+        originalName: String,
+        expectedIdentity: PersistedFileIdentity
+    )
+    case trashItem(
+        item: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        expectedIdentity: PersistedFileIdentity
+    )
     case grouped([DurableUndoDescriptor])
 
     static func rename(item url: URL, targetName: String, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
@@ -247,6 +259,33 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
             targetParent: parentBookmark,
             targetParentIdentity: PersistedFileIdentity(parentIdentity),
             targetName: alternateURL.lastPathComponent,
+            expectedIdentity: PersistedFileIdentity(expectedIdentity)
+        )
+    }
+
+    static func restoreBinnedItem(binItemURL: URL, to originalURL: URL) -> DurableUndoDescriptor? {
+        let parentURL = originalURL.deletingLastPathComponent()
+        guard let expectedIdentity = FileOperations.identity(of: binItemURL),
+              let parentIdentity = FileOperations.identity(of: parentURL),
+              let binBookmark = try? FileAccessBookmark.capture(binItemURL),
+              let parentBookmark = try? FileAccessBookmark.capture(parentURL) else { return nil }
+        return .restoreBinnedItem(
+            binItem: binBookmark,
+            originalParent: parentBookmark,
+            originalParentIdentity: PersistedFileIdentity(parentIdentity),
+            originalName: originalURL.lastPathComponent,
+            expectedIdentity: PersistedFileIdentity(expectedIdentity)
+        )
+    }
+
+    static func trashItem(_ url: URL) -> DurableUndoDescriptor? {
+        let parentURL = url.deletingLastPathComponent()
+        guard let expectedIdentity = FileOperations.identity(of: url),
+              let parentIdentity = FileOperations.identity(of: parentURL),
+              let itemBookmark = try? FileAccessBookmark.capture(url) else { return nil }
+        return .trashItem(
+            item: itemBookmark,
+            parentIdentity: PersistedFileIdentity(parentIdentity),
             expectedIdentity: PersistedFileIdentity(expectedIdentity)
         )
     }
@@ -638,6 +677,22 @@ enum DurableUndoExecutor {
                 outputName: name,
                 expectedIdentity: identity
             )
+        case .restoreBinnedItem(
+            let binItem, let parent, let parentIdentity, let name, let expectedIdentity
+        ):
+            return try applyRestoreBinnedItem(
+                binItem,
+                originalParent: parent,
+                originalParentIdentity: parentIdentity,
+                originalName: name,
+                expectedIdentity: expectedIdentity
+            )
+        case .trashItem(let item, let parentIdentity, let expectedIdentity):
+            return try applyTrashItem(
+                item,
+                parentIdentity: parentIdentity,
+                expectedIdentity: expectedIdentity
+            )
         case .grouped(let descriptors):
             return try applyGrouped(descriptors)
         }
@@ -775,6 +830,59 @@ enum DurableUndoExecutor {
         )
     }
 
+    private static func applyRestoreBinnedItem(
+        _ binBookmark: FileAccessBookmark,
+        originalParent: FileAccessBookmark,
+        originalParentIdentity: PersistedFileIdentity,
+        originalName: String,
+        expectedIdentity: PersistedFileIdentity
+    ) throws -> DurableUndoDescriptor {
+        let binAccess = try binBookmark.resolve()
+        let parentAccess = try originalParent.resolve()
+        guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
+        guard originalParentIdentity.matches(parentAccess.url) else {
+            throw DurableOperationError.destinationChanged
+        }
+        let destination = parentAccess.url.appendingPathComponent(originalName)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw DurableOperationError.destinationOccupied
+        }
+        try FileOperations().restoreFromBin(binAccess.url, to: destination)
+        guard let restoredIdentity = FileOperations.identity(of: destination),
+              let restoredBookmark = try? FileAccessBookmark.capture(destination) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .trashItem(
+            item: restoredBookmark,
+            parentIdentity: originalParentIdentity,
+            expectedIdentity: PersistedFileIdentity(restoredIdentity)
+        )
+    }
+
+    private static func applyTrashItem(
+        _ itemBookmark: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        expectedIdentity: PersistedFileIdentity
+    ) throws -> DurableUndoDescriptor {
+        let itemAccess = try itemBookmark.resolve()
+        guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
+        let parentURL = itemAccess.url.deletingLastPathComponent()
+        guard parentIdentity.matches(parentURL) else { throw DurableOperationError.destinationChanged }
+        guard let binURL = try FileOperations().trash(itemAccess.url),
+              let binIdentity = FileOperations.identity(of: binURL),
+              let binBookmark = try? FileAccessBookmark.capture(binURL),
+              let parentBookmark = try? FileAccessBookmark.capture(parentURL) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .restoreBinnedItem(
+            binItem: binBookmark,
+            originalParent: parentBookmark,
+            originalParentIdentity: parentIdentity,
+            originalName: itemAccess.url.lastPathComponent,
+            expectedIdentity: PersistedFileIdentity(binIdentity)
+        )
+    }
+
     private static func applyGrouped(_ descriptors: [DurableUndoDescriptor]) throws -> DurableUndoDescriptor {
         var inverses: [DurableUndoDescriptor] = []
         do {
@@ -787,6 +895,6 @@ enum DurableUndoExecutor {
             }
             throw error
         }
-        return .grouped(inverses.reversed())
+        return .grouped(Array(inverses.reversed()))
     }
 }

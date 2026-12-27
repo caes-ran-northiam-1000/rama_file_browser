@@ -1,5 +1,9 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Duplicate-results view binding
+
+- Updated the duplicate-results sheet to instantiate the extracted `DuplicateGroupsList` component using its `groups` input, correcting the unresolved helper reference reported by CI.
+
 ## 2026-12-27 — Lint cleanup
 
 - Removed the two extra blank-line violations detected by SwiftLint in the duplicate-results view and safe destination-name helper.

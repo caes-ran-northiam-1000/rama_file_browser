@@ -120,3 +120,8 @@ Generated destinations for duplicate, compress, copy/move and new text-file oper
 
 
 SwiftLint cleanup after the latest CI run removed the extra blank lines in the duplicate-results view components and destination-name helper. The latest CI attempt stopped at SwiftLint before compiling or running tests; the next run is needed for full validation.
+
+
+## alfa duplicate-results view binding correction (2026-12-27)
+
+The duplicate-results sheet now instantiates the extracted `DuplicateGroupsList(groups:)` view directly. This corrects the stale helper-style call left behind by the SwiftUI type-check decomposition. The latest CI run passed lint and reached compilation, then stopped on this unresolved symbol; the next macOS run must verify compilation and tests.

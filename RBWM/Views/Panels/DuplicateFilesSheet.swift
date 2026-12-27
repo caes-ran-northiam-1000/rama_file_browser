@@ -74,7 +74,7 @@ struct DuplicateFilesSheet: View {
                         description: Text("Files are compared by size and SHA-256 content, not by name.")
                     )
                 } else {
-                    duplicateGroupsList(result.groups)
+                    DuplicateGroupsList(groups: result.groups)
                 }
             }
             Spacer(minLength: 0)

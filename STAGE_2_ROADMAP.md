@@ -55,13 +55,20 @@ Branch 1000 adds dual-pane navigation and session persistence, indexed directory
 
 Branch `1000` now contains source implementation for an application-wide FIFO job queue, native write-confirmed byte progress for staged transfers, one shared in-memory UndoManager across browser windows, reviewed copy/move conflicts, Bin-preserving replacement undo/redo, compatible folder merge, retry of failed transfer items and launch-time interrupted-history reconciliation.
 
-The distinction between current-session coordination and restart durability is intentional. The queue and undo stack are in memory; the persisted history stores only privacy-bounded progress metadata and changes unfinished records to Interrupted on launch. It cannot reconstruct or automatically resume arbitrary closures. A restart-safe typed job journal, bookmark/identity revalidation and explicit recovery UI remain P0 follow-up work.
+The distinction between current-session coordination and restart durability is intentional. The queue and native UndoManager stack remain in memory; the typed recovery sidecar persists only allow-listed work and inverse descriptors. It can resume untouched pending items from eligible simple copy batches and replay supported inverses after explicit user action, but it does not reconstruct arbitrary closures or the full queue.
 
 Do not close the verification gate until the macOS 27 / Xcode 27 workflow completes successfully and interactive checks cover cross-window execution/undo, byte progress, retries, conflict choices, replacement races, real-volume moves, VoiceOver, keyboard-only operation and performance at 10k/50k items.
 
 
 ## Restart-aware operations follow-through (2026-12-28)
 
-A separate typed, allow-listed journal stores bookmarks and filesystem identities for eligible simple copy jobs and supported persistent inverses. After relaunch, only untouched pending items in keep-both copy batches are eligible for resume; in-flight, changed, stale-bookmark or ambiguous items are marked Needs review. Persistent Undo/Redo entries cover identity-checked rename, move and copy operations and update their direction in the native undo/redo lifecycle. Replacement, recursive merge, Trash and operations with non-serializable comments/color composites are intentionally excluded from persistent undo until their complete inverses can be described and applied transactionally.
+Branch `1000` now contains the following restart-aware protections in source:
 
-The app-wide FIFO queue and native UndoManager stack remain session-local. The persistent journal does not serialize closures or promise arbitrary process-level replay.
+- A typed, allow-listed journal stores source/destination bookmarks, source-tree metadata fingerprints and filesystem identities for eligible simple keep-both copy batches. Only untouched pending items can resume; an item that was in flight, changed, lost access or has an ambiguous publish result becomes Needs review.
+- Persistent inverse descriptors cover rename, move, copy, Trash and supported file replacement. Replacement is a grouped transaction; both runtime and persisted grouped inverses execute in reverse order.
+- Persistent Undo/Redo saves an `applying` intent before filesystem mutation. Its new inverse and direction are saved only after success. An interrupted or failed transition becomes review-only rather than being applied twice.
+- Parent-folder verification uses stable object identity, not mutable directory timestamps/size. Copy recovery additionally checks a full source-tree metadata fingerprint before and after work.
+- Corrupt or newer-schema durable journals fail closed and are not overwritten with empty defaults. Active/pending copy jobs are not evicted to satisfy the nominal history cap.
+- Launch reconciliation is guarded once per process, so opening another window cannot mark live operations interrupted. The recovery UI exposes a safe dismiss action for review-only records after manual inspection.
+
+The app-wide FIFO queue and native UndoManager stack remain session-local. Recursive folder merge and operations containing non-serializable folder-comment/color composites remain session-only. The current macOS CI run and manual crash-injection, real-volume, VoiceOver, keyboard-only, SFTP and 10k/50k performance acceptance are still required; source tests have not been counted as passing results.

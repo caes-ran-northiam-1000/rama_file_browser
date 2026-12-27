@@ -65,12 +65,11 @@ final class DirectoryPresentationIndexTests: XCTestCase {
     }
 }
 
-
 @MainActor
 final class TabModelDirectoryBatchTests: XCTestCase {
     func testInsertionBatchesAppendAndChangedEntriesUpdateInPlace() throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rbwm-tab-batches-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("rbwm-tab-batches-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -86,7 +85,7 @@ final class TabModelDirectoryBatchTests: XCTestCase {
 
         let second = try FileItem(url: secondURL)
         tab.appendItems([second, first])
-        XCTAssertEqual(tab.items.map(\\.name), ["first.txt", "second.txt"])
+        XCTAssertEqual(tab.items.map(\.name), ["first.txt", "second.txt"])
         XCTAssertEqual(tab.appendedItemRange, 1..<2)
 
         try Data("first file updated".utf8).write(to: firstURL)
@@ -95,7 +94,7 @@ final class TabModelDirectoryBatchTests: XCTestCase {
 
         XCTAssertEqual(tab.items.count, 2)
         XCTAssertEqual(tab.items[0].size, 18)
-        XCTAssertEqual(tab.items.map(\\.name), ["first.txt", "second.txt"])
+        XCTAssertEqual(tab.items.map(\.name), ["first.txt", "second.txt"])
         XCTAssertNil(tab.appendedItemRange)
     }
 }

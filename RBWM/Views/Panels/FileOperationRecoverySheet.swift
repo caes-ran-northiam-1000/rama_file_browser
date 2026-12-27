@@ -123,10 +123,19 @@ struct FileOperationRecoverySheet: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(entry.direction == .undo ? "Undo" : "Redo") {
-                        onApplyUndo(entry)
+                    if entry.effectiveExecutionState == .ready {
+                        Button(entry.direction == .undo ? "Undo" : "Redo") {
+                            onApplyUndo(entry)
+                        }
+                        .buttonStyle(.bordered)
+                    } else {
+                        Label(
+                            entry.effectiveExecutionState == .applying ? "Interrupted — review required" : "Review required",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                     }
-                    .buttonStyle(.bordered)
                 }
                 .padding(11)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))

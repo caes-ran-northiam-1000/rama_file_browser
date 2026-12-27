@@ -144,4 +144,52 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertEqual(entries.first?.descriptor, descriptor)
         XCTAssertEqual(entries.first?.direction, .undo)
     }
+ 
+    func testDurableMoveDescriptorSupportsUndoAndRedo() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceFolder = directory.appendingPathComponent("source", isDirectory: true)
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let source = try write("move.txt", in: sourceFolder, contents: "move payload")
+
+        let (moved, operation) = try FileOperations().transferUndoable(source, into: destinationFolder, copy: false)
+        let descriptor = try XCTUnwrap(operation.durableDescriptor)
+        let redo = try DurableUndoExecutor.apply(descriptor)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: moved.path))
+
+        _ = try DurableUndoExecutor.apply(redo)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try String(contentsOf: moved, encoding: .utf8), "move payload")
+    }
+
+    func testPersistentUndoReturnsAndStoresTheRedoDirection() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try write("before.txt", in: directory, contents: "data")
+        let renamed = try FileOperations().rename(original, to: "after.txt")
+        let identity = try XCTUnwrap(FileOperations.identity(of: renamed))
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.rename(item: renamed, targetName: "before.txt", expectedIdentity: identity)
+        )
+        let id = UUID()
+        let store = DurableOperationStore(store: PersistenceStore(directory: directory))
+        try await store.upsertUndoEntry(id: id, label: "Rename", descriptor: descriptor, direction: .undo)
+
+        let updated = try XCTUnwrap(try await store.applyPersistentUndo(id))
+        XCTAssertEqual(updated.direction, .redo)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
+
+        let reopened = DurableOperationStore(store: PersistenceStore(directory: directory))
+        let entries = try await reopened.allUndoEntries()
+        XCTAssertEqual(entries.first?.id, id)
+        XCTAssertEqual(entries.first?.direction, .redo)
+
+        _ = try await reopened.applyPersistentUndo(id)
+        XCTAssertEqual(try String(contentsOf: renamed, encoding: .utf8), "data")
+    }
+
 }

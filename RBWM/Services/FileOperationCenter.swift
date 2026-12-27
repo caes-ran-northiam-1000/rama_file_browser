@@ -53,13 +53,17 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
 @MainActor @Observable
 final class FileOperationCenter {
     static let shared = FileOperationCenter()
-    private struct PendingBatch {
+    private struct BatchRequest {
         let title: String
         let items: [URL]
         let operation: @MainActor (URL) async throws -> Void
         let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
         let bytesTotalOverride: Int64?
         let allowsRetry: Bool
+    }
+
+    private struct PendingBatch {
+        let request: BatchRequest
         let continuation: CheckedContinuation<FileOperationProgress, Never>
     }
 
@@ -83,14 +87,14 @@ final class FileOperationCenter {
         guard let retryBatch else { return }
         self.retryBatch = nil
         Task {
-            _ = await enqueue(
+            _ = await enqueue(BatchRequest(
                 title: "Retrying \(retryBatch.title)",
                 items: retryBatch.items,
                 operation: retryBatch.operation,
                 byteOperation: retryBatch.byteOperation,
                 bytesTotalOverride: nil,
                 allowsRetry: true
-            )
+            ))
         }
     }
 
@@ -100,14 +104,14 @@ final class FileOperationCenter {
         items: [URL],
         operation: @escaping @MainActor (URL) async throws -> Void
     ) async -> FileOperationProgress {
-        await enqueue(
+        await enqueue(BatchRequest(
             title: title,
             items: items,
             operation: operation,
             byteOperation: nil,
             bytesTotalOverride: nil,
             allowsRetry: false
-        )
+        ))
     }
 
     /// Enqueues a transfer that reports positive byte deltas while its staged copy is in progress.
@@ -118,34 +122,19 @@ final class FileOperationCenter {
         retryFailedItems: Bool = true,
         operation: @escaping @MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void
     ) async -> FileOperationProgress {
-        await enqueue(
+        await enqueue(BatchRequest(
             title: title,
             items: items,
             operation: { _ in },
             byteOperation: operation,
             bytesTotalOverride: max(0, bytesTotal),
             allowsRetry: retryFailedItems
-        )
+        ))
     }
 
-    private func enqueue(
-        title: String,
-        items: [URL],
-        operation: @escaping @MainActor (URL) async throws -> Void,
-        byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?,
-        bytesTotalOverride: Int64?,
-        allowsRetry: Bool
-    ) async -> FileOperationProgress {
+    private func enqueue(_ request: BatchRequest) async -> FileOperationProgress {
         await withCheckedContinuation { continuation in
-            pending.append(PendingBatch(
-                title: title,
-                items: items,
-                operation: operation,
-                byteOperation: byteOperation,
-                bytesTotalOverride: bytesTotalOverride,
-                allowsRetry: allowsRetry,
-                continuation: continuation
-            ))
+            pending.append(PendingBatch(request: request, continuation: continuation))
             refreshQueuedTitles()
             guard !isDrainingQueue else { return }
             isDrainingQueue = true
@@ -154,21 +143,14 @@ final class FileOperationCenter {
     }
 
     private func refreshQueuedTitles() {
-        queuedTitles = pending.map(\.title)
+        queuedTitles = pending.map(\.request.title)
     }
 
     private func drainQueue() async {
         while !pending.isEmpty {
             let batch = pending.removeFirst()
             refreshQueuedTitles()
-            let result = await executeBatch(
-                title: batch.title,
-                items: batch.items,
-                operation: batch.operation,
-                byteOperation: batch.byteOperation,
-                bytesTotalOverride: batch.bytesTotalOverride,
-                allowsRetry: batch.allowsRetry
-            )
+            let result = await executeBatch(batch.request)
             batch.continuation.resume(returning: result)
         }
         isDrainingQueue = false
@@ -220,37 +202,30 @@ final class FileOperationCenter {
         var failedItemCount: Int = 0
     }
 
-    private func executeBatch(
-        title: String,
-        items: [URL],
-        operation: @MainActor (URL) async throws -> Void,
-        byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?,
-        bytesTotalOverride: Int64?,
-        allowsRetry: Bool
-    ) async -> FileOperationProgress {
+    private func executeBatch(_ request: BatchRequest) async -> FileOperationProgress {
         let id = UUID()
         let startedAt = Date()
-        if !title.hasPrefix("Retrying ") { retryBatch = nil }
+        if !request.title.hasPrefix("Retrying ") { retryBatch = nil }
         cancellationRequested = false
         pauseRequested = false
         resumeWaiter = nil
 
         let preparation = await prepareBatch(
             id: id,
-            title: title,
-            items: items,
+            title: request.title,
+            items: request.items,
             startedAt: startedAt,
-            bytesTotalOverride: bytesTotalOverride
+            bytesTotalOverride: request.bytesTotalOverride
         )
         let context = BatchContext(
             id: id,
-            title: title,
-            items: items,
-            operation: operation,
+            title: request.title,
+            items: request.items,
+            operation: request.operation,
             preparation: preparation,
             startedAt: startedAt,
-            byteOperation: byteOperation,
-            allowsRetry: allowsRetry
+            byteOperation: request.byteOperation,
+            allowsRetry: request.allowsRetry
         )
         let outcome = await processItems(context)
         return finishBatch(context, outcome: outcome)

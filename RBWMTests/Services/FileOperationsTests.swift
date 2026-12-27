@@ -442,7 +442,7 @@ final class FileOperationsTests: XCTestCase {
 
         let redo = try await undo.undo()
         XCTAssertEqual(try String(contentsOf: previous, encoding: .utf8), "previous contents")
-        XCTAssertFalse(FileManager.default.contents(atPath: destination.path).map { !$0.isEmpty } ?? false)
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "previous contents")
 
         let nextUndo = try await redo.undo()
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")

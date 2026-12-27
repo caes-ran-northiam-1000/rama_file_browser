@@ -925,6 +925,11 @@ extension MainView {
         onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
     ) async throws -> UndoableOperation {
         let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
+        let replacedDestination = folder.appendingPathComponent(url.lastPathComponent)
+        let colorRoots = resolution == .replace ? [url, replacedDestination] : []
+        let previousColors = resolution == .replace
+            ? FolderColorStore.shared.snapshotSubtrees(at: colorRoots)
+            : nil
         let (destination, fileUndo) = try await Task.detached {
             if resolution == .replace {
                 guard let conflict,
@@ -956,7 +961,15 @@ extension MainView {
         )
         let colorMoves = [FolderColorPathMove(source: url, destination: destination)]
         FolderColorStore.shared.remapSubtrees(colorMoves)
-        let colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
+        let colorUndo: UndoableOperation
+        if let previousColors {
+            colorUndo = FolderColorStore.shared.subtreeRestorationUndoCommand(
+                at: colorRoots,
+                restoring: previousColors
+            )
+        } else {
+            colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
+        }
         let undoOperation = UndoableOperation.grouped(
             label: fileAndCommentsUndo.label,
             operations: [fileAndCommentsUndo, colorUndo]

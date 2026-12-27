@@ -144,6 +144,41 @@ final class FolderColorStore {
         NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: nil)
     }
 
+    /// Captures app-local labels at the supplied roots and all their descendants.
+    func snapshotSubtrees(at urls: [URL]) -> [String: FolderColor] {
+        let roots = urls.map { $0.standardizedFileURL.path }
+        return colors.filter { path, _ in
+            roots.contains { root in
+                path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+            }
+        }
+    }
+
+    /// Restores only the supplied paths, preserving unrelated folder labels changed after the move.
+    func subtreeRestorationUndoCommand(
+        at urls: [URL],
+        restoring snapshot: [String: FolderColor]
+    ) -> UndoableOperation {
+        UndoableOperation(label: "Folder Color") {
+            let current = await self.snapshotSubtrees(at: urls)
+            await self.restoreSubtrees(at: urls, from: snapshot)
+            return await self.subtreeRestorationUndoCommand(at: urls, restoring: current)
+        }
+    }
+
+    private func restoreSubtrees(at urls: [URL], from snapshot: [String: FolderColor]) {
+        let roots = urls.map { $0.standardizedFileURL.path }
+        let removed = colors.keys.filter { path in
+            roots.contains { root in
+                path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+            }
+        }
+        removed.forEach { colors.removeValue(forKey: $0) }
+        snapshot.forEach { colors[$0.key] = $0.value }
+        persist()
+        NotificationCenter.default.post(name: .rbwmFolderColorsChanged, object: nil)
+    }
+
     /// Creates an inverse for duplicated folder labels: undo removes the copied labels; redo restores them.
     func copyUndoCommand(copies: [FolderColorPathMove]) -> UndoableOperation {
         copyUndoCommand(copies: copies, removesCopiedLabels: true)

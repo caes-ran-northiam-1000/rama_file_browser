@@ -135,7 +135,7 @@ actor PersistenceStore {
     /// a successful durable save. Atomic rename protects readers from partial JSON; fsync
     /// additionally asks the filesystem to commit both file data and the directory entry.
     private static func synchronizeFileAndDirectory(destination: URL, directory: URL) throws {
-        let fileDescriptor = destination.path.withCString { open($0, O_RDONLY) }
+        let fileDescriptor = destination.path.withCString { open($0, O_RDWR) }
         guard fileDescriptor >= 0 else {
             throw PersistenceError.writeFailed(destination.lastPathComponent)
         }

@@ -842,7 +842,7 @@ actor DurableOperationStore {
 
     private func saveOrRollback(to previousSnapshot: DurableOperationStoreSnapshot) async throws {
         do {
-            try await store.save(snapshot, to: Self.fileName)
+            try await store.save(snapshot, to: Self.fileName, durability: .durable)
         } catch {
             snapshot = previousSnapshot
             throw error

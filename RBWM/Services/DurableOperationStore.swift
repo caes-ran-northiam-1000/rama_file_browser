@@ -164,11 +164,11 @@ struct DurableCopyJob: Codable, Equatable, Identifiable, Sendable {
     var items: [DurableCopyItem]
 
     var pendingCount: Int {
-        items.filter { $0.state == .pending || $0.state == .failed }.count
+        items.filter { $0.state == .pending }.count
     }
 
     var needsReviewCount: Int {
-        items.filter { $0.state == .needsReview }.count
+        items.filter { $0.state == .needsReview || $0.state == .failed }.count
     }
 
     var completedCount: Int {
@@ -350,8 +350,14 @@ actor DurableOperationStore {
     }
 
     func markItemFailed(jobID: UUID, itemID: UUID) async throws {
+        try await markItemNeedsReview(jobID: jobID, itemID: itemID)
+    }
+
+    /// An item that was active during a crash or failed after its publish boundary is ambiguous.
+    /// It is never eligible for automatic replay.
+    func markItemNeedsReview(jobID: UUID, itemID: UUID) async throws {
         try await mutateItem(jobID: jobID, itemID: itemID) { item in
-            item.state = .failed
+            item.state = .needsReview
         }
         updateJobState(jobID, to: .interrupted)
         try await save()
@@ -475,6 +481,8 @@ actor DurableOperationStore {
         let items = snapshot.copyJobs[index].items
         if items.allSatisfy({ $0.state == .completed }) {
             snapshot.copyJobs[index].state = .completed
+        } else if items.allSatisfy({ $0.state == .completed || $0.state == .needsReview || $0.state == .failed }) {
+            snapshot.copyJobs[index].state = .interrupted
         } else {
             snapshot.copyJobs[index].state = .running
         }

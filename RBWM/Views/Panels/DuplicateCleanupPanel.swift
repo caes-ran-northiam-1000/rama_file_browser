@@ -210,6 +210,9 @@ struct DuplicateCleanupPanel: View {
     }
 
     private func confirmationDialogContent() -> some View {
-        Text("Only the explicitly selected duplicate files will be moved to the Bin. The retained copy is never touched, and every selected file is revalidated before the operation.")
+        Text(
+            "Only explicitly selected duplicates will be moved to the Bin. The retained copy is never touched. " +
+            "Each selected file is revalidated before the operation."
+        )
     }
 }

@@ -69,6 +69,7 @@ enum DurableOperationError: Error, LocalizedError, Equatable {
     case itemChanged
     case destinationOccupied
     case unsupportedOperation
+    case undoNeedsReview
 
     var errorDescription: String? {
         switch self {
@@ -86,6 +87,8 @@ enum DurableOperationError: Error, LocalizedError, Equatable {
             "The original destination is occupied. No existing item was overwritten."
         case .unsupportedOperation:
             "This operation does not have a safe restart-persistent inverse."
+        case .undoNeedsReview:
+            "This undo operation was interrupted or previously failed. Review the filesystem before trying it again."
         }
     }
 }
@@ -149,6 +152,7 @@ struct DurableCopyItem: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let sourceBookmark: FileAccessBookmark
     let sourceIdentity: PersistedFileIdentity
+    let sourceSnapshot: PersistedFileOperationSnapshot?
     let destinationFolderBookmark: FileAccessBookmark
     let destinationFolderIdentity: PersistedFileIdentity
     var state: DurableCopyItemState
@@ -273,6 +277,12 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
     }
 }
 
+enum DurableUndoExecutionState: String, Codable, Equatable, Sendable {
+    case ready
+    case applying
+    case needsReview
+}
+
 struct DurableUndoEntry: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let label: String
@@ -280,6 +290,12 @@ struct DurableUndoEntry: Codable, Equatable, Identifiable, Sendable {
     var descriptor: DurableUndoDescriptor
     let createdAt: Date
     var updatedAt: Date
+    // Optional to keep journals written by earlier versions decodable.
+    var executionState: DurableUndoExecutionState?
+
+    var effectiveExecutionState: DurableUndoExecutionState {
+        executionState ?? .ready
+    }
 }
 
 private struct DurableOperationStoreSnapshot: Codable, Sendable {
@@ -310,6 +326,7 @@ actor DurableOperationStore {
         durableItems.reserveCapacity(items.count)
         for item in items {
             guard let sourceIdentity = FileOperations.identity(of: item.source),
+                  let sourceSnapshot = FileOperations.operationSnapshot(of: item.source),
                   let destinationIdentity = FileOperations.identity(of: item.destinationFolder) else {
                 throw DurableOperationError.accessUnavailable
             }
@@ -317,6 +334,7 @@ actor DurableOperationStore {
                 id: UUID(),
                 sourceBookmark: try FileAccessBookmark.capture(item.source),
                 sourceIdentity: PersistedFileIdentity(sourceIdentity),
+                sourceSnapshot: PersistedFileOperationSnapshot(sourceSnapshot),
                 destinationFolderBookmark: try FileAccessBookmark.capture(item.destinationFolder),
                 destinationFolderIdentity: PersistedFileIdentity(destinationIdentity),
                 state: .pending,
@@ -333,9 +351,7 @@ actor DurableOperationStore {
             items: durableItems
         )
         snapshot.copyJobs.insert(job, at: 0)
-        if snapshot.copyJobs.count > Self.maximumCopyJobs {
-            snapshot.copyJobs = Array(snapshot.copyJobs.prefix(Self.maximumCopyJobs))
-        }
+        pruneTerminalCopyJobs()
         try await save()
         return job
     }
@@ -349,12 +365,14 @@ actor DurableOperationStore {
     }
 
     func markItemCompleted(jobID: UUID, itemID: UUID, outputURL: URL) async throws {
-        let outputBookmark = try? FileAccessBookmark.capture(outputURL)
-        let outputIdentity = FileOperations.identity(of: outputURL).map(PersistedFileIdentity.init)
+        guard let outputIdentity = FileOperations.identity(of: outputURL) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        let outputBookmark = try FileAccessBookmark.capture(outputURL)
         try await mutateItem(jobID: jobID, itemID: itemID) { item in
             item.state = .completed
             item.outputBookmark = outputBookmark
-            item.outputIdentity = outputIdentity
+            item.outputIdentity = PersistedFileIdentity(outputIdentity)
         }
         updateJobCompletion(jobID)
         try await save()
@@ -391,6 +409,11 @@ actor DurableOperationStore {
             }
             job.updatedAt = Date()
             snapshot.copyJobs[jobIndex] = job
+            changed = true
+        }
+        for index in snapshot.undoEntries.indices where snapshot.undoEntries[index].effectiveExecutionState == .applying {
+            snapshot.undoEntries[index].executionState = .needsReview
+            snapshot.undoEntries[index].updatedAt = Date()
             changed = true
         }
         if changed { try await save() }
@@ -442,7 +465,8 @@ actor DurableOperationStore {
                 direction: direction,
                 descriptor: descriptor,
                 createdAt: now,
-                updatedAt: now
+                updatedAt: now,
+                executionState: .ready
             ), at: 0)
         }
         if snapshot.undoEntries.count > Self.maximumUndoEntries {
@@ -457,16 +481,53 @@ actor DurableOperationStore {
         try await save()
     }
 
-    func applyPersistentUndo(_ id: UUID) async throws -> DurableUndoEntry? {
+    func beginUndoExecution(_ id: UUID) async throws -> DurableUndoEntry? {
         try await load()
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return nil }
-        let entry = snapshot.undoEntries[index]
-        let inverse = try DurableUndoExecutor.apply(entry.descriptor)
-        snapshot.undoEntries[index].descriptor = inverse
-        snapshot.undoEntries[index].direction = entry.direction.toggled
+        guard snapshot.undoEntries[index].effectiveExecutionState == .ready else {
+            throw DurableOperationError.undoNeedsReview
+        }
+        snapshot.undoEntries[index].executionState = .applying
         snapshot.undoEntries[index].updatedAt = Date()
         try await save()
         return snapshot.undoEntries[index]
+    }
+
+    func completeUndoExecution(
+        _ id: UUID,
+        inverse: DurableUndoDescriptor,
+        direction: DurableUndoDirection
+    ) async throws -> DurableUndoEntry? {
+        try await load()
+        guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }),
+              snapshot.undoEntries[index].effectiveExecutionState == .applying else {
+            throw DurableOperationError.undoNeedsReview
+        }
+        snapshot.undoEntries[index].descriptor = inverse
+        snapshot.undoEntries[index].direction = direction
+        snapshot.undoEntries[index].executionState = .ready
+        snapshot.undoEntries[index].updatedAt = Date()
+        try await save()
+        return snapshot.undoEntries[index]
+    }
+
+    func markUndoNeedsReview(_ id: UUID) async throws {
+        try await load()
+        guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return }
+        snapshot.undoEntries[index].executionState = .needsReview
+        snapshot.undoEntries[index].updatedAt = Date()
+        try await save()
+    }
+
+    func applyPersistentUndo(_ id: UUID) async throws -> DurableUndoEntry? {
+        guard let entry = try await beginUndoExecution(id) else { return nil }
+        do {
+            let inverse = try DurableUndoExecutor.apply(entry.descriptor)
+            return try await completeUndoExecution(id, inverse: inverse, direction: entry.direction.toggled)
+        } catch {
+            try? await markUndoNeedsReview(id)
+            throw error
+        }
     }
 
     private func mutateItem(
@@ -503,13 +564,22 @@ actor DurableOperationStore {
 
     private func load() async throws {
         guard !hasLoaded else { return }
-        let result = try await store.loadOrDefault(
+        // Never turn a corrupt or newer journal into an empty snapshot: the next save would
+        // otherwise overwrite recoverable user data. Strict loading leaves the original untouched.
+        snapshot = try await store.load(
             DurableOperationStoreSnapshot.self,
-            from: Self.fileName,
-            default: DurableOperationStoreSnapshot()
-        )
-        snapshot = result.value
+            from: Self.fileName
+        ) ?? DurableOperationStoreSnapshot()
         hasLoaded = true
+    }
+
+    private func pruneTerminalCopyJobs() {
+        guard snapshot.copyJobs.count > Self.maximumCopyJobs else { return }
+        for index in snapshot.copyJobs.indices.reversed() where snapshot.copyJobs.count > Self.maximumCopyJobs {
+            let state = snapshot.copyJobs[index].state
+            guard state == .completed || state == .dismissed else { continue }
+            snapshot.copyJobs.remove(at: index)
+        }
     }
 
     private func save() async throws {
@@ -717,6 +787,6 @@ enum DurableUndoExecutor {
             }
             throw error
         }
-        return .grouped(inverses)
+        return .grouped(inverses.reversed())
     }
 }

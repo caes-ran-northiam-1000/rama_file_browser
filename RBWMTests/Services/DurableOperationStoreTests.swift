@@ -229,13 +229,15 @@ final class DurableOperationStoreTests: XCTestCase {
             direction: .undo
         )
 
-        let applying = try XCTUnwrap(try await firstStore.beginUndoExecution(id))
+        let applyingResult = try await firstStore.beginUndoExecution(id)
+        let applying = try XCTUnwrap(applyingResult)
         XCTAssertEqual(applying.effectiveExecutionState, .applying)
         XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
 
         let nextLaunch = DurableOperationStore(store: PersistenceStore(directory: directory))
         try await nextLaunch.markInterruptedJobs()
-        let recovered = try XCTUnwrap(try await nextLaunch.allUndoEntries().first)
+        let recoveredEntries = try await nextLaunch.allUndoEntries()
+        let recovered = try XCTUnwrap(recoveredEntries.first)
         XCTAssertEqual(recovered.effectiveExecutionState, .needsReview)
         do {
             _ = try await nextLaunch.beginUndoExecution(id)

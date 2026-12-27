@@ -69,6 +69,10 @@ struct OptionsPanel: View {
                 row("arrow.up", "Enclosing Folder", action: onUp)
                 row("house", "Home", action: onHome)
                 row("arrow.clockwise", "Refresh", action: onRefresh)
+                row(window.isDualPaneEnabled ? "rectangle.split.2x1" : "rectangle.split.2x1",
+                    window.isDualPaneEnabled ? "Disable Dual Pane" : "Enable Dual Pane") {
+                    window.setDualPaneEnabled(!window.isDualPaneEnabled)
+                }
                 row("square.grid.2x2", "Workspace Tools") { isWorkspaceToolsPresented = true }
                 row("folder.badge.plus", "New Folder", action: onNewFolder)
                 Menu {

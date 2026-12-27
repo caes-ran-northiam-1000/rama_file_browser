@@ -18,8 +18,11 @@ struct MainView: View {
 
     @State var panelWidth = Metrics.inspectorDefaultWidth
     @State var directoryWatcher = DirectoryWatcher()
+    @State var secondaryDirectoryWatcher = DirectoryWatcher()
     @State var directoryRefreshTask: Task<Void, Never>?
     @State var directoryPollTask: Task<Void, Never>?
+    @State var secondaryDirectoryRefreshTask: Task<Void, Never>?
+    @State var secondaryDirectoryPollTask: Task<Void, Never>?
     @State var isNewFolderPresented = false
     @State var newFolderName = "Untitled Folder"
     @State var isNewFilePresented = false
@@ -50,6 +53,7 @@ struct MainView: View {
     @State var batchRenameURLs: [URL] = []
     @State var batchRenameTabID: UUID?
     @State var toolbarSearchModel: SearchModel?
+    @State var secondaryToolbarSearchModel: SearchModel?
     @State var isQuickOpenPresented = false
     @State var pendingQuickOpenSelectionURL: URL?
     @State var quickOpenActionID = UUID()
@@ -65,7 +69,7 @@ struct MainView: View {
         activityLog = ActivityLog.shared
     }
 
-    var selectedTab: TabModel { window.activeTab }
+    var selectedTab: TabModel { window.activeBrowserTab }
 
     var body: some View {
         finalBrowserView

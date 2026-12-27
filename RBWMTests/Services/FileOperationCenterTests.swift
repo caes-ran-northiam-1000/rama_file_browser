@@ -210,4 +210,32 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertTrue(secondStarted)
         XCTAssertEqual(secondWindowCenter.queuedCount, 0)
     }
+
+    func testByteProgressIsPublishedDuringAnItemBeforeItCompletes() async {
+        let center = FileOperationCenter()
+        var releaseCopy: CheckedContinuation<Void, Never>?
+        let item = URL(fileURLWithPath: "/tmp/rbwm-byte-progress")
+        let task = Task {
+            await center.runBatchWithByteProgress(
+                title: "Copying",
+                items: [item],
+                bytesTotal: 100
+            ) { _, reportBytes in
+                reportBytes(25)
+                await withCheckedContinuation { releaseCopy = $0 }
+                reportBytes(35)
+            }
+        }
+
+        while center.progress?.bytesProcessed != 25 { await Task.yield() }
+        XCTAssertEqual(center.progress?.completed, 0)
+        XCTAssertEqual(center.progress?.currentItem, item.lastPathComponent)
+        releaseCopy?.resume()
+        let result = await task.value
+        XCTAssertEqual(result.bytesProcessed, 60)
+        XCTAssertEqual(result.bytesTotal, 100)
+        XCTAssertNil(result.currentItem)
+        XCTAssertEqual(result.completed, 1)
+    }
+
 }

@@ -1,6 +1,23 @@
 import XCTest
 @testable import RBWM
 
+private final class TestByteCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int64 = 0
+
+    func add(_ delta: Int64) {
+        lock.lock()
+        value += delta
+        lock.unlock()
+    }
+
+    func currentValue() -> Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+}
+
 final class FileOperationsTests: XCTestCase {
     private var root = FileManager.default.temporaryDirectory.appendingPathComponent("rbwm-ops-initial", isDirectory: true)
     private let operations = FileOperations()
@@ -383,4 +400,21 @@ final class FileOperationsTests: XCTestCase {
             XCTAssertEqual($0 as? FileOperationError, .invalidTransfer)
         }
     }
+
+    func testCopyReportsCopiedByteCountWithoutChangingSafetyPath() throws {
+        let payload = Data(repeating: 0x5A, count: 2 * 1024 * 1024)
+        let source = root.appendingPathComponent("large-source.bin")
+        try payload.write(to: source)
+        let destination = root.appendingPathComponent("large-copy.bin")
+        let reported = TestByteCounter()
+
+        try FileOperations.copyItemSafely(source, to: destination) { delta in
+            reported.add(delta)
+        }
+
+        XCTAssertEqual(reported.currentValue(), Int64(payload.count))
+        XCTAssertEqual(try Data(contentsOf: destination), payload)
+        XCTAssertEqual(try Data(contentsOf: source), payload)
+    }
+
 }

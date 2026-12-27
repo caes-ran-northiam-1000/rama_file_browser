@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 
@@ -123,9 +124,35 @@ actor PersistenceStore {
                 [.posixPermissions: 0o600],
                 ofItemAtPath: destination.path
             )
+            try Self.synchronizeFileAndDirectory(destination: destination, directory: directory)
         } catch {
             Self.logger.error("A saved file could not be written")
             throw PersistenceError.writeFailed(name)
+        }
+    }
+
+    /// Flushes the atomically replaced file and its containing directory before reporting
+    /// a successful durable save. Atomic rename protects readers from partial JSON; fsync
+    /// additionally asks the filesystem to commit both file data and the directory entry.
+    private static func synchronizeFileAndDirectory(destination: URL, directory: URL) throws {
+        let fileDescriptor = destination.path.withCString { open($0, O_RDONLY) }
+        guard fileDescriptor >= 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
+        }
+        let fileSyncResult = fsync(fileDescriptor)
+        let fileCloseResult = close(fileDescriptor)
+        guard fileSyncResult == 0, fileCloseResult == 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
+        }
+
+        let directoryDescriptor = directory.path.withCString { open($0, O_RDONLY) }
+        guard directoryDescriptor >= 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
+        }
+        let directorySyncResult = fsync(directoryDescriptor)
+        let directoryCloseResult = close(directoryDescriptor)
+        guard directorySyncResult == 0, directoryCloseResult == 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
         }
     }
 

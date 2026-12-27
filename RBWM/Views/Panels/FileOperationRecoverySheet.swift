@@ -6,6 +6,8 @@ struct FileOperationRecoverySheet: View {
     let undoEntries: [DurableUndoEntry]
     let onResume: (DurableCopyJob) -> Void
     let onDismissJob: (UUID) -> Void
+    let onRevealSource: (DurableCopyItem) -> Void
+    let onRevealDestination: (DurableCopyItem) -> Void
     let onApplyUndo: (DurableUndoEntry) -> Void
     let onDismissUndo: (UUID) -> Void
     let onClose: () -> Void
@@ -79,12 +81,37 @@ struct FileOperationRecoverySheet: View {
                     }
                     if job.needsReviewCount > 0 {
                         Label(
-                            "\(job.needsReviewCount) item(s) were active when the app stopped or had an ambiguous result. Inspect them before starting another copy.",
+                            "\(job.needsReviewCount) item(s) need inspection. They will not be retried automatically.",
                             systemImage: "exclamationmark.triangle"
                         )
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(job.items.filter { $0.state == .needsReview || $0.state == .failed }) { item in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(item.displayName ?? "Selected item")
+                                        .font(.subheadline.weight(.medium))
+                                        .lineLimit(1)
+                                    Text((item.reviewReason ?? .ambiguousOutcome).explanation)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    HStack(spacing: 12) {
+                                        Button("Reveal source") { onRevealSource(item) }
+                                            .buttonStyle(.link)
+                                        Button("Reveal destination") { onRevealDestination(item) }
+                                            .buttonStyle(.link)
+                                    }
+                                    .font(.caption)
+                                }
+                                .padding(.vertical, 5)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
                     }
                     HStack {
                         Button("Resume \(job.pendingCount) pending") {

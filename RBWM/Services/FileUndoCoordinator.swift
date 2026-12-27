@@ -5,6 +5,7 @@ import Foundation
 private enum UndoOperationOutcome {
     case success(UndoableOperation)
     case failure(String)
+    case stale
 }
 
 private final class UndoOutcomeBox: @unchecked Sendable {
@@ -182,7 +183,11 @@ final class FileUndoCoordinator: NSObject {
                     guard let descriptor = operation.durableDescriptor else {
                         throw DurableOperationError.unsupportedOperation
                     }
-                    guard try await DurableOperationStore.shared.beginUndoExecution(journalID) != nil else {
+                    guard try await DurableOperationStore.shared.beginUndoExecution(
+                        journalID,
+                        expectedDescriptor: descriptor,
+                        expectedDirection: direction
+                    ) != nil else {
                         throw DurableOperationError.undoNeedsReview
                     }
                     journalStarted = true
@@ -206,6 +211,10 @@ final class FileUndoCoordinator: NSObject {
                 }
                 outcome.set(.success(inverse))
             } catch {
+                if error as? DurableOperationError == .staleUndoAction {
+                    outcome.set(.stale)
+                    return
+                }
                 if journalStarted {
                     try? await DurableOperationStore.shared.markUndoNeedsReview(journalID)
                 }
@@ -260,6 +269,10 @@ final class FileUndoCoordinator: NSObject {
                     requiresPersistentJournal: false
                 )
             }
+        case .stale:
+            let message = "This native Undo/Redo action is out of date. Open Tools → Operation Recovery to use the current saved action."
+            lastError = message
+            NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
         }
     }
 }

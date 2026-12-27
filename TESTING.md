@@ -311,3 +311,19 @@ These checks are source-backed acceptance targets, not claimed as passed. Live S
 - [ ] Verify persisted operation history contains categorical labels only, no paths, filenames or destination names, and stale asynchronous checkpoints cannot decrease byte/item progress.
 
 These are acceptance targets, not test results. The macOS 27 / Xcode 27 CI gate, interactive window tests, VoiceOver/keyboard-only review, real-volume checks and performance benchmark evidence remain open.
+
+
+## Restart-aware operations and durable Undo/Redo
+
+- [ ] Create a multi-item keep-both copy batch, terminate the app before it starts, relaunch and verify each untouched item is available as Pending.
+- [ ] Terminate during a large single-file copy; relaunch must mark that item Needs review, never automatically copy it a second time.
+- [ ] Change a pending source, replace its destination folder, or revoke bookmark access before relaunch; Resume must reject that item and preserve existing data.
+- [ ] Resume a batch containing both valid pending items and stale/changed items; valid items may proceed while invalid items remain Needs review.
+- [ ] Verify completed items are never included in the pending resume set.
+- [ ] Rename, move and copy a file; relaunch; apply the persistent Undo and then Redo from Tools → Operation Recovery. Verify filesystem identity, parent-folder identity and no-overwrite checks.
+- [ ] Replace a parent directory at the same path or create a conflicting destination before applying a persistent inverse; the action must fail closed.
+- [ ] Verify an unsupported composite operation is absent from the persistent undo journal but remains available through native Undo/Redo in the current session.
+- [ ] Verify the recovery sheet remains reachable from Tools after dismissing the one-time launch notice.
+- [ ] Verify operation bookmarks are stored only in owner-private Application Support data and stale security-scoped bookmarks request re-selection instead of guessing access.
+
+These checks require macOS execution and are not considered passed from source inspection alone.

@@ -178,7 +178,8 @@ final class DurableOperationStoreTests: XCTestCase {
         let store = DurableOperationStore(store: PersistenceStore(directory: directory))
         try await store.upsertUndoEntry(id: id, label: "Rename", descriptor: descriptor, direction: .undo)
 
-        let updated = try XCTUnwrap(try await store.applyPersistentUndo(id))
+        let updatedResult = try await store.applyPersistentUndo(id)
+        let updated = try XCTUnwrap(updatedResult)
         XCTAssertEqual(updated.direction, .redo)
         XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))

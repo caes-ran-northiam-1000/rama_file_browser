@@ -395,7 +395,9 @@ struct SidebarView: View {
             }
             FolderColorMenu(url: url)
         case .pinned:
-            Button("Open Pinned Items") { onSelect(location) }
+            Button("Open Pin Me Window", systemImage: "macwindow") {
+                openWindow(value: PinMeWindow())
+            }
         case .recents:
             Button("Open Recent Items") { onSelect(location) }
         case .search:

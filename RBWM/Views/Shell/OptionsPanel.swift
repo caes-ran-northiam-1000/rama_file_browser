@@ -380,16 +380,6 @@ private struct PanelRowLabel: View {
     }
 }
 
-// MARK: - Divider with side inset
-
-private struct PanelDivider: View {
-    var body: some View {
-        Divider()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-    }
-}
-
 private struct WorkspaceNameSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var name: String

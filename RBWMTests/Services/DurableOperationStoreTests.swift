@@ -234,6 +234,60 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: item.path))
     }
 
+    func testUndoJournalRetentionNeverDropsNeedsReviewEntries() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let item = try write("retention.txt", in: directory, contents: "payload")
+        let identity = try XCTUnwrap(FileOperations.identity(of: item))
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.rename(item: item, targetName: "retention-renamed.txt", expectedIdentity: identity)
+        )
+        let store = DurableOperationStore(store: PersistenceStore(directory: directory))
+        let reviewID = UUID()
+        try await store.upsertUndoEntry(id: reviewID, label: "Review", descriptor: descriptor, direction: .undo)
+        _ = try await store.beginUndoExecution(reviewID)
+        try await store.markUndoNeedsReview(reviewID)
+
+        for index in 0..<DurableOperationStore.maximumUndoEntries {
+            try await store.upsertUndoEntry(
+                id: UUID(),
+                label: "Undo \(index)",
+                descriptor: descriptor,
+                direction: .undo
+            )
+        }
+
+        let entries = try await store.allUndoEntries()
+        XCTAssertEqual(entries.count, DurableOperationStore.maximumUndoEntries)
+        XCTAssertEqual(entries.first(where: { $0.id == reviewID })?.effectiveExecutionState, .needsReview)
+    }
+
+    func testFailedJournalSaveRollsBackInMemoryMutation() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let blockedDirectory = directory.appendingPathComponent("not-a-directory")
+        try Data("block".utf8).write(to: blockedDirectory)
+        let item = try write("item.txt", in: directory, contents: "payload")
+        let identity = try XCTUnwrap(FileOperations.identity(of: item))
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.rename(item: item, targetName: "renamed.txt", expectedIdentity: identity)
+        )
+        let store = DurableOperationStore(store: PersistenceStore(directory: blockedDirectory))
+
+        do {
+            try await store.upsertUndoEntry(
+                id: UUID(),
+                label: "Rename",
+                descriptor: descriptor,
+                direction: .undo
+            )
+            XCTFail("The intentionally blocked persistence directory must reject the journal write.")
+        } catch {
+            // Expected: neither the durable file nor the actor's in-memory snapshot is committed.
+        }
+        XCTAssertTrue(try await store.allUndoEntries().isEmpty)
+    }
+
     func testActiveCopyJobsAreNotEvictedAtHistoryLimit() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

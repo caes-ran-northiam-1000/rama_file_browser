@@ -144,42 +144,36 @@ final class FileUndoCoordinator: NSObject {
         let outcome = UndoOutcomeBox()
         Task.detached(priority: .userInitiated) {
             defer { semaphore.signal() }
+            let shouldJournal = operation.durableDescriptor != nil
+            var journalStarted = false
             do {
+                if shouldJournal {
+                    guard try await DurableOperationStore.shared.beginUndoExecution(journalID) != nil else {
+                        throw DurableOperationError.undoNeedsReview
+                    }
+                    journalStarted = true
+                }
                 let inverse = try await operation.undo().withDurableJournalID(journalID)
-                await Self.persistInverse(
-                    inverse,
-                    journalID: journalID,
-                    direction: direction.toggled
-                )
+                if shouldJournal {
+                    guard let inverseDescriptor = inverse.durableDescriptor,
+                          try await DurableOperationStore.shared.completeUndoExecution(
+                            journalID,
+                            inverse: inverseDescriptor,
+                            direction: direction.toggled
+                          ) != nil else {
+                        throw DurableOperationError.unsupportedOperation
+                    }
+                }
                 outcome.set(.success(inverse))
             } catch {
+                if journalStarted {
+                    try? await DurableOperationStore.shared.markUndoNeedsReview(journalID)
+                }
                 outcome.set(.failure(error.localizedDescription))
             }
         }
         semaphore.wait()
         return outcome.get()
-    }
-
-    private nonisolated static func persistInverse(
-        _ inverse: UndoableOperation,
-        journalID: UUID,
-        direction: DurableUndoDirection
-    ) async {
-        guard let descriptor = inverse.durableDescriptor else {
-            try? await DurableOperationStore.shared.removeUndoEntry(journalID)
-            return
-        }
-        do {
-            try await DurableOperationStore.shared.upsertUndoEntry(
-                id: journalID,
-                label: inverse.label,
-                descriptor: descriptor,
-                direction: direction
-            )
-        } catch {
-            try? await DurableOperationStore.shared.removeUndoEntry(journalID)
-            NSLog("RBWM durable undo direction could not be saved: %@", error.localizedDescription)
-        }
     }
 
     private func handleUndoOutcome(
@@ -192,7 +186,7 @@ final class FileUndoCoordinator: NSObject {
         switch outcome {
         case .success(let inverse):
             lastError = nil
-            register(
+            registerRuntime(
                 inverse.withDurableJournalID(journalID),
                 with: manager,
                 durableDirection: direction.toggled
@@ -202,7 +196,7 @@ final class FileUndoCoordinator: NSObject {
             lastError = message
             NSLog("RBWM undo/redo failed: %@", message)
             NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-            register(operation, with: manager, durableDirection: direction)
+            registerRuntime(operation, with: manager, durableDirection: direction)
         case .none:
             let message = "The undo operation ended without returning a result."
             lastError = message

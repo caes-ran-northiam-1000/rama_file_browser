@@ -111,6 +111,18 @@ actor SmartFolderStore {
 /// Resolves each saved root independently and merges by stable URL identity.
 struct SmartFolderResolver: Sendable {
     func resolve(_ definition: SmartFolderDefinition, showHidden: Bool = false) async throws -> [FileItem] {
+        if definition.scope == .global {
+            let query = SearchQuery(
+                text: definition.queryText,
+                scope: .global,
+                root: nil,
+                naturalLanguage: false,
+                searchContents: definition.searchContents
+            )
+            let matches = try await SearchService().search(query, showHidden: showHidden)
+            return FilterSetFiltering.apply(matches, filters: definition.filters)
+        }
+
         var byURL: [URL: FileItem] = [:]
         for root in definition.roots {
             try Task.checkCancellation()

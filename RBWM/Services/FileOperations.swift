@@ -601,6 +601,9 @@ struct FileOperations: Sendable {
 
     func trashUndoable(_ url: URL) throws -> UndoableOperation? {
         guard let binURL = try trash(url) else { return nil }
+        if let descriptor = DurableUndoDescriptor.restoreBinnedItem(binItemURL: binURL, to: url) {
+            return descriptor.makeUndoableOperation(label: "Move to Bin")
+        }
         return Self.restoreFromBinUndoCommand(binURL: binURL, originalURL: url)
     }
 }

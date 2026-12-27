@@ -139,7 +139,11 @@ actor PersistenceStore {
         guard fileDescriptor >= 0 else {
             throw PersistenceError.writeFailed(destination.lastPathComponent)
         }
-        let fileSyncResult = fsync(fileDescriptor)
+        // F_FULLFSYNC asks the storage device to flush its volatile write cache.
+        // Some virtual/network filesystems do not support it, so retain fsync as a safe
+        // compatibility fallback while still syncing the parent directory below.
+        let fullSyncResult = fcntl(fileDescriptor, F_FULLFSYNC)
+        let fileSyncResult = fullSyncResult == 0 ? 0 : fsync(fileDescriptor)
         let fileCloseResult = close(fileDescriptor)
         guard fileSyncResult == 0, fileCloseResult == 0 else {
             throw PersistenceError.writeFailed(destination.lastPathComponent)

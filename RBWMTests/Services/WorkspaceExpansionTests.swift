@@ -207,6 +207,31 @@ final class SearchRankingAndFacetTests: XCTestCase {
 
 @MainActor
 final class DuplicateCleanupPlanTests: XCTestCase {
+
+    func testFileChangedAfterScanIsSkippedByCleanupPlan() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-stale-duplicate-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let first = root.appendingPathComponent("first.txt")
+        let second = root.appendingPathComponent("second.txt")
+        try Data("identical content".utf8).write(to: first)
+        try Data("identical content".utf8).write(to: second)
+
+        let scan = try await DuplicateFileService().scan(root)
+        try Data("different content".utf8).write(to: second)
+        let plan = DuplicateCleanupService.makePlan(from: scan, retaining: .shortestPath)
+        XCTAssertEqual(plan.removalCount, 1)
+        XCTAssertEqual(plan.groups.first?.removals.first?.url, second)
+
+        let outcome = DuplicateCleanupService.apply(plan, approvedRemovalURLs: [second])
+
+        XCTAssertTrue(outcome.movedToBin.isEmpty)
+        XCTAssertEqual(outcome.skippedChanged, [second])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+    }
+
     func testNoFilesAreChangedUntilRemovalURLsAreApproved() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("rbwm-duplicate-plan-\(UUID().uuidString)", isDirectory: true)

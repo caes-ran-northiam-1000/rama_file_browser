@@ -220,22 +220,28 @@ final class FileUndoCoordinator: NSObject {
             lastError = message
             NSLog("RBWM undo/redo failed: %@", message)
             NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-            registerRuntime(
-                operation,
-                with: manager,
-                durableDirection: direction,
-                requiresPersistentJournal: requiresPersistentJournal
-            )
+            // A persistent action is now Needs review in the journal. Do not put a
+            // permanently blocked action back on the native menu stack.
+            if !requiresPersistentJournal {
+                registerRuntime(
+                    operation,
+                    with: manager,
+                    durableDirection: direction,
+                    requiresPersistentJournal: false
+                )
+            }
         case .none:
             let message = "The undo operation ended without returning a result."
             lastError = message
             NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-            registerRuntime(
-                operation,
-                with: manager,
-                durableDirection: direction,
-                requiresPersistentJournal: requiresPersistentJournal
-            )
+            if !requiresPersistentJournal {
+                registerRuntime(
+                    operation,
+                    with: manager,
+                    durableDirection: direction,
+                    requiresPersistentJournal: false
+                )
+            }
         }
     }
 }

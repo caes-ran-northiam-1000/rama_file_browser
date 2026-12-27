@@ -75,13 +75,20 @@ final class TabModel: Identifiable {
     var sortAscending = true
     var items: [FileItem] = [] {
         didSet {
+            if !isAppendingBatch {
+                _ = directoryPresentationIndex.replace(with: items)
+            }
             contentRevision += 1
-            appendedItemRange = isAppendingBatch ? oldValue.count..<items.count : nil
+            appendedItemRange = isAppendingBatch && isAppendingOnlyBatch
+                ? oldValue.count..<items.count
+                : nil
         }
     }
     private(set) var contentRevision = 0
     private(set) var appendedItemRange: Range<Int>?
+    @ObservationIgnored private var directoryPresentationIndex = DirectoryPresentationIndex()
     @ObservationIgnored private var isAppendingBatch = false
+    @ObservationIgnored private var isAppendingOnlyBatch = false
     var selection: Set<FileItem.ID> = []
     var scrollAnchor: FileItem.ID?
     var filters = FilterSet()
@@ -109,12 +116,17 @@ final class TabModel: Identifiable {
         self.filters = snapshot.filters
     }
 
-    /// Appends one enumerator batch and publishes the exact source range to the presentation layer.
+    /// Merges one enumerator batch by stable filesystem identity. Updated entries are replaced
+    /// in place; only a pure insertion batch exposes an append range to the presentation layer.
     func appendItems(_ batch: [FileItem]) {
         guard !batch.isEmpty else { return }
+        let delta = directoryPresentationIndex.merge(batch)
+        guard !delta.inserted.isEmpty || !delta.updated.isEmpty else { return }
+        isAppendingOnlyBatch = delta.updated.isEmpty
         isAppendingBatch = true
-        items.append(contentsOf: batch)
+        items = directoryPresentationIndex.items
         isAppendingBatch = false
+        isAppendingOnlyBatch = false
     }
 
     var snapshot: TabSnapshot {

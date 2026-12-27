@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 enum FileOperationState: Equatable, Sendable {
+    case preparing
     case running
     case paused
     case cancelling
@@ -18,6 +19,9 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     let processed: Int
     let total: Int
     let state: FileOperationState
+    let bytesProcessed: Int64 = 0
+    let bytesTotal: Int64 = 0
+    let startedAt: Date = Date()
 
     var fractionCompleted: Double {
         guard total > 0 else { return 1 }
@@ -98,15 +102,31 @@ final class FileOperationCenter {
         operation: @MainActor (URL) async throws -> Void
     ) async -> FileOperationProgress {
         let id = UUID()
+        let startedAt = Date()
         var completed = 0
         var processed = 0
+        var bytesProcessed: Int64 = 0
         var failures: [String] = []
         cancellationRequested = false
         pauseRequested = false
         resumeWaiter = nil
         progress = FileOperationProgress(
-            id: id, title: title, completed: 0, processed: 0, total: items.count, state: .running
+            id: id, title: title, completed: 0, processed: 0, total: items.count,
+            state: .preparing, startedAt: startedAt
         )
+        persistProgress()
+
+        // Directory sizing runs away from the main actor and does not follow symlinks.
+        let byteEstimates = await FileTransferEstimator.estimateBytes(for: items)
+        let bytesTotal = byteEstimates.values.reduce(Int64(0)) { total, value in
+            let (sum, overflow) = total.addingReportingOverflow(value)
+            return overflow ? Int64.max : sum
+        }
+        progress = FileOperationProgress(
+            id: id, title: title, completed: 0, processed: 0, total: items.count,
+            state: .running, bytesProcessed: 0, bytesTotal: bytesTotal, startedAt: startedAt
+        )
+        persistProgress()
 
         for item in items {
             await waitUntilResumed()
@@ -114,6 +134,8 @@ final class FileOperationCenter {
             do {
                 try await operation(item)
                 completed += 1
+                let (nextBytes, overflow) = bytesProcessed.addingReportingOverflow(byteEstimates[item] ?? 0)
+                bytesProcessed = overflow ? Int64.max : nextBytes
             } catch {
                 failures.append("\(item.lastPathComponent): \(error.localizedDescription)")
             }
@@ -122,8 +144,10 @@ final class FileOperationCenter {
                 ? .cancelling
                 : pauseRequested ? .paused : .running
             progress = FileOperationProgress(
-                id: id, title: title, completed: completed, processed: processed, total: items.count, state: currentState
+                id: id, title: title, completed: completed, processed: processed, total: items.count,
+                state: currentState, bytesProcessed: bytesProcessed, bytesTotal: bytesTotal, startedAt: startedAt
             )
+            persistProgress()
         }
 
         let finalState: FileOperationState
@@ -137,9 +161,11 @@ final class FileOperationCenter {
             finalState = .completedWithErrors(failures.joined(separator: "\n"))
         }
         let result = FileOperationProgress(
-            id: id, title: title, completed: completed, processed: processed, total: items.count, state: finalState
+            id: id, title: title, completed: completed, processed: processed, total: items.count,
+            state: finalState, bytesProcessed: bytesProcessed, bytesTotal: bytesTotal, startedAt: startedAt
         )
         progress = result
+        persistProgress()
         return result
     }
 
@@ -160,7 +186,8 @@ final class FileOperationCenter {
         guard let progress else { return }
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
-            processed: progress.processed, total: progress.total, state: .paused
+            processed: progress.processed, total: progress.total, state: .paused,
+            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal, startedAt: progress.startedAt
         )
     }
 
@@ -170,7 +197,8 @@ final class FileOperationCenter {
         guard let progress else { return }
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
-            processed: progress.processed, total: progress.total, state: .running
+            processed: progress.processed, total: progress.total, state: .running,
+            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal, startedAt: progress.startedAt
         )
         resumeWaiter?.resume()
         resumeWaiter = nil
@@ -185,12 +213,21 @@ final class FileOperationCenter {
         guard let progress else { return }
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
-            processed: progress.processed, total: progress.total, state: .cancelling
+            processed: progress.processed, total: progress.total, state: .cancelling,
+            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal, startedAt: progress.startedAt
         )
     }
 
     func dismiss() {
-        guard progress?.state != .running, progress?.state != .paused, progress?.state != .cancelling else { return }
+        guard progress?.state != .preparing, progress?.state != .running,
+              progress?.state != .paused, progress?.state != .cancelling else { return }
         progress = nil
+    }
+
+    private func persistProgress() {
+        guard let progress else { return }
+        Task {
+            try? await OperationHistoryStore.shared.record(progress)
+        }
     }
 }

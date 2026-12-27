@@ -251,11 +251,7 @@ extension MainView {
                     let operation = updatedEntry.descriptor
                         .makeUndoableOperation(label: updatedEntry.label)
                         .withDurableJournalID(updatedEntry.id)
-                    FileUndoCoordinator.shared.registerPersisted(
-                        operation,
-                        with: FileUndoCoordinator.shared.applicationUndoManager,
-                        durableDirection: updatedEntry.direction
-                    )
+                    // The recovery sheet remains the authoritative stack after relaunch/manual apply.
                 }
                 await loadDurableOperationRecovery(showPrompt: false)
             } catch {

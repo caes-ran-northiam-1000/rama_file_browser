@@ -39,6 +39,69 @@ private struct ConflictTransferWorkItem: Sendable {
     let conflict: FileConflict?
 }
 
+private func makeConflictTransferWorkItems(
+    sources: [URL],
+    into folder: URL,
+    isCopy: Bool,
+    resolutions: [String: FileConflictResolution],
+    conflicts: [String: FileConflict]
+) throws -> [ConflictTransferWorkItem] {
+    var workItems: [ConflictTransferWorkItem] = []
+    for source in sources {
+        let destination = folder.appendingPathComponent(source.lastPathComponent)
+        let resolution = resolutions[destination.standardizedFileURL.path] ?? .keepBoth
+        switch resolution {
+        case .skip:
+            continue
+        case .mergeDirectories:
+            guard isCopy,
+                  FileConflictPlanner.isMergeableDirectory(source),
+                  FileConflictPlanner.isMergeableDirectory(destination) else {
+                throw FileOperationError.failed("Only ordinary folders can be merged during a copy.")
+            }
+            try appendMergedFolderContents(source, into: destination, workItems: &workItems)
+        case .keepBoth, .replace:
+            workItems.append(
+                ConflictTransferWorkItem(
+                    source: source,
+                    destinationFolder: folder,
+                    resolution: resolution,
+                    conflict: conflicts[destination.standardizedFileURL.path]
+                )
+            )
+        }
+    }
+    return workItems
+}
+
+private func appendMergedFolderContents(
+    _ sourceFolder: URL,
+    into destinationFolder: URL,
+    workItems: inout [ConflictTransferWorkItem]
+) throws {
+    let children = try FileManager.default.contentsOfDirectory(
+        at: sourceFolder,
+        includingPropertiesForKeys: nil,
+        options: []
+    )
+    for child in children {
+        let destination = destinationFolder.appendingPathComponent(child.lastPathComponent)
+        if FileConflictPlanner.isMergeableDirectory(child),
+           FileConflictPlanner.isMergeableDirectory(destination) {
+            try appendMergedFolderContents(child, into: destination, workItems: &workItems)
+        } else {
+            workItems.append(
+                ConflictTransferWorkItem(
+                    source: child,
+                    destinationFolder: destinationFolder,
+                    resolution: .keepBoth,
+                    conflict: nil
+                )
+            )
+        }
+    }
+}
+
 /// File actions, reversible mutations and folder transfers.
 @MainActor
 extension MainView {
@@ -671,10 +734,12 @@ extension MainView {
         alreadyInDestination: [URL],
         onSuccess: (([URL]) -> Void)?
     ) {
-        do {
-            let plan = try FileConflictPlanner.plan(sources: sources, into: folder)
-            guard !plan.decisions.isEmpty else {
-                Task {
+        Task {
+            do {
+                let plan = try await Task.detached(priority: .userInitiated) {
+                    try FileConflictPlanner.plan(sources: sources, into: folder)
+                }.value
+                guard !plan.decisions.isEmpty else {
                     await performResolvedTransfer(
                         sources,
                         into: folder,
@@ -685,19 +750,19 @@ extension MainView {
                         conflicts: [:],
                         onSuccess: onSuccess
                     )
+                    return
                 }
-                return
+                pendingConflictSources = sources
+                pendingConflictFolder = folder
+                pendingConflictTabID = tab.id
+                pendingConflictIsCopy = isCopy
+                pendingConflictAlreadyThere = alreadyInDestination
+                pendingConflictOnSuccess = onSuccess
+                conflictReviewPlan = plan
+                isConflictReviewPresented = true
+            } catch {
+                showError(error)
             }
-            pendingConflictSources = sources
-            pendingConflictFolder = folder
-            pendingConflictTabID = tab.id
-            pendingConflictIsCopy = isCopy
-            pendingConflictAlreadyThere = alreadyInDestination
-            pendingConflictOnSuccess = onSuccess
-            conflictReviewPlan = plan
-            isConflictReviewPresented = true
-        } catch {
-            showError(error)
         }
     }
 
@@ -720,12 +785,6 @@ extension MainView {
             showErrorMessage(String(localized: "The destination window is no longer available. Review the transfer again."))
             return
         }
-        guard FileConflictPlanner.isCurrent(plan) else {
-            cancelConflictReview()
-            showErrorMessage(String(localized: "A source or destination changed while conflicts were being reviewed. Review the transfer again before continuing."))
-            return
-        }
-
         let sources = pendingConflictSources
         let isCopy = pendingConflictIsCopy
         let alreadyThere = pendingConflictAlreadyThere
@@ -735,6 +794,13 @@ extension MainView {
         })
         cancelConflictReview()
         Task {
+            let planIsCurrent = await Task.detached(priority: .userInitiated) {
+                FileConflictPlanner.isCurrent(plan)
+            }.value
+            guard planIsCurrent else {
+                showErrorMessage(String(localized: "A source or destination changed while conflicts were being reviewed. Review the transfer again before continuing."))
+                return
+            }
             await performResolvedTransfer(
                 sources,
                 into: folder,
@@ -758,32 +824,17 @@ extension MainView {
         conflicts: [String: FileConflict],
         onSuccess: (([URL]) -> Void)?
     ) async {
-        var workItems: [ConflictTransferWorkItem] = []
+        let workItems: [ConflictTransferWorkItem]
         do {
-            for source in sources {
-                let destination = folder.appendingPathComponent(source.lastPathComponent)
-                let resolution = resolutions[destination.standardizedFileURL.path] ?? .keepBoth
-                switch resolution {
-                case .skip:
-                    continue
-                case .mergeDirectories:
-                    guard isCopy,
-                          FileConflictPlanner.isMergeableDirectory(source),
-                          FileConflictPlanner.isMergeableDirectory(destination) else {
-                        throw FileOperationError.failed("Only ordinary folders can be merged during a copy.")
-                    }
-                    try appendMergedFolderContents(source, into: destination, workItems: &workItems)
-                case .keepBoth, .replace:
-                    workItems.append(
-                        ConflictTransferWorkItem(
-                            source: source,
-                            destinationFolder: folder,
-                            resolution: resolution,
-                            conflict: conflicts[destination.standardizedFileURL.path]
-                        )
-                    )
-                }
-            }
+            workItems = try await Task.detached(priority: .userInitiated) {
+                try makeConflictTransferWorkItems(
+                    sources: sources,
+                    into: folder,
+                    isCopy: isCopy,
+                    resolutions: resolutions,
+                    conflicts: conflicts
+                )
+            }.value
         } catch {
             showError(error)
             return
@@ -885,35 +936,6 @@ extension MainView {
         }
         if let message = result.errorMessage {
             showErrorMessage(message)
-        }
-    }
-
-    private func appendMergedFolderContents(
-        _ sourceFolder: URL,
-        into destinationFolder: URL,
-        workItems: inout [ConflictTransferWorkItem]
-    ) throws {
-        let children = try FileManager.default.contentsOfDirectory(
-            at: sourceFolder,
-            includingPropertiesForKeys: nil,
-            options: []
-        )
-        for child in children {
-            let destination = destinationFolder.appendingPathComponent(child.lastPathComponent)
-            if FileConflictPlanner.isMergeableDirectory(child),
-               FileConflictPlanner.isMergeableDirectory(destination) {
-                try appendMergedFolderContents(child, into: destination, workItems: &workItems)
-            } else {
-                // A nested collision is kept beside the existing item; it is never overwritten.
-                workItems.append(
-                    ConflictTransferWorkItem(
-                        source: child,
-                        destinationFolder: destinationFolder,
-                        resolution: .keepBoth,
-                        conflict: nil
-                    )
-                )
-            }
         }
     }
 

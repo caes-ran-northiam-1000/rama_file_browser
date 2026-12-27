@@ -61,15 +61,13 @@ struct SidebarView: View {
                         Text("NAVIGATION")
                             .font(MainFontCatalog.font(faceName: fontFace, size: 11, weight: .semibold))
                         Spacer()
-                        Image(systemName: "chevron.down")
-                            .font(MainFontCatalog.font(faceName: fontFace, size: 11))
-                            .rotationEffect(.degrees(navigationExpanded ? 0 : -90))
-                            .rbwmAnimate(navigationExpanded, using: RBWMMotion.disclosure)
                     }
                     .foregroundStyle(Color.textSecondary)
                     .padding(.horizontal, 8)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Navigation")
+                .accessibilityValue(navigationExpanded ? "Expanded" : "Collapsed")
 
                 if navigationExpanded {
                     VStack(alignment: .leading, spacing: 2) {
@@ -258,10 +256,6 @@ struct SidebarView: View {
                 Text(text)
                     .font(MainFontCatalog.font(faceName: fontFace, size: 12))
                 Spacer()
-                Image(systemName: "chevron.down")
-                    .font(MainFontCatalog.font(faceName: fontFace, size: 10))
-                    .rotationEffect(.degrees(expanded.wrappedValue ? 0 : -90))
-                    .rbwmAnimate(expanded.wrappedValue, using: RBWMMotion.disclosure)
             }
             .foregroundStyle(Color.textSecondary)
             .contentShape(Rectangle())

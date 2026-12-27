@@ -13,7 +13,7 @@ struct OperationHistoryRecord: Codable, Equatable, Identifiable, Sendable {
     var totalItems: Int
     var bytesProcessed: Int64
     var bytesTotal: Int64
-    var failedItemCount: Int? = nil
+    var failedItemCount: Int?
 }
 
 actor OperationHistoryStore {

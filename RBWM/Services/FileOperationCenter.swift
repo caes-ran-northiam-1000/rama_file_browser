@@ -21,7 +21,7 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     let state: FileOperationState
     var bytesProcessed: Int64 = 0
     var bytesTotal: Int64 = 0
-    var currentItem: String? = nil
+    var currentItem: String?
     var failedItemCount: Int = 0
     var startedAt: Date = Date()
 
@@ -216,7 +216,7 @@ final class FileOperationCenter {
         let bytesProcessed: Int64
         let bytesTotal: Int64
         let startedAt: Date
-        var currentItem: String? = nil
+        var currentItem: String?
         var failedItemCount: Int = 0
     }
 
@@ -253,32 +253,36 @@ final class FileOperationCenter {
             allowsRetry: allowsRetry
         )
         let outcome = await processItems(context)
+        return finishBatch(context, outcome: outcome)
+    }
+
+    private func finishBatch(_ context: BatchContext, outcome: BatchOutcome) -> FileOperationProgress {
         let result = FileOperationProgress(
-            id: id,
-            title: title,
+            id: context.id,
+            title: context.title,
             completed: outcome.completed,
             processed: outcome.processed,
-            total: items.count,
+            total: context.items.count,
             state: completionState(
                 processed: outcome.processed,
-                total: items.count,
+                total: context.items.count,
                 failures: outcome.failures
             ),
             bytesProcessed: outcome.bytesProcessed,
-            bytesTotal: preparation.bytesTotal,
+            bytesTotal: context.preparation.bytesTotal,
             failedItemCount: outcome.failedItems.count,
-            startedAt: startedAt
+            startedAt: context.startedAt
         )
         if outcome.failedItems.isEmpty {
-            if title.hasPrefix("Retrying ") { retryBatch = nil }
-        } else if allowsRetry, let byteOperation {
-            let retryTitle = title.hasPrefix("Retrying ")
-                ? String(title.dropFirst("Retrying ".count))
-                : title
+            if context.title.hasPrefix("Retrying ") { retryBatch = nil }
+        } else if context.allowsRetry, let byteOperation = context.byteOperation {
+            let retryTitle = context.title.hasPrefix("Retrying ")
+                ? String(context.title.dropFirst("Retrying ".count))
+                : context.title
             retryBatch = RetryBatch(
                 title: retryTitle,
                 items: outcome.failedItems,
-                operation: operation,
+                operation: context.operation,
                 byteOperation: byteOperation
             )
         }
@@ -294,15 +298,7 @@ final class FileOperationCenter {
             if cancellationRequested { break }
             do {
                 if let byteOperation = context.byteOperation {
-                    let (stream, continuation) = AsyncStream<Int64>.makeStream()
-                    let worker = Task { @MainActor in
-                        defer { continuation.finish() }
-                        try await byteOperation(item) { delta in
-                            if delta > 0 { continuation.yield(delta) }
-                        }
-                    }
-                    for await delta in stream {
-                        guard delta > 0 else { continue }
+                    try await processByteOperation(byteOperation, item: item, context: context) { delta in
                         outcome.bytesProcessed = saturatedAdd(outcome.bytesProcessed, delta)
                         publishProgress(ProgressUpdate(
                             id: context.id,
@@ -318,7 +314,6 @@ final class FileOperationCenter {
                             failedItemCount: outcome.failedItems.count
                         ))
                     }
-                    try await worker.value
                 } else {
                     try await context.operation(item)
                     outcome.bytesProcessed = saturatedAdd(
@@ -329,9 +324,7 @@ final class FileOperationCenter {
                 outcome.completed += 1
             } catch {
                 outcome.failedItems.append(item)
-                outcome.failures.append(
-                    "\(item.lastPathComponent): \(error.localizedDescription)"
-                )
+                outcome.failures.append("\(item.lastPathComponent): \(error.localizedDescription)")
             }
             outcome.processed += 1
             publishProgress(ProgressUpdate(
@@ -349,6 +342,25 @@ final class FileOperationCenter {
             ))
         }
         return outcome
+    }
+
+    private func processByteOperation(
+        _ operation: @escaping @MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void,
+        item: URL,
+        context: BatchContext,
+        onByteDelta: @escaping @MainActor (Int64) -> Void
+    ) async throws {
+        let (stream, continuation) = AsyncStream<Int64>.makeStream()
+        let worker = Task { @MainActor in
+            defer { continuation.finish() }
+            try await operation(item) { delta in
+                if delta > 0 { continuation.yield(delta) }
+            }
+        }
+        for await delta in stream where delta > 0 {
+            onByteDelta(delta)
+        }
+        try await worker.value
     }
 
     private var currentOperationState: FileOperationState {

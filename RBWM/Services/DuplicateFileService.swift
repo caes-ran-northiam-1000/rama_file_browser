@@ -181,18 +181,18 @@ struct DuplicateFileService: Sendable {
                 try Task.checkCancellation()
                 let identityKey = "\(candidate.identity.device):\(candidate.identity.inode)"
                 guard seenIdentities.insert(identityKey).inserted else { continue }
-                guard let (digest, fileBytesRead, identity) = try hash(candidate) else {
+                guard let result = try hash(candidate) else {
                     unreadableFiles += 1
                     continue
                 }
                 hashedFiles += 1
-                let (nextBytesRead, overflow) = bytesRead.addingReportingOverflow(fileBytesRead)
+                let (nextBytesRead, overflow) = bytesRead.addingReportingOverflow(result.bytesRead)
                 bytesRead = overflow ? Int64.max : nextBytesRead
-                filesByDigest[digest, default: []].append(DuplicateFileCandidate(
+                filesByDigest[result.digest, default: []].append(DuplicateFileCandidate(
                     url: candidate.url,
                     size: candidate.size,
                     modified: candidate.modified,
-                    identity: identity
+                    identity: result.identity
                 ))
                 if hashedFiles.isMultiple(of: 16) {
                     await onProgress(DuplicateScanProgress(
@@ -249,7 +249,7 @@ struct DuplicateFileService: Sendable {
         Set(candidates.map { "\($0.identity.device):\($0.identity.inode)" }).count
     }
 
-    private static func hash(_ candidate: Candidate) throws -> (String, Int64, FileIdentity)? {
+    private static func hash(_ candidate: Candidate) throws -> DuplicateHashResult? {
         let descriptor = candidate.url.path.withCString {
             Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         }
@@ -288,7 +288,7 @@ struct DuplicateFileService: Sendable {
             return nil
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        return (digest, bytesRead, candidate.identity)
+        return DuplicateHashResult(digest: digest, bytesRead: bytesRead, identity: candidate.identity)
     }
 
     private static func fileIdentity(from info: stat) -> FileIdentity {

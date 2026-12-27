@@ -191,3 +191,10 @@ Still outstanding: full queue/closure restoration across relaunch; durable recur
 - Durable operation-journal writes use atomic JSON replacement, owner-private permissions, file synchronization, a best-effort macOS F_FULLFSYNC media flush, and directory synchronization before a save is reported successful; ordinary app stores retain standard atomic-write semantics.
 
 The latest added tests cover cross-volume descriptor round trips, create/move/copy relocation safety, item review reason persistence, active-job retention, undo review-entry retention, and rollback of failed journal writes. These are source-level tests only; macOS CI remains the necessary compiler/test signal.
+
+
+## 2026-12-28 — Personal workflow redesign (branch 1000)
+
+Source implementation now includes configurable inline/independent Git diff presentation with a side-by-side window layout; a card-based tab manager with close/reorder/reopen/detach workflows; a standalone Search interface with List/Grid result modes, sorting, selection actions and grouped context menus; reorganized file/folder context menus; consistently styled Options and View Options panels with close buttons; and a standalone Pin Me browser workspace with overview statistics, whole-Mac lexical search and Open in Rama.
+
+This work has source-level regression tests for the preference/window models. The changes are not verified until the macOS 27 / Xcode 27 workflow completes. Manual acceptance must cover tab lifecycle actions, both diff layouts, inline and window presentation, large and empty searches, grid selection/keyboard behavior, context-menu operation routing, multiple Pin Me windows, sandbox/bookmark access, folder drill-in and opening the current folder in a regular Rama window.

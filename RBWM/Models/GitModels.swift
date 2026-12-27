@@ -5,7 +5,7 @@ enum GitChange: String, Codable, Sendable { case modified, added, deleted, renam
 
 /// One path in the repository. A file can be staged and modified at once,
 /// so index and worktree changes are kept separately.
-struct GitEntry: Identifiable, Hashable, Sendable {
+struct GitEntry: Identifiable, Codable, Hashable, Sendable {
     var id: String { path }
     let path: String           // relative to the repository root
     let index: GitChange?      // staged change

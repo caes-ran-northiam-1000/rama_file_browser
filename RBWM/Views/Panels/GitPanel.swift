@@ -17,6 +17,8 @@ struct GitPanel: View {
     @State private var pendingTrackedDiscard: GitEntry?
     @State private var pendingUntrackedTrash: GitEntry?
     @State private var selectedDiffRequest: GitFileDiffRequest?
+    @AppStorage("rbwm.git.diff.presentation") private var diffPresentationRaw = GitDiffPresentation.inline.rawValue
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.undoManager) private var undoManager
     private let service = GitService()
 
@@ -172,10 +174,7 @@ struct GitPanel: View {
                                             Group {
                                                 if entry.worktree != nil || entry.isUntracked {
                                                     Button {
-                                                        selectedDiffRequest = GitFileDiffRequest(
-                                                            entry: entry,
-                                                            root: status.root
-                                                        )
+                                                        showDiff(for: entry, in: status.root)
                                                     } label: {
                                                         changedFileDescription(entry)
                                                     }
@@ -335,19 +334,23 @@ struct GitPanel: View {
                     description: Text("Open a folder inside a Git repository to inspect its status.")
                 )
             }
+            if let request = selectedDiffRequest {
+                GitInlineDiffPanel(
+                    entry: request.entry,
+                    root: request.root,
+                    gitOverridePath: gitOverridePath,
+                    onClose: { selectedDiffRequest = nil }
+                )
+                .frame(height: 260)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if let errorMessage, status != nil {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
             }
             Spacer(minLength: 0)
         }
         .padding(12)
-        .sheet(item: $selectedDiffRequest) { request in
-            GitFileDiffSheet(
-                entry: request.entry,
-                root: request.root,
-                gitOverridePath: gitOverridePath
-            )
-        }
+        .rbwmAnimate(selectedDiffRequest?.id ?? "", using: RBWMMotion.disclosure)
         .confirmationDialog(
             "Discard unstaged changes to \(pendingTrackedDiscard?.path ?? "this file")?",
             isPresented: Binding(
@@ -413,6 +416,15 @@ struct GitPanel: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitHubConnectionChanged)) { _ in
             refreshGitHubConnection()
+        }
+    }
+
+    private func showDiff(for entry: GitEntry, in root: URL) {
+        if GitDiffPresentation(rawValue: diffPresentationRaw) == .window {
+            selectedDiffRequest = nil
+            openWindow(value: GitDiffWindow(entry: entry, root: root))
+        } else {
+            selectedDiffRequest = GitFileDiffRequest(entry: entry, root: root)
         }
     }
 

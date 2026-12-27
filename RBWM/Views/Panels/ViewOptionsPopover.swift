@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct ViewOptionsPopover: View {
     @Bindable var window: WindowModel
     @Bindable var tab: TabModel
+    @Binding var isPresented: Bool
     @Environment(\.rbwmFontFace) private var fontFace
 
     @State private var backgroundImageError: String?
@@ -29,6 +30,18 @@ struct ViewOptionsPopover: View {
                     Text("View Options")
                         .font(MainFontCatalog.font(faceName: fontFace, size: 15, weight: .semibold))
                     Spacer(minLength: 0)
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.textSecondary)
+                            .frame(width: 27, height: 27)
+                            .background(Color.primary.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close view options")
+                    .accessibilityIdentifier("viewOptions.close")
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
@@ -185,10 +198,10 @@ struct ViewOptionsPopover: View {
         }
         .frame(width: panelWidth - panelPadding * 2, height: panelHeight - panelPadding * 2)
         .padding(panelPadding)
-        .background(Color(NSColor.windowBackgroundColor), in: panelShape)
-        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.3), lineWidth: 1))
+        .background(Color.cardBackground, in: panelShape)
+        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
         .clipShape(panelShape)
-        .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 8)
+        .shadow(color: .black.opacity(0.24), radius: 22, x: 0, y: 9)
         .alert("Unable to Set Background Image", isPresented: Binding(
             get: { backgroundImageError != nil },
             set: { if !$0 { backgroundImageError = nil } }
@@ -339,7 +352,8 @@ extension Color {
 #Preview {
     ViewOptionsPopover(
         window: WindowModel(initialTab: TabModel(location: PreviewFixtures.location, viewMode: .grid)),
-        tab: TabModel(location: PreviewFixtures.location, viewMode: .grid)
+        tab: TabModel(location: PreviewFixtures.location, viewMode: .grid),
+        isPresented: .constant(true)
     )
 }
 #endif

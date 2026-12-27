@@ -33,4 +33,11 @@ final class GitDiffPolicyTests: XCTestCase {
         XCTAssertNotNil(GitDiffAssessment.exceedsByteLimit.notice)
         XCTAssertNotNil(GitDiffAssessment.exceedsLineLimit.notice)
     }
+    func testDiffPresentationAndLayoutChoicesAreStable() {
+        XCTAssertEqual(GitDiffPresentation.allCases, [.inline, .window])
+        XCTAssertEqual(GitDiffLayout.allCases, [.unified, .sideBySide])
+        XCTAssertEqual(GitDiffPresentation(rawValue: "window"), .window)
+        XCTAssertEqual(GitDiffLayout(rawValue: "sideBySide"), .sideBySide)
+    }
+
 }

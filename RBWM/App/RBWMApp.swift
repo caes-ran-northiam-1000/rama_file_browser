@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// App entry point. Requires macOS 26.0 or later.
+/// App entry point. Requires macOS 27.0 or later.
 @main
 struct RBWMApp: App {
     init() {
@@ -60,7 +60,37 @@ struct RBWMApp: App {
                 EmptyView()
             }
         }
-        .defaultSize(width: 980, height: 640)
+        .defaultSize(width: 1_160, height: 780)
+        .commands {
+            AppCommands()
+        }
+
+        // Dedicated Git diff windows use their own resizable canvas and layout controls.
+        WindowGroup("Git Diff", for: GitDiffWindow.self) { $target in
+            if let target {
+                GitFileDiffSheet(
+                    entry: target.entry,
+                    root: target.root,
+                    gitOverridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride")
+                )
+            } else {
+                EmptyView()
+            }
+        }
+        .defaultSize(width: 1_180, height: 760)
+        .commands {
+            AppCommands()
+        }
+
+        // Pin Me is a standalone browsing workspace, not merely a virtual folder tab.
+        WindowGroup("Pin Me", for: PinMeWindow.self) { $target in
+            if let target {
+                PinMeWindowRoot(pinMeWindow: target, defaultViewMode: defaultViewMode)
+            } else {
+                EmptyView()
+            }
+        }
+        .defaultSize(width: 1_180, height: 820)
         .commands {
             AppCommands()
         }

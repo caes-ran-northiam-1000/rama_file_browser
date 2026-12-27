@@ -90,6 +90,10 @@ extension MainView {
 
     private func browserStackView(for current: TabModel) -> some View {
         return VStack(spacing: 0) {
+            if isPinMeWindow {
+                PinMeDashboardHeader(tab: current)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             browserTopControls(for: current)
             StoreNoticeBanner(
                 message: combinedStoreNotice,
@@ -330,7 +334,8 @@ extension MainView {
             window: window,
             onClose: closeTab,
             onReopen: { _ = window.restoreRecentlyClosed() },
-            onNewTab: addTab
+            onNewTab: addTab,
+            onDetach: detachTab
         )
     }
 
@@ -533,7 +538,7 @@ extension MainView {
 
     private func attachViewOptionsPopover<V: View>(to view: V) -> some View {
         view.popover(isPresented: $window.showViewOptions) {
-            ViewOptionsPopover(window: window, tab: selectedTab)
+            ViewOptionsPopover(window: window, tab: selectedTab, isPresented: $window.showViewOptions)
         }
     }
 

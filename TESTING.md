@@ -351,3 +351,14 @@ Additional source-level coverage and acceptance targets for the follow-through:
 - [ ] On a macOS APFS volume, verify persistence save synchronizes file data and parent-directory metadata; record whether F_FULLFSYNC is supported or falls back to fsync.
 
 The added source tests cover cross-volume descriptor round trips, created-item undo/redo, relocation rejection, per-item review reason persistence, undo review-entry retention and rollback after failed journal writes.
+
+
+## Personal workflow redesign acceptance (macOS 27)
+
+- Change Git Diff Viewer in Settings between inline and independent window; confirm the chosen mode is used when opening a changed file. In the independent window, toggle Unified and Side by Side and verify additions, deletions, paired edits, context and hunk headers remain legible.
+- Open the tab manager and verify selection, new tab, close, move left/right, close other tabs, close to the right, reopen recently closed and detach to a separate window. Confirm tab snapshots/session restoration remain correct.
+- Search a small folder and the whole Mac with empty, no-match, many-result, hidden-file and contents-search cases. Switch List/Grid, sort by name/date/size/relevance, multi-select, open, reveal, Quick Look, copy paths and drag items out of grid cards.
+- Verify context menu groups preserve every prior action, and that the Options/View Options panels open, close and operate without leaving stale popovers.
+- Open Pin Me from the sidebar, verify stats track pinned items, run a whole-Mac lexical search, navigate into nested folders, use existing file/folder actions, return to pins and use Open in Rama. Repeat with more than one Pin Me window and with bookmarked external-volume locations.
+
+Automated source tests cover the new preference enums and Codable window values. These manual scenarios remain required after a completed macOS CI run.

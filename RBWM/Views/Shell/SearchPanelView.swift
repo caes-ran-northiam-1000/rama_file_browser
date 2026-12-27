@@ -17,6 +17,8 @@ struct SearchPanelView: View {
     @FocusState private var fieldFocused: Bool
     @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
+    @AppStorage("rbwm.search.resultsLayout") private var resultsLayoutRaw = SearchResultLayout.list.rawValue
+    @State private var sortOrder: SearchResultSort = .relevance
     @Environment(\.openWindow) private var openWindow
     private let showsHeader: Bool
     private let onOpenFolder: ((URL) -> Void)?
@@ -79,6 +81,23 @@ struct SearchPanelView: View {
         ).filter {
             SearchRankingService.matchesFacets($0, selected: selectedFacets)
         }
+    }
+
+    private var displayedResults: [FileItem] {
+        switch sortOrder {
+        case .relevance:
+            visibleResults
+        case .name:
+            visibleResults.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .modified:
+            visibleResults.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
+        case .size:
+            visibleResults.sorted { ($0.size ?? -1) > ($1.size ?? -1) }
+        }
+    }
+
+    private var resultsLayout: SearchResultLayout {
+        SearchResultLayout(rawValue: resultsLayoutRaw) ?? .list
     }
 
     private var availableFacets: [SearchFacet] {
@@ -157,11 +176,20 @@ struct SearchPanelView: View {
             if let browserTab {
                 FilterBar(tab: browserTab, showsGitFilters: false, showsCommentFilters: false)
             }
+            resultsToolbar
             if !model.results.isEmpty { facetBar }
             Divider()
-            resultsTable
+            Group {
+                if resultsLayout == .grid {
+                    resultsGrid
+                } else {
+                    resultsTable
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { emptyState }
         }
-        .frame(minWidth: showsHeader ? 520 : nil, minHeight: showsHeader ? 320 : nil)
+        .frame(minWidth: showsHeader ? 760 : nil, minHeight: showsHeader ? 480 : nil)
         .rbwmAppearance()
         .tint(Color.themeAccent)
         .navigationTitle(showsHeader ? "Search" : "")
@@ -210,6 +238,7 @@ struct SearchPanelView: View {
                 TextField("Search", text: $model.query, prompt: Text(prompt))
                     .textFieldStyle(.plain)
                     .font(MainFontCatalog.font(faceName: mainFontFace, size: 20))
+                    .submitLabel(.search)
                     .focused($fieldFocused)
                     .accessibilityIdentifier("search.window.query")
                     .onSubmit { model.submit() }
@@ -246,6 +275,73 @@ struct SearchPanelView: View {
         .padding(12)
     }
 
+    private var resultsToolbar: some View {
+        HStack(spacing: 9) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(statusText.isEmpty ? "Ready to search" : statusText)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                Text(model.isGlobal ? "Searching across this Mac" : "Searching in \(displayName(model.root))")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+
+            if !selectedItems.isEmpty {
+                Button {
+                    open(selectedItems)
+                } label: {
+                    Label("Open", systemImage: "arrow.up.right")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("search.openSelected")
+
+                Menu {
+                    Button("Copy Paths") {
+                        copyText(selectedItems.map(\.url.path).joined(separator: "\n"))
+                    }
+                    Button("Reveal in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting(selectedItems.map(\.url))
+                    }
+                    Divider()
+                    Button("Clear Selection") { model.selection.removeAll() }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 26, height: 24)
+                }
+                .menuStyle(.borderlessButton)
+                .accessibilityLabel("Selected result actions")
+            }
+
+            Picker("Sort results", selection: $sortOrder) {
+                ForEach(SearchResultSort.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 130)
+            .controlSize(.small)
+            .accessibilityIdentifier("search.sort")
+
+            Picker("Results layout", selection: $resultsLayoutRaw) {
+                Label("List", systemImage: "list.bullet").tag(SearchResultLayout.list.rawValue)
+                Label("Grid", systemImage: "square.grid.2x2").tag(SearchResultLayout.grid.rawValue)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 82)
+            .controlSize(.small)
+            .accessibilityLabel("Results layout")
+            .accessibilityIdentifier("search.layout")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Color.primary.opacity(0.025))
+    }
+
     private var statusBar: some View {
         HStack(spacing: 8) {
             scopePicker
@@ -273,7 +369,7 @@ struct SearchPanelView: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .controlSize(.small)
-        .frame(width: 258)
+        .frame(width: showsHeader ? 310 : 258)
         .accessibilityLabel("Search scope")
         .accessibilityIdentifier("search.scope")
         .help("Choose whether to search this folder, its subfolders, or this Mac.")
@@ -434,14 +530,14 @@ struct SearchPanelView: View {
             }
             .width(min: 60, ideal: 80)
         } rows: {
-            ForEach(visibleResults) { item in
+            ForEach(displayedResults) { item in
                 TableRow(item).itemProvider { NSItemProvider(object: item.url as NSURL) }
             }
         }
         .contextMenu(forSelectionType: FileItem.ID.self) { ids in
-            contextMenu(for: visibleResults.filter { ids.contains($0.id) })
+            contextMenu(for: displayedResults.filter { ids.contains($0.id) })
         } primaryAction: { ids in
-            open(visibleResults.filter { ids.contains($0.id) })
+            open(displayedResults.filter { ids.contains($0.id) })
         }
         .onKeyPress(.space) {
             guard !model.selection.isEmpty else { return .ignored }
@@ -454,8 +550,119 @@ struct SearchPanelView: View {
             return .handled
         }
         .onCopyCommand { selectedItems.map { NSItemProvider(object: $0.url as NSURL) } }
-        .overlay { emptyState }
-        .rbwmAnimate("\(visibleResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
+        .rbwmAnimate("\(displayedResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
+    }
+
+    private var resultsGrid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 188), spacing: 12)], spacing: 12) {
+                ForEach(displayedResults) { item in
+                    searchResultCard(item)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .onKeyPress(.space) {
+            guard !model.selection.isEmpty else { return .ignored }
+            quickLookURL = selectedItems.first?.url
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard !model.selection.isEmpty else { return .ignored }
+            open(selectedItems)
+            return .handled
+        }
+        .onCopyCommand { selectedItems.map { NSItemProvider(object: $0.url as NSURL) } }
+        .rbwmAnimate("\(displayedResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
+    }
+
+    private func searchResultCard(_ item: FileItem) -> some View {
+        let isSelected = model.selection.contains(item.id)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(item.isDirectory ? Color.themeAccent.opacity(0.12) : Color.primary.opacity(0.055))
+                    SystemFileIcon(item: item, size: 28)
+                }
+                .frame(width: 46, height: 46)
+                Spacer()
+                if pinnedPaths.contains(item.url.standardizedFileURL.path) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.themeAccent)
+                        .padding(6)
+                        .background(Color.themeAccent.opacity(0.1), in: Circle())
+                }
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Color.themeAccent)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(locationText(for: item))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                HStack(spacing: 6) {
+                    Text(item.isDirectory ? "Folder" : item.kind)
+                    Spacer(minLength: 0)
+                    Text(item.modified?.formatted(date: .abbreviated, time: .omitted) ?? "—")
+                    if !item.isDirectory, let size = item.size {
+                        Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                    }
+                }
+                .font(.system(size: 9))
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(1)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? Color.cardSelected : Color.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    isSelected ? Color.themeAccent.opacity(0.65) : Color.primary.opacity(0.07),
+                    lineWidth: isSelected ? 1.3 : 1
+                )
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onTapGesture {
+            select(item)
+        }
+        .onTapGesture(count: 2) {
+            open([item])
+        }
+        .contextMenu {
+            contextMenu(for: model.selection.contains(item.id) && !selectedItems.isEmpty ? selectedItems : [item])
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.name), \(item.isDirectory ? "folder" : item.kind), \(locationText(for: item))")
+        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .accessibilityIdentifier("search.result.\(item.id)")
+        .help("Click to select · Double-click to open")
+        .draggable(item.url)
+    }
+
+    private func select(_ item: FileItem) {
+        if NSEvent.modifierFlags.contains(.command) {
+            if model.selection.contains(item.id) {
+                model.selection.remove(item.id)
+            } else {
+                model.selection.insert(item.id)
+            }
+        } else {
+            model.selection = [item.id]
+        }
     }
 
     @ViewBuilder
@@ -495,38 +702,47 @@ struct SearchPanelView: View {
     @ViewBuilder
     private func contextMenu(for items: [FileItem]) -> some View {
         if !items.isEmpty {
-            Button("Open") { open(items) }
-            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url)) }
-            Button("Quick Look") { quickLookURL = items.first?.url }
+            Section("Open") {
+                Button("Open") { open(items) }
+                Button("Reveal in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
+                }
+                Button("Quick Look", systemImage: "eye") { quickLookURL = items.first?.url }
+            }
             if items.count == 1, let item = items.first {
-                let isPinned = pinnedPaths.contains(item.url.standardizedFileURL.path)
-                Button(isPinned ? "Unpin" : "Pin me", systemImage: isPinned ? "pin.slash" : "pin") {
-                    Task {
-                        do {
-                            try await PinnedStore.shared.setPinned(item.url, isPinned: !isPinned)
-                            await refreshPinnedItems()
-                        } catch {
-                            actionError = error.localizedDescription
+                Section("Pin & Organize") {
+                    let isPinned = pinnedPaths.contains(item.url.standardizedFileURL.path)
+                    Button(isPinned ? "Unpin" : "Pin Me", systemImage: isPinned ? "pin.slash" : "pin") {
+                        Task {
+                            do {
+                                try await PinnedStore.shared.setPinned(item.url, isPinned: !isPinned)
+                                await refreshPinnedItems()
+                            } catch {
+                                actionError = error.localizedDescription
+                            }
+                        }
+                    }
+                    if item.isDirectory {
+                        Button("Add to Favorites", systemImage: "star") {
+                            Task {
+                                do {
+                                    try await SidebarStore.shared.add(item.url)
+                                } catch {
+                                    actionError = error.localizedDescription
+                                }
+                            }
+                        }
+                        Button("Search Inside This Folder", systemImage: "magnifyingglass") {
+                            openWindow(value: SearchWindow(root: item.url, query: model.query))
                         }
                     }
                 }
             }
-            if items.count == 1, let folder = items.first, folder.isDirectory {
-                Button("Add to Favorites", systemImage: "star") {
-                    Task {
-                        do {
-                            try await SidebarStore.shared.add(folder.url)
-                        } catch {
-                            actionError = error.localizedDescription
-                        }
-                    }
-                }
-                Button("Search Inside This Folder") {
-                    openWindow(value: SearchWindow(root: folder.url, query: model.query))
+            Section("Path") {
+                Button("Copy Path", systemImage: "link") {
+                    copyText(items.map(\.url.path).joined(separator: "\n"))
                 }
             }
-            Divider()
-            Button("Copy Path") { copyText(items.map(\.url.path).joined(separator: "\n")) }
         }
     }
 

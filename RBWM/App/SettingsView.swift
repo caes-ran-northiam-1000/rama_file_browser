@@ -14,6 +14,8 @@ struct SettingsView: View {
     @AppStorage("rbwm.showHidden") private var showHidden = false
     @AppStorage("rbwm.commentsDisplayName") private var commentsDisplayName = NSUserName()
     @AppStorage("rbwm.gitPathOverride") private var gitPathOverride = ""
+    @AppStorage("rbwm.git.diff.presentation") private var gitDiffPresentation = GitDiffPresentation.inline.rawValue
+    @AppStorage("rbwm.git.diff.layout") private var gitDiffLayout = GitDiffLayout.unified.rawValue
     @AppStorage("rbwm.quickActionsJSON") private var quickActionsJSON = "[]"
     @State private var quickActions: [QuickAction] = []
     @State private var newActionName = ""
@@ -269,6 +271,25 @@ struct SettingsView: View {
 
     private var integrationSettings: some View {
         Form {
+            if FeatureFlags.gitEnabled {
+                Section("Git Diff Viewer") {
+                    Picker("Open changed files", selection: $gitDiffPresentation) {
+                        Text(GitDiffPresentation.inline.title).tag(GitDiffPresentation.inline.rawValue)
+                        Text(GitDiffPresentation.window.title).tag(GitDiffPresentation.window.rawValue)
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Choose whether a changed file opens inside the Git panel or in a separate resizable window.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if gitDiffPresentation == GitDiffPresentation.window.rawValue {
+                        Picker("Default window layout", selection: $gitDiffLayout) {
+                            Text(GitDiffLayout.unified.title).tag(GitDiffLayout.unified.rawValue)
+                            Text(GitDiffLayout.sideBySide.title).tag(GitDiffLayout.sideBySide.rawValue)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+            }
             GitHubConnectionSettings()
             Divider()
             TextField("Comments display name", text: $commentsDisplayName)

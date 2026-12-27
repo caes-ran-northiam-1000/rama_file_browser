@@ -25,7 +25,6 @@ struct OptionsPanel: View {
 
     private let panelWidth: CGFloat = 400
     private let panelRadius: CGFloat = 18   // outer squircle
-    private let panelPadding: CGFloat = 6
 
     private var panelShape: RoundedRectangle {
         // `.continuous` is what gives the Apple "squircle" curve.
@@ -53,123 +52,149 @@ struct OptionsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FilterBar(tab: tab)
-            LazyVGrid(columns: [
-                GridItem(.flexible()),
-                GridItem(.flexible())
-            ], alignment: .leading, spacing: 8) {
-                // Column 1
-                row("sidebar.left", "Toggle Sidebar") { window.showSidebar.toggle() }
-                row("slider.horizontal.3", "View Options") { window.showViewOptions.toggle() }
-                SettingsLink {
-                    PanelRowLabel(icon: "gearshape", title: "Settings")
+            HStack(spacing: 10) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.themeAccent)
+                    .frame(width: 34, height: 34)
+                    .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Quick Controls")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(tab.location.displayName)
+                        .font(.caption)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button {
+                    isShowing = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .background(Color.primary.opacity(0.06), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded { isShowing = false })
-                row("arrow.up", "Enclosing Folder", action: onUp)
-                row("house", "Home", action: onHome)
-                row("arrow.clockwise", "Refresh", action: onRefresh)
-                row(window.isDualPaneEnabled ? "rectangle.split.2x1" : "rectangle.split.2x1",
-                    window.isDualPaneEnabled ? "Disable Dual Pane" : "Enable Dual Pane") {
-                    window.setDualPaneEnabled(!window.isDualPaneEnabled)
-                }
-                row("square.grid.2x2", "Workspace Tools") { isWorkspaceToolsPresented = true }
-                row("folder.badge.plus", "New Folder", action: onNewFolder)
-                Menu {
-                    Button("Save Current Workspace…") {
-                        workspaceName = "Workspace"
-                        isSaveWorkspacePresented = true
+                .accessibilityLabel("Close options panel")
+                .accessibilityIdentifier("options.close")
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+
+            FilterBar(tab: tab)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    panelSection("Navigate", subtitle: "Move around your folders") {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                            row("arrow.up", "Enclosing Folder", action: onUp)
+                            row("house", "Home", action: onHome)
+                            row("arrow.clockwise", "Refresh", action: onRefresh)
+                            row("magnifyingglass", "Search", action: openSearch)
+                        }
                     }
-                    Divider()
-                    if savedWorkspaces.isEmpty {
-                        Text("No saved workspaces")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Section("Restore") {
-                            ForEach(savedWorkspaces) { workspace in
-                                Button {
-                                    window.restoreWorkspace(workspace)
-                                    isShowing = false
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(workspace.name)
-                                        Text("\(workspace.tabCount) tabs")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+
+                    panelSection("Workspace", subtitle: "Shape this browser window") {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                            row("sidebar.left", "Toggle Sidebar") { window.showSidebar.toggle() }
+                            row("slider.horizontal.3", "View Options") {
+                                window.showViewOptions.toggle()
+                                isShowing = false
+                            }
+                            row("rectangle.split.2x1", window.isDualPaneEnabled ? "Disable Dual Pane" : "Enable Dual Pane") {
+                                window.setDualPaneEnabled(!window.isDualPaneEnabled)
+                            }
+                            row("folder.badge.plus", "New Folder", action: onNewFolder)
+                            row("square.grid.2x2", "Workspace Tools") { isWorkspaceToolsPresented = true; isShowing = false }
+                            workspaceMenu
+                        }
+                    }
+
+                    panelSection("Display", subtitle: "Choose how items appear") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Menu {
+                                Picker("View Mode", selection: $tab.viewMode) {
+                                    Label("Grid", systemImage: "square.grid.2x2").tag(ViewMode.grid)
+                                    Label("List", systemImage: "list.bullet").tag(ViewMode.list)
+                                    Label("Columns", systemImage: "rectangle.split.3x1").tag(ViewMode.columns)
+                                    Label("Gallery", systemImage: "rectangle.stack").tag(ViewMode.gallery)
+                                }
+                                .pickerStyle(.inline)
+                            } label: {
+                                PanelRowLabel(icon: "square.grid.2x2", title: "View Mode", showsChevron: true)
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                            .menuIndicator(.hidden)
+
+                            Menu {
+                                Picker("Sort by", selection: $tab.sortKey) {
+                                    ForEach(SortKey.allCases.filter { FeatureFlags.gitEnabled || $0 != .gitStatus }, id: \.self) { key in
+                                        Text(Self.title(for: key)).tag(key)
                                     }
                                 }
+                                .pickerStyle(.inline)
+                                Divider()
+                                Toggle("Ascending", isOn: $tab.sortAscending)
+                            } label: {
+                                PanelRowLabel(icon: "arrow.up.arrow.down", title: "Sort", showsChevron: true)
                             }
-                        }
-                        Section("Delete") {
-                            ForEach(savedWorkspaces) { workspace in
-                                Button(workspace.name, role: .destructive) {
-                                    Task { await deleteWorkspace(workspace.id) }
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    PanelRowLabel(icon: "square.stack.3d.up", title: "Workspaces", showsChevron: true)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .accessibilityIdentifier("options.workspaces")
-                row("terminal", "Open Folder in Terminal", action: onOpenFolderInTerminal)
-                row(window.showHidden ? "eye.slash" : "eye",
-                    window.showHidden ? "Hide Hidden Files" : "Show Hidden Files") {
-                    window.showHidden.toggle()
-                }
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                            .menuIndicator(.hidden)
 
-                // Column 2
-                if FeatureFlags.gitEnabled {
-                    row("arrow.triangle.branch", "Git") { togglePanel(.git) }
-                }
-                row("info.circle", "Get Info") { togglePanel(.info) }
-                if FeatureFlags.terminalEnabled {
-                    row("rectangle.bottomhalf.inset.filled", "Terminal Drawer") { window.terminalOpen.toggle() }
-                }
-                row("bolt", "Quick Actions") { window.quickActionsOpen.toggle() }
-                Menu {
-                    Picker("View Mode", selection: $tab.viewMode) {
-                        Label("Grid", systemImage: "square.grid.2x2").tag(ViewMode.grid)
-                        Label("List", systemImage: "list.bullet").tag(ViewMode.list)
-                        Label("Columns", systemImage: "rectangle.split.3x1").tag(ViewMode.columns)
-                        Label("Gallery", systemImage: "rectangle.stack").tag(ViewMode.gallery)
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    PanelRowLabel(icon: "square.grid.2x2", title: "View Mode", showsChevron: true)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                Menu {
-                    Picker("Sort by", selection: $tab.sortKey) {
-                        ForEach(SortKey.allCases.filter { FeatureFlags.gitEnabled || $0 != .gitStatus }, id: \.self) { key in
-                            Text(Self.title(for: key)).tag(key)
+                            row(window.showHidden ? "eye.slash" : "eye",
+                                window.showHidden ? "Hide Hidden Files" : "Show Hidden Files") {
+                                window.showHidden.toggle()
+                            }
                         }
                     }
-                    .pickerStyle(.inline)
-                    Divider()
-                    Toggle("Ascending", isOn: $tab.sortAscending)
-                } label: {
-                    PanelRowLabel(icon: "arrow.up.arrow.down", title: "Sort", showsChevron: true)
+
+                    panelSection("Tools", subtitle: "Open supporting utilities") {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                            if FeatureFlags.gitEnabled {
+                                row("arrow.triangle.branch", "Git") { togglePanel(.git); isShowing = false }
+                            }
+                            row("info.circle", "Get Info") { togglePanel(.info); isShowing = false }
+                            if FeatureFlags.terminalEnabled {
+                                row("rectangle.bottomhalf.inset.filled", "Terminal Drawer") {
+                                    window.terminalOpen.toggle()
+                                }
+                                row("terminal", "Open in Terminal", action: onOpenFolderInTerminal)
+                            }
+                            row("bolt", "Quick Actions") { window.quickActionsOpen.toggle() }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        SettingsLink {
+                            Label("Settings", systemImage: "gearshape")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { isShowing = false })
+                        Spacer()
+                        Text("Rama File Browser")
+                            .font(.caption2)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 2)
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                if FeatureFlags.searchEnabled {
-                    row("magnifyingglass", "Search", action: openSearch)
-                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
             }
         }
-        .padding(panelPadding)
-        .frame(width: panelWidth)
-        .background(Color(NSColor.windowBackgroundColor), in: panelShape)
-        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.3), lineWidth: 1))
+        .frame(width: panelWidth, height: 590)
+        .background(Color.cardBackground, in: panelShape)
+        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
         .clipShape(panelShape)
-        .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 8)
+        .shadow(color: .black.opacity(0.24), radius: 22, x: 0, y: 9)
         .accessibilityIdentifier("options.panel")
         .task { await refreshWorkspaces() }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmStoreWorkspacesChanged)) { _ in
@@ -190,6 +215,75 @@ struct OptionsPanel: View {
             Button("OK", role: .cancel) { workspaceError = nil }
         } message: {
             Text(workspaceError ?? "")
+        }
+    }
+
+    private var workspaceMenu: some View {
+        Menu {
+            Button("Save Current Workspace…") {
+                workspaceName = "Workspace"
+                isSaveWorkspacePresented = true
+                isShowing = false
+            }
+            Divider()
+            if savedWorkspaces.isEmpty {
+                Text("No saved workspaces")
+                    .foregroundStyle(.secondary)
+            } else {
+                Section("Restore") {
+                    ForEach(savedWorkspaces) { workspace in
+                        Button {
+                            window.restoreWorkspace(workspace)
+                            isShowing = false
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(workspace.name)
+                                Text("\(workspace.tabCount) tabs")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Section("Delete") {
+                    ForEach(savedWorkspaces) { workspace in
+                        Button(workspace.name, role: .destructive) {
+                            Task { await deleteWorkspace(workspace.id) }
+                        }
+                    }
+                }
+            }
+        } label: {
+            PanelRowLabel(icon: "square.stack.3d.up", title: "Workspaces", showsChevron: true)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityIdentifier("options.workspaces")
+    }
+
+    private func panelSection<Content: View>(
+        _ title: String,
+        subtitle: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.7)
+                    .foregroundStyle(Color.textSecondary)
+                Text(subtitle)
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary.opacity(0.8))
+            }
+            content()
+                .padding(7)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.045), lineWidth: 1)
+                }
         }
     }
 

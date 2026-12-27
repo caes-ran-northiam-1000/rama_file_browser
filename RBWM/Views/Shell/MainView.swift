@@ -5,6 +5,7 @@ import SwiftUI
 /// expensive enumeration, search, Git and persistence work stays off the main actor.
 struct MainView: View {
     @Bindable var window: WindowModel
+    let isPinMeWindow: Bool
     @Environment(\.undoManager) var undoManager
     @Environment(\.openWindow) var openWindow
     @Environment(\.dismiss) var dismiss
@@ -74,8 +75,9 @@ struct MainView: View {
     let searchService = SearchService()
     let recentsStore: RecentsStore
 
-    init(window: WindowModel) {
+    init(window: WindowModel, isPinMeWindow: Bool = false) {
         self.window = window
+        self.isPinMeWindow = isPinMeWindow
         recentsStore = RecentsStore.shared
         activityLog = ActivityLog.shared
     }
@@ -93,7 +95,7 @@ struct MainView: View {
             .tint(Color.themeAccent)
             .background(Color.canvasBackground.ignoresSafeArea())
             .background {
-                WindowTitleAccessor(title: "Rama File Browser")
+                WindowTitleAccessor(title: isPinMeWindow ? "Pin Me — Rama File Browser" : "Rama File Browser")
                     .frame(width: 0, height: 0)
             }
             .task {

@@ -3,8 +3,10 @@ import SwiftUI
 struct FileOperationBanner: View {
     let progress: FileOperationProgress
     let queuedCount: Int
+    let retryableFailedItemCount: Int
     let onTogglePause: () -> Void
     let onCancel: () -> Void
+    let onRetry: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -69,6 +71,14 @@ struct FileOperationBanner: View {
             } else if progress.state == .cancelling {
                 ProgressView().controlSize(.small)
             } else {
+                if retryableFailedItemCount > 0 {
+                    Button(
+                        "Retry \(retryableFailedItemCount) failed",
+                        systemImage: "arrow.clockwise",
+                        action: onRetry
+                    )
+                    .buttonStyle(.borderless)
+                }
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                 }

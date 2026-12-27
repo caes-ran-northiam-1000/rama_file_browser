@@ -97,6 +97,7 @@ extension MainView {
                 FileOperationBanner(
                     progress: progress,
                     queuedCount: fileOperationCenter.queuedCount,
+                    retryableFailedItemCount: fileOperationCenter.retryableFailedItemCount,
                     onTogglePause: {
                         if progress.state == .paused {
                             fileOperationCenter.resumeCurrent()
@@ -105,6 +106,7 @@ extension MainView {
                         }
                     },
                     onCancel: { fileOperationCenter.cancelCurrent() },
+                    onRetry: { fileOperationCenter.retryFailedItems() },
                     onDismiss: { fileOperationCenter.dismiss() }
                 )
                 .padding(.horizontal, 12)

@@ -293,3 +293,21 @@ This environment did not provide macOS/Xcode, Instruments, VoiceOver or live SFT
 - [ ] Run Workspace Tools from a narrow window and with high text scaling; verify every panel remains reachable and scrollable.
 
 These checks are source-backed acceptance targets, not claimed as passed. Live SFTP, filesystem race behavior, VoiceOver, target-volume watching and macOS UI flows require the appropriate macOS environment.
+
+
+## P0 — Application-wide operations engine (source-backed; execution still required)
+
+- [ ] Open two or more browser windows; submit operations from each and verify one shared FIFO queue, shared active progress, queued count, pause/cancel and no concurrent batch execution.
+- [ ] Copy a large regular file and a directory tree; verify native copyfile byte progress advances before the item completes, byte totals remain monotonic, coalesced updates do not lose the final byte delta, and terminal progress reaches 100%.
+- [ ] Copy sparse files and files with resource forks/xattrs; verify successful copy, metadata preservation and completed progress even when physical written bytes differ from logical size.
+- [ ] Move items on the same volume and across real volumes; verify only actual cross-volume payload copy contributes to the byte denominator.
+- [ ] Force one transfer item to fail in a mixed batch; Retry must reprocess only failed items, preserve prior successful outputs, register undo for each retried success and clear stale retry affordances after a newer successful job.
+- [ ] In two different windows, perform a copy/move in one and invoke Undo/Redo in the other; verify identity checks and comments/folder-color metadata restoration. Note that the undo stack is not expected to survive process restart.
+- [ ] Review mixed file/folder name conflicts; verify per-row Keep both, Skip, Replace and eligible folder Merge. Apply-to-all must offer Merge only when every conflict is mergeable.
+- [ ] During conflict review, alter the source or destination (including a nested child of a folder conflict); Replace must fail closed without overwriting the changed item.
+- [ ] Replace an existing destination; verify it is preserved in the macOS Bin and undo/redo restores the correct old/new items and folder-color subtree.
+- [ ] Merge nested ordinary folders; verify existing nested folders recurse and non-mergeable collisions are preserved as uniquely named copies.
+- [ ] Relaunch after leaving a persisted operation record in Preparing/Running/Paused; verify the history is marked Interrupted and progress counters are retained. Automatic resume is not implemented and must not be implied.
+- [ ] Verify persisted operation history contains categorical labels only, no paths, filenames or destination names, and stale asynchronous checkpoints cannot decrease byte/item progress.
+
+These are acceptance targets, not test results. The macOS 27 / Xcode 27 CI gate, interactive window tests, VoiceOver/keyboard-only review, real-volume checks and performance benchmark evidence remain open.

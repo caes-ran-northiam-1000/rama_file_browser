@@ -27,7 +27,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 
 1. Incremental presentation model: branch 1000 adds a stable URL-indexed directory presentation store with extension/tag/folder indexes and upserted batch merges. The browser still materializes complete item snapshots and does not fully virtualize every content view; large-folder memory remains proportional to the item count.
 2. Adaptive filesystem observation: branch 1000 consolidates debounced watcher events, adaptive fingerprint polling and app-originated change notifications through a shared coordinator. Comparison with FSEvents and tuning on real APFS, removable and network volumes remain manual.
-3. Byte-level operation progress: branch 1000 adds preflight byte estimates, processed-byte totals, elapsed throughput/ETA and a bounded operation history. This is not a true streaming byte counter or resumable transfer checkpoint; safe per-item cancellation remains distinct from mid-file resume.
+3. Byte-level operation progress: branch 1000 now uses native macOS `copyfile` write callbacks for live byte deltas on duplicate/copy/cross-volume move, with coalesced UI/history updates, a final byte flush, elapsed throughput/ETA and a bounded private history. This is a real write-confirmed progress path, but not a resumable mid-file checkpoint; cancellation and pause remain at safe item boundaries.
 4. Search: branch 1000 adds explainable filename relevance ranking, Type/Folder/Modified/Tag facets and multi-root Smart Folders. Advanced saved include/exclude policies and end-to-end ranking across every search provider remain possible future refinements.
 
 ### P2 — Optional integrations and distribution
@@ -49,3 +49,12 @@ The source implementation and regression tests for the handoff's code-backed wor
 ## Branch 1000 follow-through (2026-12-28)
 
 Branch 1000 adds dual-pane navigation and session persistence, indexed directory presentation with direct append-only batch publication, filesystem-change coordination, byte-estimated operation progress/history, saved multi-root Smart Folders with a root-picker UI, ranked/faceted search, multi-root folder comparison with copy-only synchronization and fail-closed SHA-256 verification, explicit duplicate-cleanup review bound to scan-time filesystem identity, per-folder view profiles, Git status request coalescing, storage analytics, a Workspace Tools dashboard and read-only OpenSSH SFTP browsing. These features are implemented in source but are not considered verified until the current macOS 27 / Xcode 27 CI completes and their acceptance checks are exercised. Remote writes and transfer transport remain deliberately outside the read-only SFTP scope.
+
+
+## P0 application-wide operations follow-through (2026-12-28)
+
+Branch `1000` now contains source implementation for an application-wide FIFO job queue, native write-confirmed byte progress for staged transfers, one shared in-memory UndoManager across browser windows, reviewed copy/move conflicts, Bin-preserving replacement undo/redo, compatible folder merge, retry of failed transfer items and launch-time interrupted-history reconciliation.
+
+The distinction between current-session coordination and restart durability is intentional. The queue and undo stack are in memory; the persisted history stores only privacy-bounded progress metadata and changes unfinished records to Interrupted on launch. It cannot reconstruct or automatically resume arbitrary closures. A restart-safe typed job journal, bookmark/identity revalidation and explicit recovery UI remain P0 follow-up work.
+
+Do not close the verification gate until the macOS 27 / Xcode 27 workflow completes successfully and interactive checks cover cross-window execution/undo, byte progress, retries, conflict choices, replacement races, real-volume moves, VoiceOver, keyboard-only operation and performance at 10k/50k items.

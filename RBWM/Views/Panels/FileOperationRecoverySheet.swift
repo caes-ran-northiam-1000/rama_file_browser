@@ -100,9 +100,9 @@ struct FileOperationRecoverySheet: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                     HStack(spacing: 12) {
                                         Button("Reveal source") { onRevealSource(item) }
-                                            .buttonStyle(.link)
+                                            .buttonStyle(.borderless)
                                         Button("Reveal destination") { onRevealDestination(item) }
-                                            .buttonStyle(.link)
+                                            .buttonStyle(.borderless)
                                     }
                                     .font(.caption)
                                 }

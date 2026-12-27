@@ -843,6 +843,20 @@ extension MainView {
             return
         }
 
+        var durableCopyJob: DurableCopyJob?
+        if isCopy && workItems.allSatisfy({ $0.resolution == .keepBoth }) {
+            durableCopyJob = try? await DurableOperationStore.shared.createCopyJob(
+                items: workItems.map { (source: $0.source, destinationFolder: $0.destinationFolder) }
+            )
+        }
+
+        var durableCopyItemByPath: [String: DurableCopyItem] = [:]
+        if let durableCopyJob {
+            for (workItem, durableItem) in zip(workItems, durableCopyJob.items) {
+                durableCopyItemByPath[workItem.source.standardizedFileURL.path] = durableItem
+            }
+        }
+
         var estimates = await FileTransferEstimator.estimateBytes(for: workItems.map(\.source))
         let bytesTotal = workItems.reduce(Int64(0)) { total, item in
             let shouldCountBytes = isCopy
@@ -867,37 +881,76 @@ extension MainView {
                 throw FileOperationError.failed("The transfer queue lost its planned item.")
             }
             if isCopy {
-                let output: (URL, UndoableOperation) = try await Task.detached {
-                    if item.resolution == .replace {
-                        guard let conflict = item.conflict,
-                              let sourceIdentity = conflict.sourceIdentity,
-                              let destinationIdentity = conflict.destinationIdentity,
-                              let sourceSnapshot = conflict.sourceSnapshot,
-                              let destinationSnapshot = conflict.destinationSnapshot else {
-                            throw FileOperationError.failed("The reviewed replacement no longer has valid identity data.")
+                let durableItem = durableCopyItemByPath[url.standardizedFileURL.path]
+                do {
+                    if let durableItem, let durableCopyJob {
+                        guard durableItem.sourceIdentity.matches(item.source),
+                              durableItem.destinationFolderIdentity.matches(item.destinationFolder) else {
+                            try? await DurableOperationStore.shared.markItemNeedsReview(
+                                jobID: durableCopyJob.id, itemID: durableItem.id
+                            )
+                            throw DurableOperationError.sourceChanged
                         }
-                        return try FileOperations().transferReplacingUndoable(
+                        try await DurableOperationStore.shared.markItemInProgress(
+                            jobID: durableCopyJob.id, itemID: durableItem.id
+                        )
+                    }
+
+                    let output: (URL, UndoableOperation) = try await Task.detached {
+                        if item.resolution == .replace {
+                            guard let conflict = item.conflict,
+                                  let sourceIdentity = conflict.sourceIdentity,
+                                  let destinationIdentity = conflict.destinationIdentity,
+                                  let sourceSnapshot = conflict.sourceSnapshot,
+                                  let destinationSnapshot = conflict.destinationSnapshot else {
+                                throw FileOperationError.failed("The reviewed replacement no longer has valid identity data.")
+                            }
+                            return try FileOperations().transferReplacingUndoable(
+                                item.source,
+                                into: item.destinationFolder,
+                                copy: true,
+                                expectedSourceIdentity: sourceIdentity,
+                                expectedDestinationIdentity: destinationIdentity,
+                                expectedSourceSnapshot: sourceSnapshot,
+                                expectedDestinationSnapshot: destinationSnapshot,
+                                onBytesCopied: reportBytes
+                            )
+                        }
+                        return try FileOperations().transferUndoable(
                             item.source,
                             into: item.destinationFolder,
                             copy: true,
-                            expectedSourceIdentity: sourceIdentity,
-                            expectedDestinationIdentity: destinationIdentity,
-                            expectedSourceSnapshot: sourceSnapshot,
-                            expectedDestinationSnapshot: destinationSnapshot,
                             onBytesCopied: reportBytes
                         )
+                    }.value
+
+                    if let durableItem, let durableCopyJob {
+                        do {
+                            try await DurableOperationStore.shared.markItemCompleted(
+                                jobID: durableCopyJob.id,
+                                itemID: durableItem.id,
+                                outputURL: output.0
+                            )
+                        } catch {
+                            try? await DurableOperationStore.shared.markItemNeedsReview(
+                                jobID: durableCopyJob.id, itemID: durableItem.id
+                            )
+                            throw error
+                        }
                     }
-                    return try FileOperations().transferUndoable(
-                        item.source,
-                        into: item.destinationFolder,
-                        copy: true,
-                        onBytesCopied: reportBytes
-                    )
-                }.value
-                registerUndoBatch([output.1], action: "Copy")
-                recordActivity(.copy, output.0.lastPathComponent, at: folder)
-                postFolderContentsChanged(folder)
-                await refreshTab(id: tab.id)
+
+                    registerUndoBatch([output.1], action: "Copy")
+                    recordActivity(.copy, output.0.lastPathComponent, at: folder)
+                    postFolderContentsChanged(item.destinationFolder)
+                    await refreshTab(id: tab.id)
+                } catch {
+                    if let durableItem, let durableCopyJob {
+                        try? await DurableOperationStore.shared.markItemNeedsReview(
+                            jobID: durableCopyJob.id, itemID: durableItem.id
+                        )
+                    }
+                    throw error
+                }
             } else {
                 let undo = try await transferOneItem(
                     item.source,

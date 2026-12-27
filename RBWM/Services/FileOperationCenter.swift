@@ -102,6 +102,34 @@ final class FileOperationCenter {
         let bytesTotal: Int64
     }
 
+    private struct BatchContext {
+        let id: UUID
+        let title: String
+        let items: [URL]
+        let operation: @MainActor (URL) async throws -> Void
+        let preparation: BatchPreparation
+        let startedAt: Date
+    }
+
+    private struct BatchOutcome {
+        var completed = 0
+        var processed = 0
+        var bytesProcessed: Int64 = 0
+        var failures: [String] = []
+    }
+
+    private struct ProgressUpdate {
+        let id: UUID
+        let title: String
+        let completed: Int
+        let processed: Int
+        let total: Int
+        let state: FileOperationState
+        let bytesProcessed: Int64
+        let bytesTotal: Int64
+        let startedAt: Date
+    }
+
     private func executeBatch(
         title: String,
         items: [URL],
@@ -109,10 +137,6 @@ final class FileOperationCenter {
     ) async -> FileOperationProgress {
         let id = UUID()
         let startedAt = Date()
-        var completed = 0
-        var processed = 0
-        var bytesProcessed: Int64 = 0
-        var failures: [String] = []
         cancellationRequested = false
         pauseRequested = false
         resumeWaiter = nil
@@ -123,44 +147,66 @@ final class FileOperationCenter {
             items: items,
             startedAt: startedAt
         )
-        for item in items {
-            await waitUntilResumed()
-            if cancellationRequested { break }
-            do {
-                try await operation(item)
-                completed += 1
-                bytesProcessed = saturatedAdd(bytesProcessed, preparation.byteEstimates[item] ?? 0)
-            } catch {
-                failures.append("\(item.lastPathComponent): \(error.localizedDescription)")
-            }
-            processed += 1
-            publishProgress(
-                id: id,
-                title: title,
-                completed: completed,
-                processed: processed,
-                total: items.count,
-                state: currentOperationState,
-                bytesProcessed: bytesProcessed,
-                bytesTotal: preparation.bytesTotal,
-                startedAt: startedAt
-            )
-        }
-
+        let context = BatchContext(
+            id: id,
+            title: title,
+            items: items,
+            operation: operation,
+            preparation: preparation,
+            startedAt: startedAt
+        )
+        let outcome = await processItems(context)
         let result = FileOperationProgress(
             id: id,
             title: title,
-            completed: completed,
-            processed: processed,
+            completed: outcome.completed,
+            processed: outcome.processed,
             total: items.count,
-            state: completionState(processed: processed, total: items.count, failures: failures),
-            bytesProcessed: bytesProcessed,
+            state: completionState(
+                processed: outcome.processed,
+                total: items.count,
+                failures: outcome.failures
+            ),
+            bytesProcessed: outcome.bytesProcessed,
             bytesTotal: preparation.bytesTotal,
             startedAt: startedAt
         )
         progress = result
         persistProgress()
         return result
+    }
+
+    private func processItems(_ context: BatchContext) async -> BatchOutcome {
+        var outcome = BatchOutcome()
+        for item in context.items {
+            await waitUntilResumed()
+            if cancellationRequested { break }
+            do {
+                try await context.operation(item)
+                outcome.completed += 1
+                outcome.bytesProcessed = saturatedAdd(
+                    outcome.bytesProcessed,
+                    context.preparation.byteEstimates[item] ?? 0
+                )
+            } catch {
+                outcome.failures.append(
+                    "\(item.lastPathComponent): \(error.localizedDescription)"
+                )
+            }
+            outcome.processed += 1
+            publishProgress(ProgressUpdate(
+                id: context.id,
+                title: context.title,
+                completed: outcome.completed,
+                processed: outcome.processed,
+                total: context.items.count,
+                state: currentOperationState,
+                bytesProcessed: outcome.bytesProcessed,
+                bytesTotal: context.preparation.bytesTotal,
+                startedAt: context.startedAt
+            ))
+        }
+        return outcome
     }
 
     private var currentOperationState: FileOperationState {
@@ -174,7 +220,7 @@ final class FileOperationCenter {
         items: [URL],
         startedAt: Date
     ) async -> BatchPreparation {
-        publishProgress(
+        publishProgress(ProgressUpdate(
             id: id,
             title: title,
             completed: 0,
@@ -184,11 +230,11 @@ final class FileOperationCenter {
             bytesProcessed: 0,
             bytesTotal: 0,
             startedAt: startedAt
-        )
+        ))
         // Directory sizing runs away from the main actor and does not follow symlinks.
         let estimates = await FileTransferEstimator.estimateBytes(for: items)
         let total = estimates.values.reduce(Int64(0)) { saturatedAdd($0, $1) }
-        publishProgress(
+        publishProgress(ProgressUpdate(
             id: id,
             title: title,
             completed: 0,
@@ -198,31 +244,21 @@ final class FileOperationCenter {
             bytesProcessed: 0,
             bytesTotal: total,
             startedAt: startedAt
-        )
+        ))
         return BatchPreparation(byteEstimates: estimates, bytesTotal: total)
     }
 
-    private func publishProgress(
-        id: UUID,
-        title: String,
-        completed: Int,
-        processed: Int,
-        total: Int,
-        state: FileOperationState,
-        bytesProcessed: Int64,
-        bytesTotal: Int64,
-        startedAt: Date
-    ) {
+    private func publishProgress(_ update: ProgressUpdate) {
         progress = FileOperationProgress(
-            id: id,
-            title: title,
-            completed: completed,
-            processed: processed,
-            total: total,
-            state: state,
-            bytesProcessed: bytesProcessed,
-            bytesTotal: bytesTotal,
-            startedAt: startedAt
+            id: update.id,
+            title: update.title,
+            completed: update.completed,
+            processed: update.processed,
+            total: update.total,
+            state: update.state,
+            bytesProcessed: update.bytesProcessed,
+            bytesTotal: update.bytesTotal,
+            startedAt: update.startedAt
         )
         persistProgress()
     }

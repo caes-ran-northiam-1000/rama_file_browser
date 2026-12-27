@@ -603,11 +603,10 @@ extension MainView {
         }
     }
 
-
     func copyItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
         guard sourceTab.id != destinationTab.id else { return }
         guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
-            showErrorMessage("Choose a local folder in the destination pane first.")
+            showErrorMessage(String(localized: "Choose a local folder in the destination pane first."))
             return
         }
         let unique = urls.filter { !FileOperations.isAlreadyInFolder($0, in: destinationFolder) }
@@ -641,7 +640,7 @@ extension MainView {
     func moveItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
         guard sourceTab.id != destinationTab.id else { return }
         guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
-            showErrorMessage("Choose a local folder in the destination pane first.")
+            showErrorMessage(String(localized: "Choose a local folder in the destination pane first."))
             return
         }
         transfer(urls, into: destinationFolder, in: destinationTab)

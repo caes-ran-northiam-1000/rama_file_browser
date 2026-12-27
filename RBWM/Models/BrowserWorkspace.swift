@@ -13,8 +13,8 @@ struct BrowserWorkspace: Identifiable, Codable, Equatable, Sendable {
     var showHidden: Bool
     var cardSize: CardSizePreset
     var cornerStyle: CornerStyle
-    var secondaryPane: TabSnapshot? = nil
-    var activePaneSide: BrowserPaneSide? = nil
+    var secondaryPane: TabSnapshot?
+    var activePaneSide: BrowserPaneSide?
 
     var tabCount: Int { tabs.count }
 }

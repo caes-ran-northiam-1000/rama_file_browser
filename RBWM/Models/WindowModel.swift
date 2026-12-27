@@ -15,8 +15,8 @@ private struct StoredWindowSession: Codable {
     var selectedTabID: UUID?
     var selectedTabIndex: Int
     var recentlyClosed: [ClosedTab]
-    var secondaryPane: TabSnapshot? = nil
-    var activePaneSide: BrowserPaneSide? = nil
+    var secondaryPane: TabSnapshot?
+    var activePaneSide: BrowserPaneSide?
 }
 
 struct ClosedTab: Codable, Sendable {
@@ -76,7 +76,7 @@ final class WindowModel {
 
     var tabs: [TabModel]
     var selectedTabID: TabModel.ID
-    private(set) var secondaryPane: TabModel? = nil
+    private(set) var secondaryPane: TabModel?
     var activePaneSide: BrowserPaneSide = .primary
     private(set) var recentlyClosed: [ClosedTab] = []
     private(set) var workspaceRevision = 0

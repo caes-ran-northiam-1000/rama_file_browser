@@ -199,7 +199,6 @@ extension MainView {
         }
     }
 
-
     private func startSecondaryDirectoryWatching(_ folder: URL) {
         secondaryDirectoryWatcher.start(watching: folder) {
             Task {

@@ -116,6 +116,8 @@ extension MainView {
         .onChange(of: current.selection) { _, selection in
             if !selection.isEmpty { window.inspectedFolderURL = nil }
         }
+        .onChange(of: window.activeTab.snapshot) { _, _ in window.persistSession() }
+        .onChange(of: window.secondaryPane?.snapshot) { _, _ in window.persistSession() }
         .onChange(of: window.selectedTabID) { _, _ in
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil

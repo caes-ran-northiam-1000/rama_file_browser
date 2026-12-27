@@ -236,7 +236,6 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(restored.tabs.count, 1)
     }
 
-
     func testDualPaneRestoresBothLocationsAndActivePane() throws {
         let sessionID = "dual-pane-\(UUID().uuidString)"
         defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }

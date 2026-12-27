@@ -36,6 +36,7 @@ private struct ConflictTransferWorkItem: Sendable {
     let source: URL
     let destinationFolder: URL
     let resolution: FileConflictResolution
+    let conflict: FileConflict?
 }
 
 /// File actions, reversible mutations and folder transfers.
@@ -681,6 +682,7 @@ extension MainView {
                         isCopy: isCopy,
                         alreadyInDestination: alreadyInDestination,
                         resolutions: [:],
+                        conflicts: [:],
                         onSuccess: onSuccess
                     )
                 }
@@ -728,6 +730,9 @@ extension MainView {
         let isCopy = pendingConflictIsCopy
         let alreadyThere = pendingConflictAlreadyThere
         let onSuccess = pendingConflictOnSuccess
+        let conflicts = Dictionary(uniqueKeysWithValues: plan.decisions.map {
+            ($0.conflict.id, $0.conflict)
+        })
         cancelConflictReview()
         Task {
             await performResolvedTransfer(
@@ -737,6 +742,7 @@ extension MainView {
                 isCopy: isCopy,
                 alreadyInDestination: alreadyThere,
                 resolutions: resolutions,
+                conflicts: conflicts,
                 onSuccess: onSuccess
             )
         }
@@ -749,6 +755,7 @@ extension MainView {
         isCopy: Bool,
         alreadyInDestination: [URL],
         resolutions: [String: FileConflictResolution],
+        conflicts: [String: FileConflict],
         onSuccess: (([URL]) -> Void)?
     ) async {
         var workItems: [ConflictTransferWorkItem] = []
@@ -771,7 +778,8 @@ extension MainView {
                         ConflictTransferWorkItem(
                             source: source,
                             destinationFolder: folder,
-                            resolution: resolution
+                            resolution: resolution,
+                            conflict: conflicts[destination.standardizedFileURL.path]
                         )
                     )
                 }
@@ -789,7 +797,7 @@ extension MainView {
         var estimates = await FileTransferEstimator.estimateBytes(for: workItems.map(\.source))
         let bytesTotal = workItems.reduce(Int64(0)) { total, item in
             let shouldCountBytes: Bool
-            if isCopy || item.resolution == .replace {
+            if isCopy {
                 shouldCountBytes = true
             } else {
                 shouldCountBytes = (try? FileOperations.isSameVolume(item.source, item.destinationFolder)) == false
@@ -818,10 +826,21 @@ extension MainView {
             if isCopy {
                 let output: (URL, UndoableOperation) = try await Task.detached {
                     if item.resolution == .replace {
+                        guard let conflict = item.conflict,
+                              let sourceIdentity = conflict.sourceIdentity,
+                              let destinationIdentity = conflict.destinationIdentity,
+                              let sourceSnapshot = conflict.sourceSnapshot,
+                              let destinationSnapshot = conflict.destinationSnapshot else {
+                            throw FileOperationError.failed("The reviewed replacement no longer has valid identity data.")
+                        }
                         return try FileOperations().transferReplacingUndoable(
                             item.source,
                             into: item.destinationFolder,
                             copy: true,
+                            expectedSourceIdentity: sourceIdentity,
+                            expectedDestinationIdentity: destinationIdentity,
+                            expectedSourceSnapshot: sourceSnapshot,
+                            expectedDestinationSnapshot: destinationSnapshot,
                             onBytesCopied: reportBytes
                         )
                     }
@@ -839,6 +858,7 @@ extension MainView {
                     item.source,
                     into: item.destinationFolder,
                     resolution: item.resolution,
+                    conflict: item.conflict,
                     onBytesCopied: reportBytes
                 )
                 completedMoves.append(item.source)
@@ -889,7 +909,8 @@ extension MainView {
                     ConflictTransferWorkItem(
                         source: child,
                         destinationFolder: destinationFolder,
-                        resolution: .keepBoth
+                        resolution: .keepBoth,
+                        conflict: nil
                     )
                 )
             }
@@ -900,13 +921,28 @@ extension MainView {
         _ url: URL,
         into folder: URL,
         resolution: FileConflictResolution = .keepBoth,
+        conflict: FileConflict? = nil,
         onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
     ) async throws -> UndoableOperation {
         let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
         let (destination, fileUndo) = try await Task.detached {
             if resolution == .replace {
+                guard let conflict,
+                      let sourceIdentity = conflict.sourceIdentity,
+                      let destinationIdentity = conflict.destinationIdentity,
+                      let sourceSnapshot = conflict.sourceSnapshot,
+                      let destinationSnapshot = conflict.destinationSnapshot else {
+                    throw FileOperationError.failed("The reviewed replacement no longer has valid identity data.")
+                }
                 return try FileOperations().transferReplacingUndoable(
-                    url, into: folder, copy: false, onBytesCopied: onBytesCopied
+                    url,
+                    into: folder,
+                    copy: false,
+                    expectedSourceIdentity: sourceIdentity,
+                    expectedDestinationIdentity: destinationIdentity,
+                    expectedSourceSnapshot: sourceSnapshot,
+                    expectedDestinationSnapshot: destinationSnapshot,
+                    onBytesCopied: onBytesCopied
                 )
             }
             return try FileOperations().transferUndoable(

@@ -18,6 +18,12 @@ extension MainView {
                 \.openQuickOpen,
                 QuickOpenAction(id: quickOpenActionID) { isQuickOpenPresented = true }
             )
+            .focusedValue(\.showOperationRecovery) {
+                Task {
+                    await loadDurableOperationRecovery(showPrompt: false)
+                    isDurableRecoveryPresented = true
+                }
+            }
             .sheet(isPresented: $isQuickOpenPresented) {
                 QuickOpenPanel(
                     startingFolderURL: folderURL(of: selectedTab)

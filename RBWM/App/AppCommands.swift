@@ -8,6 +8,7 @@ struct AppCommands: Commands {
     @FocusedValue(\.windowActions) private var windowActions
     @FocusedValue(\.windowCommandAvailability) private var availability
     @FocusedValue(\.openQuickOpen) private var openQuickOpen: QuickOpenAction?
+    @FocusedValue(\.showOperationRecovery) private var showOperationRecovery: (() -> Void)?
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -226,6 +227,9 @@ struct AppCommands: Commands {
             Button("Get Info") { windowActions?.toggleInfo() }
                 .keyboardShortcut(ShortcutRegistry.getInfo.keyEquivalent, modifiers: ShortcutRegistry.getInfo.eventModifiers)
                 .disabled(windowActions == nil)
+            Divider()
+            Button("Operation Recovery…") { showOperationRecovery?() }
+                .disabled(showOperationRecovery == nil)
             Button("Quick Look") { windowActions?.perform(.quickLook) }
                 .keyboardShortcut(ShortcutRegistry.quickLook.keyEquivalent, modifiers: ShortcutRegistry.quickLook.eventModifiers)
                 .disabled(windowActions == nil || availability?.hasSelection != true)

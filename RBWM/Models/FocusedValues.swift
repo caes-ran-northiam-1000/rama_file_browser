@@ -7,6 +7,7 @@ extension FocusedValues {
     @Entry var windowActions: WindowActions?
     @Entry var windowCommandAvailability: WindowCommandAvailability?
     @Entry var openQuickOpen: QuickOpenAction?
+    @Entry var showOperationRecovery: (() -> Void)?
 }
 
 struct QuickOpenAction: Equatable {

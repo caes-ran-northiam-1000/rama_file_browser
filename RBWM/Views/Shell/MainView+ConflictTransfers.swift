@@ -268,6 +268,8 @@ extension MainView {
             }
         } else if isCopy {
             recoveryWarning = "This copy includes replacement or folder-merge work and cannot currently be resumed after relaunch. Inspect its destination manually if the app stops during transfer."
+        } else if workItems.contains(where: { (try? FileOperations.isSameVolume($0.source, $0.destinationFolder)) == false }) {
+            recoveryWarning = "This move crosses storage volumes. If the app stops during its copy-and-Bin sequence, inspect both source and destination before retrying; interrupted moves are never replayed automatically."
         }
         var durableItemsByPath: [String: DurableCopyItem] = [:]
         if let durableCopyJob {

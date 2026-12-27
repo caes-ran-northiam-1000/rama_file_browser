@@ -4,7 +4,6 @@ import XCTest
 @MainActor
 final class SmokeTests: XCTestCase {
 
-
     private func expectTrue(_ actual: Bool, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(actual, message, file: file, line: line)
     }

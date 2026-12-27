@@ -256,7 +256,7 @@ final class FileOperationCenter {
         )
         if outcome.failedItems.isEmpty {
             if title.hasPrefix("Retrying ") { retryBatch = nil }
-        } else {
+        } else if let byteOperation {
             retryBatch = RetryBatch(
                 title: title,
                 items: outcome.failedItems,

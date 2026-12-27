@@ -258,13 +258,11 @@ extension MainView {
                     operations: [undoOperation, colorUndo]
                 )
                 FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
-            }
-
-            if result.completed > 0 {
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                recordActivity(.duplicate, item.name, at: item.url)
+                postFolderContentsChanged(duplicateURL.deletingLastPathComponent())
+                recordActivity(.duplicate, duplicateURL.lastPathComponent, at: duplicateURL)
                 await refreshTab(id: tab.id)
             }
+
             if let message = result.errorMessage {
                 showErrorMessage(message)
             }
@@ -858,9 +856,7 @@ extension MainView {
             return total > Int64.max - estimate ? Int64.max : total + estimate
         }
 
-        var completedCopies: [URL] = []
         var completedMoves: [URL] = []
-        var undoOperations: [UndoableOperation] = []
         var itemByPath: [String: ConflictTransferWorkItem] = [:]
         for item in workItems {
             itemByPath[item.source.standardizedFileURL.path] = item
@@ -902,8 +898,10 @@ extension MainView {
                         onBytesCopied: reportBytes
                     )
                 }.value
-                completedCopies.append(output.0)
-                undoOperations.append(output.1)
+                registerUndoBatch([output.1], action: "Copy")
+                recordActivity(.copy, output.0.lastPathComponent, at: folder)
+                postFolderContentsChanged(folder)
+                await refreshTab(id: tab.id)
             } else {
                 let undo = try await transferOneItem(
                     item.source,
@@ -912,15 +910,14 @@ extension MainView {
                     conflict: item.conflict,
                     onBytesCopied: reportBytes
                 )
+                registerUndoBatch([undo], action: "Move")
                 completedMoves.append(item.source)
-                undoOperations.append(undo)
+                await finishTransfer([item.source], into: folder, in: tab, onSuccess: nil)
+                onSuccess?(completedMoves + alreadyInDestination)
             }
         }
 
-        registerUndoBatch(undoOperations, action: isCopy ? "Copy" : "Move")
-        if isCopy {
-            guard !completedCopies.isEmpty else {
-                if let message = result.errorMessage { showErrorMessage(message) }
+        if let message = result.errorMessage { showErrorMessage(message) }
                 return
             }
             recordActivity(.copy, completedCopies.map(\.lastPathComponent).joined(separator: ", "), at: folder)

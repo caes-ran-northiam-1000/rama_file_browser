@@ -238,4 +238,31 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertEqual(result.completed, 1)
     }
 
+
+    func testFailedItemsCanBeRetriedWithoutReprocessingSuccessfulItems() async {
+        let center = FileOperationCenter()
+        let items = (0..<3).map { URL(fileURLWithPath: "/tmp/retry-\($0)") }
+        var attempts: [String: Int] = [:]
+
+        let result = await center.runBatch(title: "Copy", items: items) { item in
+            attempts[item.lastPathComponent, default: 0] += 1
+            if item.lastPathComponent == "retry-1" && attempts[item.lastPathComponent] == 1 {
+                throw FileOperationError.failed("temporary failure")
+            }
+        }
+
+        XCTAssertEqual(result.completed, 2)
+        XCTAssertEqual(center.retryableFailedItemCount, 1)
+        center.retryFailedItems()
+        while attempts["retry-1"] != 2 { await Task.yield() }
+        while center.progress?.title != "Retrying Copy" || center.progress?.state != .completed {
+            await Task.yield()
+        }
+        XCTAssertEqual(attempts["retry-0"], 1)
+        XCTAssertEqual(attempts["retry-1"], 2)
+        XCTAssertEqual(attempts["retry-2"], 1)
+        XCTAssertEqual(center.retryableFailedItemCount, 0)
+        XCTAssertEqual(center.progress?.state, .completed)
+    }
+
 }

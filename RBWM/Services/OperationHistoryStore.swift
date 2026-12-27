@@ -13,6 +13,7 @@ struct OperationHistoryRecord: Codable, Equatable, Identifiable, Sendable {
     var totalItems: Int
     var bytesProcessed: Int64
     var bytesTotal: Int64
+    var failedItemCount: Int? = nil
 }
 
 actor OperationHistoryStore {
@@ -58,7 +59,8 @@ actor OperationHistoryStore {
             processedItems: progress.processed,
             totalItems: progress.total,
             bytesProcessed: progress.bytesProcessed,
-            bytesTotal: progress.bytesTotal
+            bytesTotal: progress.bytesTotal,
+            failedItemCount: progress.failedItemCount
         )
 
         if let index = records.firstIndex(where: { $0.id == incoming.id }) {

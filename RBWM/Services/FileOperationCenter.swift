@@ -22,6 +22,7 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     var bytesProcessed: Int64 = 0
     var bytesTotal: Int64 = 0
     var currentItem: String? = nil
+    var failedItemCount: Int = 0
     var startedAt: Date = Date()
 
     var fractionCompleted: Double {
@@ -68,6 +69,25 @@ final class FileOperationCenter {
     @ObservationIgnored private var cancellationRequested = false
     @ObservationIgnored private var pauseRequested = false
     @ObservationIgnored private var resumeWaiter: CheckedContinuation<Void, Never>?
+    @ObservationIgnored private var retryBatch: RetryBatch?
+
+    var retryableFailedItemCount: Int { retryBatch?.items.count ?? 0 }
+
+    /// Requeues only failed items from the most recent failed operation. The operation closure
+    /// remains retained by this shared center for the lifetime of the application process.
+    func retryFailedItems() {
+        guard let retryBatch else { return }
+        self.retryBatch = nil
+        Task {
+            _ = await enqueue(
+                title: "Retrying \(retryBatch.title)",
+                items: retryBatch.items,
+                operation: retryBatch.operation,
+                byteOperation: retryBatch.byteOperation,
+                bytesTotalOverride: nil
+            )
+        }
+    }
 
     /// Enqueues a batch and returns its own terminal snapshot, even if a later batch starts immediately.
     func runBatch(
@@ -164,6 +184,14 @@ final class FileOperationCenter {
         var processed = 0
         var bytesProcessed: Int64 = 0
         var failures: [String] = []
+        var failedItems: [URL] = []
+    }
+
+    private struct RetryBatch {
+        let title: String
+        let items: [URL]
+        let operation: @MainActor (URL) async throws -> Void
+        let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
     }
 
     private struct ProgressUpdate {
@@ -177,6 +205,7 @@ final class FileOperationCenter {
         let bytesTotal: Int64
         let startedAt: Date
         var currentItem: String? = nil
+        var failedItemCount: Int = 0
     }
 
     private func executeBatch(
@@ -222,8 +251,19 @@ final class FileOperationCenter {
             ),
             bytesProcessed: outcome.bytesProcessed,
             bytesTotal: preparation.bytesTotal,
+            failedItemCount: outcome.failedItems.count,
             startedAt: startedAt
         )
+        if outcome.failedItems.isEmpty {
+            if title.hasPrefix("Retrying ") { retryBatch = nil }
+        } else {
+            retryBatch = RetryBatch(
+                title: title,
+                items: outcome.failedItems,
+                operation: operation,
+                byteOperation: byteOperation
+            )
+        }
         progress = result
         persistProgress()
         return result
@@ -255,6 +295,7 @@ final class FileOperationCenter {
                             state: currentOperationState,
                             bytesProcessed: outcome.bytesProcessed,
                             bytesTotal: context.preparation.bytesTotal,
+                            failedItemCount: outcome.failedItems.count,
                             startedAt: context.startedAt,
                             currentItem: item.lastPathComponent
                         ))
@@ -269,6 +310,7 @@ final class FileOperationCenter {
                 }
                 outcome.completed += 1
             } catch {
+                outcome.failedItems.append(item)
                 outcome.failures.append(
                     "\(item.lastPathComponent): \(error.localizedDescription)"
                 )
@@ -283,6 +325,7 @@ final class FileOperationCenter {
                 state: currentOperationState,
                 bytesProcessed: outcome.bytesProcessed,
                 bytesTotal: context.preparation.bytesTotal,
+                failedItemCount: outcome.failedItems.count,
                 startedAt: context.startedAt,
                 currentItem: nil
             ))
@@ -343,6 +386,7 @@ final class FileOperationCenter {
             bytesProcessed: update.bytesProcessed,
             bytesTotal: update.bytesTotal,
             currentItem: update.currentItem,
+            failedItemCount: update.failedItemCount,
             startedAt: update.startedAt
         )
         persistProgress()
@@ -383,7 +427,8 @@ final class FileOperationCenter {
             id: progress.id, title: progress.title, completed: progress.completed,
             processed: progress.processed, total: progress.total, state: .paused,
             bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal,
-            currentItem: progress.currentItem, startedAt: progress.startedAt
+            currentItem: progress.currentItem, failedItemCount: progress.failedItemCount,
+            startedAt: progress.startedAt
         )
     }
 
@@ -395,7 +440,8 @@ final class FileOperationCenter {
             id: progress.id, title: progress.title, completed: progress.completed,
             processed: progress.processed, total: progress.total, state: .running,
             bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal,
-            currentItem: progress.currentItem, startedAt: progress.startedAt
+            currentItem: progress.currentItem, failedItemCount: progress.failedItemCount,
+            startedAt: progress.startedAt
         )
         resumeWaiter?.resume()
         resumeWaiter = nil
@@ -412,7 +458,8 @@ final class FileOperationCenter {
             id: progress.id, title: progress.title, completed: progress.completed,
             processed: progress.processed, total: progress.total, state: .cancelling,
             bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal,
-            currentItem: progress.currentItem, startedAt: progress.startedAt
+            currentItem: progress.currentItem, failedItemCount: progress.failedItemCount,
+            startedAt: progress.startedAt
         )
     }
 

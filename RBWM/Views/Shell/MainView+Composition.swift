@@ -509,6 +509,8 @@ extension MainView {
                 undoEntries: durableUndoEntries,
                 onResume: resumeDurableCopyJob,
                 onDismissJob: dismissDurableCopyJob,
+                onRevealSource: revealDurableCopySource,
+                onRevealDestination: revealDurableCopyDestination,
                 onApplyUndo: applyPersistentUndoEntry,
                 onDismissUndo: dismissDurableUndoEntry,
                 onClose: closeDurableRecovery

@@ -117,3 +117,6 @@ The duplicate-results SwiftUI list has been decomposed into dedicated group-sect
 ## alfa bounded collision-safe name allocation (2026-12-27)
 
 Generated destinations for duplicate, compress, copy/move and new text-file operations now use filesystem point lookups rather than reading every sibling name into a Set. The lookup uses `lstat`, so it sees dangling symbolic links and honors the destination volume's actual case-sensitivity behavior. All publishing actions retain atomic no-replace operations and bounded retry when another process creates a name between lookup and publication. Duplicate file candidates expose their display name explicitly, fixing the duplicate-sheet model binding. Regression tests cover case-variant duplicate/archive names and dangling-symlink collisions.
+
+
+SwiftLint cleanup after the latest CI run removed the extra blank lines in the duplicate-results view components and destination-name helper. The latest CI attempt stopped at SwiftLint before compiling or running tests; the next run is needed for full validation.

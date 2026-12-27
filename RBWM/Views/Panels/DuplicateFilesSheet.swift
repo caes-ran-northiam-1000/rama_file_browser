@@ -125,7 +125,6 @@ struct DuplicateFilesSheet: View {
     }
 }
 
-
 private struct DuplicateGroupsList: View {
     let groups: [DuplicateFileGroup]
 

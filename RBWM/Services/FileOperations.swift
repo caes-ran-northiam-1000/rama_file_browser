@@ -701,7 +701,6 @@ struct FileOperations: Sendable {
         }
     }
 
-
     /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
     /// A destination created by another process is never removed when publication loses a race.
     static func copyItemSafely(_ source: URL, to destination: URL, verify: Bool = false) throws {

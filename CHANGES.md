@@ -1,5 +1,9 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Lint cleanup
+
+- Removed the two extra blank-line violations detected by SwiftLint in the duplicate-results view and safe destination-name helper.
+
 ## 2026-12-27 — Bounded collision-safe name allocation
 
 - Replaced full destination-directory name sets with lstat point-lookups for duplicate, archive, transfer and new text-file naming.

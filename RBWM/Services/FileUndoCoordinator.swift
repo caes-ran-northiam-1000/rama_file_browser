@@ -80,24 +80,6 @@ final class FileUndoCoordinator: NSObject {
         return isDurable
     }
 
-    /// Registers an inverse whose descriptor and direction have already been committed
-    /// by DurableOperationStore. This avoids a redundant write changing a committed action
-    /// into a session-only action when the second write fails.
-    func registerPersisted(
-        _ operation: UndoableOperation,
-        with manager: UndoManager?,
-        durableDirection: DurableUndoDirection
-    ) {
-        guard let manager, operation.durableDescriptor != nil else { return }
-        let journalID = operation.durableJournalID ?? UUID()
-        registerRuntime(
-            operation.withDurableJournalID(journalID),
-            with: manager,
-            durableDirection: durableDirection,
-            requiresPersistentJournal: true
-        )
-    }
-
     private func persistDescriptor(
         for operation: UndoableOperation,
         direction: DurableUndoDirection

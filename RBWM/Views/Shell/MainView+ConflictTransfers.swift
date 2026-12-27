@@ -310,7 +310,8 @@ extension MainView {
             if let item = context.durableItem, let job = context.durableJob {
                 try? await DurableOperationStore.shared.markItemNeedsReview(
                     jobID: job.id,
-                    itemID: item.id
+                    itemID: item.id,
+                    reason: DurableCopyReviewReason.classify(error)
                 )
             }
             throw error
@@ -324,16 +325,28 @@ extension MainView {
         destination: URL
     ) async throws {
         guard let durableItem, let job else { return }
-        let identitiesMatch = await Task.detached(priority: .utility) {
+        let sourceMatches = await Task.detached(priority: .utility) {
             durableItem.sourceIdentity.matches(source)
                 && durableItem.sourceSnapshot?.matches(source) == true
-                && durableItem.destinationFolderIdentity.matchesStableContainer(destination)
         }.value
-        guard identitiesMatch else {
+        guard sourceMatches else {
             try? await DurableOperationStore.shared.markItemNeedsReview(
-                jobID: job.id, itemID: durableItem.id
+                jobID: job.id,
+                itemID: durableItem.id,
+                reason: .sourceChanged
             )
             throw DurableOperationError.sourceChanged
+        }
+        let destinationMatches = await Task.detached(priority: .utility) {
+            durableItem.destinationFolderIdentity.matchesStableContainer(destination)
+        }.value
+        guard destinationMatches else {
+            try? await DurableOperationStore.shared.markItemNeedsReview(
+                jobID: job.id,
+                itemID: durableItem.id,
+                reason: .destinationChanged
+            )
+            throw DurableOperationError.destinationChanged
         }
         try await DurableOperationStore.shared.markItemInProgress(jobID: job.id, itemID: durableItem.id)
     }
@@ -385,12 +398,29 @@ extension MainView {
         let wasPersisted = await FileUndoCoordinator.shared.registerDurably(operation, with: undoManager)
         guard item == nil || wasPersisted else { throw DurableOperationError.unsupportedOperation }
         guard let item, let job else { return }
-        let identitiesMatch = await Task.detached(priority: .utility) {
+        let sourceMatches = await Task.detached(priority: .utility) {
             item.sourceIdentity.matches(source)
                 && item.sourceSnapshot?.matches(source) == true
-                && item.destinationFolderIdentity.matchesStableContainer(destination)
         }.value
-        guard identitiesMatch else { throw DurableOperationError.sourceChanged }
+        guard sourceMatches else {
+            try await DurableOperationStore.shared.markItemNeedsReview(
+                jobID: job.id,
+                itemID: item.id,
+                reason: .sourceChanged
+            )
+            throw DurableOperationError.sourceChanged
+        }
+        let destinationMatches = await Task.detached(priority: .utility) {
+            item.destinationFolderIdentity.matchesStableContainer(destination)
+        }.value
+        guard destinationMatches else {
+            try await DurableOperationStore.shared.markItemNeedsReview(
+                jobID: job.id,
+                itemID: item.id,
+                reason: .destinationChanged
+            )
+            throw DurableOperationError.destinationChanged
+        }
         try await DurableOperationStore.shared.markItemCompleted(
             jobID: job.id,
             itemID: item.id,

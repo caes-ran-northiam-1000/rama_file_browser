@@ -924,6 +924,23 @@ extension MainView {
                         )
                     }.value
 
+                    let undoID = UUID()
+                    let journaledUndo = output.1.withDurableJournalID(undoID)
+                    if let descriptor = journaledUndo.durableDescriptor {
+                        do {
+                            try await DurableOperationStore.shared.upsertUndoEntry(
+                                id: undoID,
+                                label: journaledUndo.label,
+                                descriptor: descriptor,
+                                direction: .undo
+                            )
+                        } catch {
+                            FileUndoCoordinator.shared.register(journaledUndo, with: undoManager)
+                            throw error
+                        }
+                    }
+                    FileUndoCoordinator.shared.register(journaledUndo, with: undoManager)
+
                     if let durableItem, let durableCopyJob {
                         do {
                             try await DurableOperationStore.shared.markItemCompleted(
@@ -938,8 +955,6 @@ extension MainView {
                             throw error
                         }
                     }
-
-                    registerUndoBatch([output.1], action: "Copy")
                     recordActivity(.copy, output.0.lastPathComponent, at: folder)
                     postFolderContentsChanged(item.destinationFolder)
                     await refreshTab(id: tab.id)

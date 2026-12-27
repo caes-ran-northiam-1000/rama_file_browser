@@ -117,10 +117,7 @@ extension MainView {
                     undoOperation,
                     with: FileUndoCoordinator.shared.applicationUndoManager
                 )
-                NotificationCenter.default.post(
-                    name: .rbwmFolderContentsChanged,
-                    object: item.destination.url
-                )
+                postFolderContentsChanged(item.destination.url)
             } catch {
                 try? await DurableOperationStore.shared.markItemNeedsReview(
                     jobID: job.id,

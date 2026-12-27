@@ -331,6 +331,58 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
     }
 
+    func testCreatedFileDescriptorSupportsRestartSafeUndoAndRedo() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (created, operation) = try FileOperations().createFileUndoable(named: "created.txt", in: directory)
+        let descriptor = try XCTUnwrap(operation.durableDescriptor)
+
+        let redo = try DurableUndoExecutor.apply(descriptor)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: created.path))
+
+        _ = try DurableUndoExecutor.apply(redo)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: created.path))
+    }
+
+    func testDurableMoveRejectsItemMovedToAnotherParent() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceFolder = directory.appendingPathComponent("source", isDirectory: true)
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        let thirdFolder = directory.appendingPathComponent("third", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: thirdFolder, withIntermediateDirectories: true)
+        let source = try write("item.txt", in: sourceFolder, contents: "payload")
+        let (moved, operation) = try FileOperations().transferUndoable(source, into: destinationFolder, copy: false)
+        let descriptor = try XCTUnwrap(operation.durableDescriptor)
+        let relocated = thirdFolder.appendingPathComponent(moved.lastPathComponent)
+        try FileManager.default.moveItem(at: moved, to: relocated)
+
+        XCTAssertThrowsError(try DurableUndoExecutor.apply(descriptor))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: relocated.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    func testDurableCopyUndoRejectsOutputMovedOutOfDestinationFolder() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceFolder = directory.appendingPathComponent("source", isDirectory: true)
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        let thirdFolder = directory.appendingPathComponent("third", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: thirdFolder, withIntermediateDirectories: true)
+        let source = try write("source.txt", in: sourceFolder, contents: "payload")
+        let (output, operation) = try FileOperations().transferUndoable(source, into: destinationFolder, copy: true)
+        let descriptor = try XCTUnwrap(operation.durableDescriptor)
+        let relocated = thirdFolder.appendingPathComponent(output.lastPathComponent)
+        try FileManager.default.moveItem(at: output, to: relocated)
+
+        XCTAssertThrowsError(try DurableUndoExecutor.apply(descriptor))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: relocated.path))
+    }
+
     func testTrashDescriptorSupportsRestartSafeUndoAndRedo() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -1,5 +1,10 @@
 # Changes: hardening pass
 
+## 2026-12-27 — UI smoke-test concurrency
+
+- Isolated the new UI automation flows to the main actor and moved XCUI reads out of XCTest autoclosures.
+- Replaced an unisolated NSPredicate closure that queried live XCUI state with a bounded main-actor tab-count wait.
+
 ## 2026-12-27 — Complete queued-operation migration and search limits
 
 - Migrated the Finder-tag multi-selection workflow to the immutable per-batch result, removing the last stale Boolean queue contract and shared-progress race.

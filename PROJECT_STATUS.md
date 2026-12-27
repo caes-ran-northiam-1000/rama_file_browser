@@ -92,3 +92,8 @@ The per-window FIFO operation scheduler now returns the immutable terminal progr
 ## alfa search and queue-consumer hardening (2026-12-27)
 
 The Finder-tag multi-selection workflow now consumes the exact immutable result returned by its queued batch, including partial failures, instead of reading a later operation's shared banner state. All seven UI batch consumers use the per-batch result. Search streaming now treats zero and negative result limits as an immediate empty stream, with regression coverage, rather than doing filesystem/Spotlight work and returning a result despite a zero cap. macOS CI is required to verify this follow-up.
+
+
+## alfa macOS UI-test actor isolation (2026-12-27)
+
+The recently added tab/session, workspace, search-history and diagnostics UI smoke tests now explicitly execute their UI automation on the main actor. UI-element lookups used in XCTest autoclosures are evaluated before assertions, and asynchronous tab restoration uses an actor-isolated bounded wait helper instead of accessing XCUI state from an unisolated NSPredicate closure. This addresses strict-concurrency test-target diagnostics from CI; the next macOS run must confirm it.

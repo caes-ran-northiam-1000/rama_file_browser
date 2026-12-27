@@ -24,6 +24,32 @@ final class SmokeTests: XCTestCase {
         app.launch()
     }
 
+    @MainActor
+    private func assertExists(
+        _ element: XCUIElement,
+        timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let exists = element.waitForExistence(timeout: timeout)
+        XCTAssertTrue(exists, "Expected UI element to appear.", file: file, line: line)
+    }
+
+    @MainActor
+    private func waitForTabCount(
+        _ app: XCUIApplication,
+        expected: Int,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        let tabs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open."))
+        while Date() < deadline {
+            if tabs.count == expected { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return tabs.count == expected
+    }
+
     func testAppLaunchesWithTitle() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
@@ -433,6 +459,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture), original)
     }
 
+    @MainActor
     func testTabOrderAndSelectionRestoreAfterRelaunch() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("rbwm-tab-relaunch-\(UUID().uuidString)", isDirectory: true)
@@ -443,126 +470,131 @@ final class SmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-rbwmTestSessionID", sessionID, "-rbwmStartFolder", root.path]
         app.launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
+        assertExists(app.windows.firstMatch)
 
         app.buttons["New tab"].click()
         app.buttons["Tab switcher"].click()
         let tabs = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
         )
-        XCTAssertEqual(tabs.count, 2)
+        let initialTabCount = tabs.count
+        XCTAssertEqual(initialTabCount, 2)
         let firstID = tabs.element(boundBy: 0).identifier
         let secondID = tabs.element(boundBy: 1).identifier
-        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
+        let selectedBeforeMove = app.buttons[secondID].value as? String
+        XCTAssertEqual(selectedBeforeMove, "Selected")
 
         app.buttons[secondID].rightClick()
         let moveLeft = app.menuItems["Move Tab Left"]
-        XCTAssertTrue(moveLeft.waitForExistence(timeout: 5))
+        assertExists(moveLeft, timeout: 5)
         moveLeft.click()
         let reordered = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
         )
-        XCTAssertEqual(reordered.element(boundBy: 0).identifier, secondID)
-        XCTAssertEqual(app.buttons[secondID].value as? String, "Selected")
+        let reorderedFirstID = reordered.element(boundBy: 0).identifier
+        XCTAssertEqual(reorderedFirstID, secondID)
+        let selectedAfterMove = app.buttons[secondID].value as? String
+        XCTAssertEqual(selectedAfterMove, "Selected")
 
         app.terminate()
 
         let relaunched = XCUIApplication()
         relaunched.launchArguments = ["-rbwmTestSessionID", sessionID]
         relaunched.launch()
-        XCTAssertTrue(relaunched.windows.firstMatch.waitForExistence(timeout: 10))
+        assertExists(relaunched.windows.firstMatch)
         relaunched.buttons["Tab switcher"].click()
 
         let restored = relaunched.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
         )
-        XCTAssertEqual(restored.count, 2)
-        XCTAssertEqual(restored.element(boundBy: 0).identifier, secondID)
-        XCTAssertEqual(restored.element(boundBy: 1).identifier, firstID)
-        XCTAssertEqual(relaunched.buttons[secondID].value as? String, "Selected")
+        let restoredTabCount = restored.count
+        XCTAssertEqual(restoredTabCount, 2)
+        let restoredFirstID = restored.element(boundBy: 0).identifier
+        XCTAssertEqual(restoredFirstID, secondID)
+        let restoredSecondID = restored.element(boundBy: 1).identifier
+        XCTAssertEqual(restoredSecondID, firstID)
+        let restoredSelection = relaunched.buttons[secondID].value as? String
+        XCTAssertEqual(restoredSelection, "Selected")
     }
 
+    @MainActor
     func testWorkspaceCanBeSavedAndRestoredFromOptionsPanel() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
 
         let newTab = app.buttons["New tab"]
-        XCTAssertTrue(newTab.waitForExistence(timeout: 10))
+        assertExists(newTab)
         newTab.click()
-        XCTAssertEqual(
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")).count,
-            2
-        )
+        let firstWorkspaceTabCount = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        ).count
+        XCTAssertEqual(firstWorkspaceTabCount, 2)
 
         app.buttons["more.options"].click()
         let workspaces = app.buttons["options.workspaces"]
-        XCTAssertTrue(workspaces.waitForExistence(timeout: 5))
+        assertExists(workspaces, timeout: 5)
         workspaces.click()
         let saveWorkspace = app.menuItems["Save Current Workspace…"]
-        XCTAssertTrue(saveWorkspace.waitForExistence(timeout: 5))
+        assertExists(saveWorkspace, timeout: 5)
         saveWorkspace.click()
 
         let nameField = app.textFields["workspace.name"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        assertExists(nameField, timeout: 5)
         nameField.click()
         app.typeKey("a", modifierFlags: .command)
         nameField.typeText("UI Research Workspace")
         app.buttons["Save"].click()
 
-        XCTAssertTrue(app.buttons["more.options"].waitForExistence(timeout: 5))
+        assertExists(app.buttons["more.options"], timeout: 5)
         app.buttons["more.options"].click()
         newTab.click()
-        XCTAssertEqual(
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")).count,
-            3
-        )
+        let thirdWorkspaceTabCount = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
+        ).count
+        XCTAssertEqual(thirdWorkspaceTabCount, 3)
 
         app.buttons["more.options"].click()
         workspaces.click()
         let restoreWorkspace = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "UI Research Workspace")
         ).firstMatch
-        XCTAssertTrue(restoreWorkspace.waitForExistence(timeout: 5))
+        assertExists(restoreWorkspace, timeout: 5)
         restoreWorkspace.click()
 
-        let restoredTwoTabs = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in
-                app.buttons.matching(
-                    NSPredicate(format: "identifier BEGINSWITH %@", "tab.open.")
-                ).count == 2
-            },
-            object: nil
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [restoredTwoTabs], timeout: 10), .completed)
+        let didRestoreTwoTabs = waitForTabCount(app, expected: 2, timeout: 10)
+        XCTAssertTrue(didRestoreTwoTabs)
     }
 
+    @MainActor
     func testSearchWindowExposesRecentSearchHistory() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
         app.buttons["Search files"].click()
 
         let query = app.textFields["search.window.query"]
-        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        assertExists(query)
         let token = "history-ui-\(UUID().uuidString)"
         query.click()
         query.typeText(token)
 
         let historyButton = app.buttons["search.history"]
-        XCTAssertTrue(historyButton.waitForExistence(timeout: 5))
+        assertExists(historyButton, timeout: 5)
         historyButton.click()
         let recentQuery = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", token)
         ).firstMatch
-        XCTAssertTrue(recentQuery.waitForExistence(timeout: 10))
+        assertExists(recentQuery)
     }
 
+    @MainActor
     func testSettingsInfoExposesPrivacySafeDiagnosticsExport() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
         app.typeKey(",", modifierFlags: .command)
         let exportButton = app.buttons["settings.diagnostics.export"]
-        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
-        XCTAssertTrue(exportButton.isEnabled)
+        assertExists(exportButton)
+        let exportEnabled = exportButton.isEnabled
+        XCTAssertTrue(exportEnabled)
     }
 
 }

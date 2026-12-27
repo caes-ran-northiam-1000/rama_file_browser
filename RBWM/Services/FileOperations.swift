@@ -619,6 +619,84 @@ struct FileOperations: Sendable {
         }
     }
 
+
+    /// Replaces an existing destination without destroying it. The displaced item is moved
+    /// to the macOS Bin first, and the returned inverse restores it after undoing the new item.
+    func transferReplacingUndoable(
+        _ source: URL,
+        into folder: URL,
+        copy: Bool,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws -> (URL, UndoableOperation) {
+        try Self.validateTransfer(source, into: folder)
+        let destination = folder.appendingPathComponent(source.lastPathComponent)
+        var metadata = stat()
+        let destinationExists = destination.path.withCString { lstat($0, &metadata) } == 0
+        guard destinationExists else {
+            return try transferUndoable(source, into: folder, copy: copy, onBytesCopied: onBytesCopied)
+        }
+        guard let previousBinURL = try trash(destination) else {
+            throw FileOperationError.failed("The existing destination could not be preserved in the macOS Bin.")
+        }
+
+        do {
+            let (publishedURL, newOperation) = try transferUndoable(
+                source, into: folder, copy: copy, onBytesCopied: onBytesCopied
+            )
+            let replacementUndo = Self.replacementUndoCommand(
+                newOperation: newOperation,
+                previousBinURL: previousBinURL,
+                destination: publishedURL
+            )
+            return (publishedURL, replacementUndo)
+        } catch {
+            do {
+                try restoreFromBin(previousBinURL, to: destination)
+            } catch {
+                throw FileOperationError.failed(
+                    "The replacement failed: \(error.localizedDescription). The original destination remains in the macOS Bin at \(previousBinURL.path)."
+                )
+            }
+            throw error
+        }
+    }
+
+    private static func replacementUndoCommand(
+        newOperation: UndoableOperation,
+        previousBinURL: URL,
+        destination: URL
+    ) -> UndoableOperation {
+        UndoableOperation(label: "Replace") {
+            let redoNewItem = try await newOperation.undo()
+            try FileOperations().restoreFromBin(previousBinURL, to: destination)
+            guard let restoredIdentity = identity(of: destination) else {
+                throw FileOperationError.failed("The restored destination could not be identified safely.")
+            }
+
+            return UndoableOperation(label: "Replace") {
+                guard identity(of: destination) == restoredIdentity else {
+                    throw FileOperationError.failed(
+                        "\(destination.lastPathComponent) changed after undo, so replacement redo was skipped."
+                    )
+                }
+                guard let displacedBinURL = try FileOperations().trash(destination) else {
+                    throw FileOperationError.failed("The previous destination could not be preserved for redo.")
+                }
+                do {
+                    let nextUndo = try await redoNewItem.undo()
+                    return replacementUndoCommand(
+                        newOperation: nextUndo,
+                        previousBinURL: displacedBinURL,
+                        destination: destination
+                    )
+                } catch {
+                    try? FileOperations().restoreFromBin(displacedBinURL, to: destination)
+                    throw error
+                }
+            }
+        }
+    }
+
     private func copyUndoable(
         _ url: URL,
         into folder: URL,

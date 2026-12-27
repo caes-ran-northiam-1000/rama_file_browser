@@ -417,4 +417,30 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), payload)
     }
 
+
+    func testReplacementPreservesPreviousDestinationAndSupportsUndoRedo() async throws {
+        let source = try makeFile("source.txt", content: "new contents")
+        let destinationFolder = root.appendingPathComponent("replace-dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let previous = try makeFile("source.txt", in: destinationFolder, content: "previous contents")
+
+        let (destination, undo) = try operations.transferReplacingUndoable(
+            source, into: destinationFolder, copy: true
+        )
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        let redo = try await undo.undo()
+        XCTAssertEqual(try String(contentsOf: previous, encoding: .utf8), "previous contents")
+        XCTAssertFalse(FileManager.default.contents(atPath: destination.path).map { !$0.isEmpty } ?? false)
+
+        let nextUndo = try await redo.undo()
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        let finalRedo = try await nextUndo.undo()
+        XCTAssertEqual(try String(contentsOf: previous, encoding: .utf8), "previous contents")
+        XCTAssertNotNil(finalRedo.label)
+    }
+
 }

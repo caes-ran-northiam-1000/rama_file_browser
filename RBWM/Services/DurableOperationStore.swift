@@ -129,7 +129,7 @@ struct PersistedFileOperationSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-enum DurableCopyItemState: String, Codable, Sendable {
+enum DurableCopyItemState: String, Codable, Equatable, Sendable {
     case pending
     case inProgress
     case completed
@@ -137,7 +137,7 @@ enum DurableCopyItemState: String, Codable, Sendable {
     case needsReview
 }
 
-enum DurableCopyJobState: String, Codable, Sendable {
+enum DurableCopyJobState: String, Codable, Equatable, Sendable {
     case queued
     case running
     case interrupted
@@ -176,7 +176,7 @@ struct DurableCopyJob: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-enum DurableUndoDirection: String, Codable, Sendable {
+enum DurableUndoDirection: String, Codable, Equatable, Sendable {
     case undo
     case redo
 

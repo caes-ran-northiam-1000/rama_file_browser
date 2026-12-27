@@ -48,11 +48,12 @@ extension MainView {
             return
         }
 
-        let prepared: [(item: DurableCopyItem, source: ResolvedFileAccess, destination: ResolvedFileAccess)]
-        do {
-            prepared = try await Task.detached(priority: .userInitiated) {
-                var values: [(DurableCopyItem, ResolvedFileAccess, ResolvedFileAccess)] = []
-                for item in resumableItems {
+        let preparation = await Task.detached(priority: .userInitiated) {
+            var valid: [(item: DurableCopyItem, source: ResolvedFileAccess, destination: ResolvedFileAccess)] = []
+            var review: [(id: UUID, reason: String)] = []
+
+            for item in resumableItems {
+                do {
                     let source = try item.sourceBookmark.resolve()
                     let destination = try item.destinationFolderBookmark.resolve()
                     guard item.sourceIdentity.matches(source.url) else {
@@ -61,12 +62,27 @@ extension MainView {
                     guard item.destinationFolderIdentity.matches(destination.url) else {
                         throw DurableOperationError.destinationChanged
                     }
-                    values.append((item, source, destination))
+                    valid.append((item, source, destination))
+                } catch {
+                    review.append((item.id, error.localizedDescription))
                 }
-                return values
-            }.value
-        } catch {
-            showErrorMessage("The saved copy cannot be resumed safely: \(error.localizedDescription)")
+            }
+            return (valid, review)
+        }.value
+
+        for item in preparation.review {
+            try? await DurableOperationStore.shared.markItemNeedsReview(
+                jobID: job.id,
+                itemID: item.id
+            )
+        }
+
+        let prepared = preparation.valid
+        guard !prepared.isEmpty else {
+            showErrorMessage(
+                preparation.review.first?.reason
+                    ?? "No pending copy items remain safe to resume."
+            )
             await loadDurableOperationRecovery(showPrompt: false)
             return
         }
@@ -98,6 +114,34 @@ extension MainView {
                         onBytesCopied: reportBytes
                     )
                 }.value
+
+                let undoID = UUID()
+                let journaledUndo = undoOperation.withDurableJournalID(undoID)
+                if let descriptor = journaledUndo.durableDescriptor {
+                    do {
+                        try await DurableOperationStore.shared.upsertUndoEntry(
+                            id: undoID,
+                            label: journaledUndo.label,
+                            descriptor: descriptor,
+                            direction: .undo
+                        )
+                    } catch {
+                        FileUndoCoordinator.shared.register(
+                            journaledUndo,
+                            with: FileUndoCoordinator.shared.applicationUndoManager
+                        )
+                        try? await DurableOperationStore.shared.markItemNeedsReview(
+                            jobID: job.id,
+                            itemID: item.item.id
+                        )
+                        throw error
+                    }
+                }
+                FileUndoCoordinator.shared.register(
+                    journaledUndo,
+                    with: FileUndoCoordinator.shared.applicationUndoManager
+                )
+
                 do {
                     try await DurableOperationStore.shared.markItemCompleted(
                         jobID: job.id,
@@ -105,18 +149,14 @@ extension MainView {
                         outputURL: outputURL
                     )
                 } catch {
-                    // Publication succeeded but its durable completion checkpoint did not.
-                    // Preserve the output and require review instead of replaying it.
+                    // Publication succeeded, but its durable completion checkpoint did not.
+                    // The durable undo entry remains available; this item still requires review.
                     try? await DurableOperationStore.shared.markItemNeedsReview(
                         jobID: job.id,
                         itemID: item.item.id
                     )
                     throw error
                 }
-                FileUndoCoordinator.shared.register(
-                    undoOperation,
-                    with: FileUndoCoordinator.shared.applicationUndoManager
-                )
                 postFolderContentsChanged(item.destination.url)
             } catch {
                 try? await DurableOperationStore.shared.markItemNeedsReview(

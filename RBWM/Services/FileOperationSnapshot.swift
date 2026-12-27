@@ -155,7 +155,7 @@ struct UndoableOperation: Sendable {
     }
 
     static func grouped(label: String, operations: [UndoableOperation]) -> UndoableOperation {
-        let descriptors = operations.compactMap(\\.durableDescriptor)
+        let descriptors = operations.compactMap(\.durableDescriptor)
         let durableDescriptor: DurableUndoDescriptor? = descriptors.count == operations.count
             ? .grouped(descriptors)
             : nil

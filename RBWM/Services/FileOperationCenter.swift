@@ -59,6 +59,7 @@ final class FileOperationCenter {
         let operation: @MainActor (URL) async throws -> Void
         let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
         let bytesTotalOverride: Int64?
+        let allowsRetry: Bool
         let continuation: CheckedContinuation<FileOperationProgress, Never>
     }
 
@@ -87,7 +88,8 @@ final class FileOperationCenter {
                 items: retryBatch.items,
                 operation: retryBatch.operation,
                 byteOperation: retryBatch.byteOperation,
-                bytesTotalOverride: nil
+                bytesTotalOverride: nil,
+                allowsRetry: true
             )
         }
     }
@@ -103,7 +105,8 @@ final class FileOperationCenter {
             items: items,
             operation: operation,
             byteOperation: nil,
-            bytesTotalOverride: nil
+            bytesTotalOverride: nil,
+            allowsRetry: false
         )
     }
 
@@ -112,6 +115,7 @@ final class FileOperationCenter {
         title: String,
         items: [URL],
         bytesTotal: Int64,
+        retryFailedItems: Bool = true,
         operation: @escaping @MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void
     ) async -> FileOperationProgress {
         await enqueue(
@@ -119,7 +123,8 @@ final class FileOperationCenter {
             items: items,
             operation: { _ in },
             byteOperation: operation,
-            bytesTotalOverride: max(0, bytesTotal)
+            bytesTotalOverride: max(0, bytesTotal),
+            allowsRetry: retryFailedItems
         )
     }
 
@@ -128,7 +133,8 @@ final class FileOperationCenter {
         items: [URL],
         operation: @escaping @MainActor (URL) async throws -> Void,
         byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?,
-        bytesTotalOverride: Int64?
+        bytesTotalOverride: Int64?,
+        allowsRetry: Bool
     ) async -> FileOperationProgress {
         await withCheckedContinuation { continuation in
             pending.append(PendingBatch(
@@ -137,6 +143,7 @@ final class FileOperationCenter {
                 operation: operation,
                 byteOperation: byteOperation,
                 bytesTotalOverride: bytesTotalOverride,
+                allowsRetry: allowsRetry,
                 continuation: continuation
             ))
             refreshQueuedTitles()
@@ -159,7 +166,8 @@ final class FileOperationCenter {
                 items: batch.items,
                 operation: batch.operation,
                 byteOperation: batch.byteOperation,
-                bytesTotalOverride: batch.bytesTotalOverride
+                bytesTotalOverride: batch.bytesTotalOverride,
+                allowsRetry: batch.allowsRetry
             )
             batch.continuation.resume(returning: result)
         }
@@ -180,6 +188,7 @@ final class FileOperationCenter {
         let preparation: BatchPreparation
         let startedAt: Date
         let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
+        let allowsRetry: Bool
     }
 
     private struct BatchOutcome {
@@ -216,7 +225,8 @@ final class FileOperationCenter {
         items: [URL],
         operation: @MainActor (URL) async throws -> Void,
         byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?,
-        bytesTotalOverride: Int64?
+        bytesTotalOverride: Int64?,
+        allowsRetry: Bool
     ) async -> FileOperationProgress {
         let id = UUID()
         let startedAt = Date()
@@ -239,7 +249,8 @@ final class FileOperationCenter {
             operation: operation,
             preparation: preparation,
             startedAt: startedAt,
-            byteOperation: byteOperation
+            byteOperation: byteOperation,
+            allowsRetry: allowsRetry
         )
         let outcome = await processItems(context)
         let result = FileOperationProgress(
@@ -260,7 +271,7 @@ final class FileOperationCenter {
         )
         if outcome.failedItems.isEmpty {
             if title.hasPrefix("Retrying ") { retryBatch = nil }
-        } else if let byteOperation {
+        } else if allowsRetry, let byteOperation {
             let retryTitle = title.hasPrefix("Retrying ")
                 ? String(title.dropFirst("Retrying ".count))
                 : title

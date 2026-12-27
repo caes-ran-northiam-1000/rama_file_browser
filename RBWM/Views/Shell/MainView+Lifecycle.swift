@@ -54,8 +54,12 @@ extension MainView {
             workspaceRevision: window.workspaceRevision
         )
         return view.task(id: key) {
-            if toolbarSearchModel == nil { await load(primary) }
+            if toolbarSearchModel == nil {
+                await restoreViewProfile(for: primary)
+                await load(primary)
+            }
             if let secondary, secondaryToolbarSearchModel == nil {
+                await restoreViewProfile(for: secondary)
                 await load(secondary)
             }
         }

@@ -13,6 +13,7 @@ struct SearchPanelView: View {
     @State private var pinnedPaths = Set<String>()
     @State private var actionError: String?
     @State private var searchHistory: [SearchHistoryEntry] = []
+    @State private var selectedFacets: [String: Set<String>] = [:]
     @FocusState private var fieldFocused: Bool
     @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
@@ -52,13 +53,97 @@ struct SearchPanelView: View {
         visibleResults.filter { model.selection.contains($0.id) }
     }
 
-    private var visibleResults: [FileItem] {
+    private var filteredSourceResults: [FileItem] {
         guard let browserTab else { return model.results }
         return FilterSetFiltering.apply(
             model.results,
             filters: browserTab.filters,
             gitEnabled: false,
             commentsEnabled: false
+        )
+    }
+
+    private var visibleResults: [FileItem] {
+        let query = SearchQuery(
+            text: trimmedQuery,
+            scope: model.scope,
+            root: model.scope == .global ? nil : model.root,
+            naturalLanguage: model.naturalLanguage,
+            searchContents: model.searchContents
+        )
+        let pinnedURLs = Set(pinnedPaths.map { URL(fileURLWithPath: $0).standardizedFileURL })
+        return SearchRankingService.rank(
+            filteredSourceResults,
+            for: query,
+            pinnedURLs: pinnedURLs
+        ).filter {
+            SearchRankingService.matchesFacets($0, selected: selectedFacets)
+        }
+    }
+
+    private var availableFacets: [SearchFacet] {
+        SearchRankingService.facets(for: filteredSourceResults).facets
+    }
+
+    private var facetCategories: [String] {
+        ["Type", "Folder", "Modified", "Tag"].filter { category in
+            availableFacets.contains { $0.category == category }
+        }
+    }
+
+    private var facetBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Label("Refine", systemImage: "line.3.horizontal.decrease")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.textSecondary)
+                ForEach(facetCategories, id: \.self) { category in
+                    Menu {
+                        ForEach(availableFacets.filter { $0.category == category }) { facet in
+                            Toggle(
+                                "(facet.value) ((facet.count))",
+                                isOn: facetBinding(category: category, value: facet.value)
+                            )
+                        }
+                        Divider()
+                        Button("Clear (category)") {
+                            selectedFacets.removeValue(forKey: category)
+                        }
+                        .disabled(selectedFacets[category]?.isEmpty != false)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(category)
+                            if let selected = selectedFacets[category], !selected.isEmpty {
+                                Text("(selected.count)").monospacedDigit()
+                            }
+                            Image(systemName: "chevron.down").font(.caption2)
+                        }
+                        .font(.caption)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                    .menuStyle(.borderlessButton)
+                }
+                if selectedFacets.values.contains(where: { !$0.isEmpty }) {
+                    Button("Clear all") { selectedFacets.removeAll() }
+                        .font(.caption)
+                        .buttonStyle(.link)
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .frame(height: 34)
+    }
+
+    private func facetBinding(category: String, value: String) -> Binding<Bool> {
+        Binding(
+            get: { selectedFacets[category]?.contains(value) == true },
+            set: { enabled in
+                var values = selectedFacets[category] ?? []
+                if enabled { values.insert(value) } else { values.remove(value) }
+                selectedFacets[category] = values.isEmpty ? nil : values
+            }
         )
     }
 
@@ -72,6 +157,7 @@ struct SearchPanelView: View {
             if let browserTab {
                 FilterBar(tab: browserTab, showsGitFilters: false, showsCommentFilters: false)
             }
+            if !model.results.isEmpty { facetBar }
             Divider()
             resultsTable
         }
@@ -90,6 +176,7 @@ struct SearchPanelView: View {
             quickLookURL = request.url
         }
         .task(id: model.runKey(showHidden: showHidden)) {
+            selectedFacets.removeAll()
             await runSearchAndRecord(showHidden: showHidden)
         }
         .task {
@@ -373,7 +460,13 @@ struct SearchPanelView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if model.results.isEmpty {
+        if !model.results.isEmpty, visibleResults.isEmpty, selectedFacets.values.contains(where: { !$0.isEmpty }) {
+            ContentUnavailableView(
+                "No results match these facets",
+                systemImage: "line.3.horizontal.decrease.circle",
+                description: Text("Clear one or more refinements to broaden the results.")
+            )
+        } else if model.results.isEmpty {
             switch model.phase {
             case .idle:
                 ContentUnavailableView(

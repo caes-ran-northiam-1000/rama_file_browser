@@ -182,6 +182,19 @@ extension MainView {
         return visibleItems + additionalItems
     }
 
+    func restoreViewProfile(for tab: TabModel) async {
+        guard case .folder(let folder) = tab.location else { return }
+        do {
+            guard let profile = try await ViewProfileStore.shared.profile(for: folder) else { return }
+            tab.viewMode = profile.viewMode
+            tab.sortKey = profile.sortKey
+            tab.sortAscending = profile.sortAscending
+            tab.filters = profile.filters
+        } catch {
+            storeNotice = error.localizedDescription
+        }
+    }
+
     func folderURL(of tab: TabModel) -> URL? {
         switch tab.location {
         case .folder(let url): url

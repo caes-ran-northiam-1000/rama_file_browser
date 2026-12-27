@@ -1,6 +1,6 @@
 import Foundation
 
-enum DuplicateRetentionPolicy: Sendable {
+enum DuplicateRetentionPolicy: String, CaseIterable, Codable, Equatable, Sendable {
     case oldest
     case newest
     case shortestPath

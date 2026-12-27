@@ -31,7 +31,7 @@ struct WorkspaceToolsSheet: View {
     @State private var profileMessage: String?
     @State private var commandQuery = ""
 
-    private let sections = ["Storage", "Smart Folders", "Compare", "Operations", "Profiles", "Commands"]
+    private let sections = ["Storage", "Smart Folders", "Compare", "Duplicates", "Operations", "Profiles", "Commands"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -53,6 +53,7 @@ struct WorkspaceToolsSheet: View {
                 case "Storage": storagePanel
                 case "Smart Folders": smartFoldersPanel
                 case "Compare": comparePanel
+                case "Duplicates": DuplicateCleanupPanel(rootURL: rootURL)
                 case "Operations": operationsPanel
                 case "Profiles": profilesPanel
                 default: commandsPanel

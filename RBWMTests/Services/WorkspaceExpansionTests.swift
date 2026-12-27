@@ -124,3 +124,77 @@ final class OperationByteProgressTests: XCTestCase {
         XCTAssertEqual(result.state, .completed)
     }
 }
+
+
+final class SearchRankingAndFacetTests: XCTestCase {
+    func testExactNameRanksBeforePrefixAndPartialMatches() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-ranking-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let exactURL = root.appendingPathComponent("report")
+        let prefixURL = root.appendingPathComponent("report-2026.txt")
+        let partialURL = root.appendingPathComponent("annual-report.txt")
+        try Data().write(to: exactURL)
+        try Data().write(to: prefixURL)
+        try Data().write(to: partialURL)
+
+        let items = try [exactURL, prefixURL, partialURL].map { try FileItem(url: $0) }
+        let query = SearchQuery(text: "report", scope: .currentFolder, root: root)
+        let ranked = SearchRankingService.rank(items, for: query)
+
+        XCTAssertEqual(ranked.map(\.name), ["report", "report-2026.txt", "annual-report.txt"])
+    }
+
+    func testFacetsCountAndApplyAsAndAcrossCategoriesAndOrWithinCategory() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-facets-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let one = root.appendingPathComponent("one.txt")
+        let two = root.appendingPathComponent("two.md")
+        try Data("one".utf8).write(to: one)
+        try Data("two".utf8).write(to: two)
+        let items = try [one, two].map { try FileItem(url: $0) }
+        let summary = SearchRankingService.facets(for: items)
+        XCTAssertEqual(summary.values(in: "Type").count, 2)
+
+        XCTAssertTrue(SearchRankingService.matchesFacets(
+            items[0],
+            selected: ["Type": [".txt", ".md"], "Folder": [root.lastPathComponent]]
+        ))
+        XCTAssertFalse(SearchRankingService.matchesFacets(
+            items[0],
+            selected: ["Type": [".md"], "Folder": [root.lastPathComponent]]
+        ))
+    }
+}
+
+@MainActor
+final class DuplicateCleanupPlanTests: XCTestCase {
+    func testNoFilesAreChangedUntilRemovalURLsAreApproved() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-duplicate-plan-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let first = root.appendingPathComponent("first.txt")
+        let second = root.appendingPathComponent("second.txt")
+        let bytes = Data("identical content".utf8)
+        try bytes.write(to: first)
+        try bytes.write(to: second)
+
+        let scan = try await DuplicateFileService().scan(root)
+        let plan = DuplicateCleanupService.makePlan(from: scan, retaining: .newest)
+        XCTAssertEqual(plan.removalCount, 1)
+        XCTAssertTrue(plan.groups.allSatisfy { $0.keepURL != $0.removals.first?.url })
+
+        let unchanged = DuplicateCleanupService.apply(plan, approvedRemovalURLs: [])
+        XCTAssertTrue(unchanged.movedToBin.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+    }
+}
+

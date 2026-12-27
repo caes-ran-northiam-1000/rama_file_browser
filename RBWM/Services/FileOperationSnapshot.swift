@@ -178,7 +178,7 @@ struct UndoableOperation: Sendable {
                 }
                 throw error
             }
-            return grouped(label: label, operations: inverses)
+            return grouped(label: label, operations: Array(inverses.reversed()))
         }
     }
 }

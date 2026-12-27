@@ -155,7 +155,7 @@ struct WorkspaceToolsSheet: View {
             HStack {
                 Button("Add Search Roots…", systemImage: "folder.badge.plus") {
                     chooseSmartFolderRoots()
-                }.disabled(currentSearch == nil)
+                }.disabled(currentSearch == nil || currentSearch?.scope == .global)
                 Text("\(additionalSmartFolderRoots.count) additional root(s)")
                     .font(.caption).foregroundStyle(Color.textSecondary)
                 Spacer()
@@ -180,6 +180,9 @@ struct WorkspaceToolsSheet: View {
             }
             if currentSearch == nil {
                 Text("Open a search in this tab to save its query and active filters.")
+                    .font(.caption).foregroundStyle(Color.textSecondary)
+            } else if currentSearch?.scope == .global {
+                Text("Global searches run once across the indexed locations; additional folder roots are not needed.")
                     .font(.caption).foregroundStyle(Color.textSecondary)
             }
             if let smartFolderError {
@@ -444,10 +447,11 @@ struct WorkspaceToolsSheet: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.directoryURL = rootURL
+        let baseRoot = (currentSearch?.root ?? rootURL).standardizedFileURL
         panel.begin { response in
             guard response == .OK else { return }
             Task { @MainActor in
-                let selected = panel.urls.map(\\.standardizedFileURL)
+                let selected = panel.urls.map(\.standardizedFileURL).filter { $0 != baseRoot }
                 additionalSmartFolderRoots = Array(Set(additionalSmartFolderRoots + selected)).sorted {
                     $0.path.localizedStandardCompare($1.path) == .orderedAscending
                 }
@@ -459,7 +463,7 @@ struct WorkspaceToolsSheet: View {
     private func saveSmartFolder() async {
         guard let query = currentSearch else { return }
         let root = query.root ?? rootURL
-        let roots = Array(Set([root.standardizedFileURL] + additionalSmartFolderRoots.map(\\.standardizedFileURL)))
+        let roots = Array(Set([root.standardizedFileURL] + additionalSmartFolderRoots.map(\.standardizedFileURL)))
             .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         do {
             let definition = SmartFolderDefinition(

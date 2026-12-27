@@ -39,6 +39,8 @@ final class FileUndoCoordinator: NSObject {
     private(set) var lastError: String?
     private var isExecuting = false
 
+    /// Synchronous native registration for call sites that cannot await persistence.
+    /// The journal write is queued immediately; prefer registerDurably from async workflows.
     func register(
         _ operation: UndoableOperation,
         with manager: UndoManager?,
@@ -48,17 +50,56 @@ final class FileUndoCoordinator: NSObject {
         let journalID = operation.durableJournalID ?? UUID()
         let registeredOperation = operation.withDurableJournalID(journalID)
         Task {
-            if let descriptor = registeredOperation.durableDescriptor {
-                try? await DurableOperationStore.shared.upsertUndoEntry(
-                    id: journalID,
-                    label: registeredOperation.label,
-                    descriptor: descriptor,
-                    direction: durableDirection
-                )
-            } else {
-                try? await DurableOperationStore.shared.removeUndoEntry(journalID)
-            }
+            await persistDescriptor(for: registeredOperation, direction: durableDirection)
         }
+        registerRuntime(registeredOperation, with: manager, durableDirection: durableDirection)
+    }
+
+    /// Persists the allow-listed inverse before making it available through NSUndoManager.
+    /// Returns false when the operation has no serializable descriptor or the journal could not
+    /// be written; the native in-session undo action is still registered.
+    @discardableResult
+    func registerDurably(
+        _ operation: UndoableOperation,
+        with manager: UndoManager?,
+        durableDirection: DurableUndoDirection = .undo
+    ) async -> Bool {
+        guard let manager else { return false }
+        let journalID = operation.durableJournalID ?? UUID()
+        let registeredOperation = operation.withDurableJournalID(journalID)
+        let isDurable = await persistDescriptor(for: registeredOperation, direction: durableDirection)
+        registerRuntime(registeredOperation, with: manager, durableDirection: durableDirection)
+        return isDurable
+    }
+
+    private func persistDescriptor(
+        for operation: UndoableOperation,
+        direction: DurableUndoDirection
+    ) async -> Bool {
+        guard let descriptor = operation.durableDescriptor else {
+            try? await DurableOperationStore.shared.removeUndoEntry(operation.durableJournalID ?? UUID())
+            return false
+        }
+        do {
+            try await DurableOperationStore.shared.upsertUndoEntry(
+                id: operation.durableJournalID ?? UUID(),
+                label: operation.label,
+                descriptor: descriptor,
+                direction: direction
+            )
+            return true
+        } catch {
+            NSLog("RBWM durable undo journal write failed: %@", error.localizedDescription)
+            return false
+        }
+    }
+
+    private func registerRuntime(
+        _ registeredOperation: UndoableOperation,
+        with manager: UndoManager,
+        durableDirection: DurableUndoDirection
+    ) {
+        let journalID = registeredOperation.durableJournalID ?? UUID()
         manager.registerUndo(withTarget: self) { target in
             guard !target.isExecuting else { return }
             target.isExecuting = true
@@ -106,6 +147,6 @@ final class FileUndoCoordinator: NSObject {
                 )
             }
         }
-        manager.setActionName(operation.label)
+        manager.setActionName(registeredOperation.label)
     }
 }

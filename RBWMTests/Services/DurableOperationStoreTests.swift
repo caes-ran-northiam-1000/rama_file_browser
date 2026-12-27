@@ -344,6 +344,34 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: created.path))
     }
 
+    func testCrossVolumeMoveDescriptorRestoresBothSidesAndSupportsRedo() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceFolder = directory.appendingPathComponent("source", isDirectory: true)
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let original = try write("item.txt", in: sourceFolder, contents: "original payload")
+        let originalBin = try XCTUnwrap(FileOperations().trash(original))
+        let destination = try write("item.txt", in: destinationFolder, contents: "original payload")
+
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.crossVolumeMove(
+                originalURL: original,
+                originalBinURL: originalBin,
+                destinationURL: destination,
+                destinationFolder: destinationFolder
+            )
+        )
+        let redo = try DurableUndoExecutor.apply(descriptor)
+        XCTAssertEqual(try String(contentsOf: original, encoding: .utf8), "original payload")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+
+        _ = try DurableUndoExecutor.apply(redo)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "original payload")
+    }
+
     func testDurableMoveRejectsItemMovedToAnotherParent() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

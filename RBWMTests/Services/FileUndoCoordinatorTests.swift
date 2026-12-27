@@ -116,4 +116,35 @@ final class FileUndoCoordinatorTests: XCTestCase {
         let secondWindowManager = FileUndoCoordinator.shared.applicationUndoManager
         XCTAssertTrue(firstWindowManager === secondWindowManager)
     }
+
+    func testDurableRegistrationPersistsUndoAndRedoBeforeNativeCommandReturns() async throws {
+        let original = directory.appendingPathComponent("durable-before.txt")
+        try Data("durable".utf8).write(to: original)
+        let (renamed, undoOperation) = try FileOperations().renameUndoable(original, to: "durable-after.txt")
+        let journalID = UUID()
+        let manager = UndoManager()
+        let registered = await FileUndoCoordinator.shared.registerDurably(
+            undoOperation.withDurableJournalID(journalID),
+            with: manager
+        )
+        XCTAssertTrue(registered)
+
+        let initialEntries = try await DurableOperationStore.shared.allUndoEntries()
+        XCTAssertEqual(initialEntries.first(where: { $0.id == journalID })?.direction, .undo)
+
+        manager.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
+        let redoEntries = try await DurableOperationStore.shared.allUndoEntries()
+        XCTAssertEqual(redoEntries.first(where: { $0.id == journalID })?.direction, .redo)
+
+        manager.redo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
+        let undoEntries = try await DurableOperationStore.shared.allUndoEntries()
+        XCTAssertEqual(undoEntries.first(where: { $0.id == journalID })?.direction, .undo)
+
+        try await DurableOperationStore.shared.removeUndoEntry(journalID)
+    }
+
 }

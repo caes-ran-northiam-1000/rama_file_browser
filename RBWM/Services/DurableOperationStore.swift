@@ -362,6 +362,8 @@ actor DurableOperationStore {
     private let store: PersistenceStore
     private var snapshot = DurableOperationStoreSnapshot()
     private var hasLoaded = false
+    private var hasReconciledLaunchState = false
+    private var launchReconciliationTask: Task<Void, Error>?
     private var didClaimPresentation = false
 
     init(store: PersistenceStore) {
@@ -442,6 +444,24 @@ actor DurableOperationStore {
     }
 
     func markInterruptedJobs() async throws {
+        guard !hasReconciledLaunchState else { return }
+        if let launchReconciliationTask {
+            try await launchReconciliationTask.value
+            return
+        }
+        let task = Task { try await self.reconcileInterruptedJobs() }
+        launchReconciliationTask = task
+        do {
+            try await task.value
+            hasReconciledLaunchState = true
+            launchReconciliationTask = nil
+        } catch {
+            launchReconciliationTask = nil
+            throw error
+        }
+    }
+
+    private func reconcileInterruptedJobs() async throws {
         try await load()
         var changed = false
         for jobIndex in snapshot.copyJobs.indices {

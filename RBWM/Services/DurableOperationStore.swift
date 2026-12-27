@@ -337,6 +337,26 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         )
     }
 
+    static func crossVolumeMove(
+        originalURL: URL,
+        originalBinURL: URL?,
+        destinationURL: URL,
+        destinationFolder: URL
+    ) -> DurableUndoDescriptor? {
+        guard let originalBinURL,
+              let destinationSnapshot = FileOperations.operationSnapshot(of: destinationURL),
+              let createdDestination = createdItem(
+                outputURL: destinationURL,
+                parentURL: destinationFolder,
+                snapshot: destinationSnapshot
+              ),
+              let restoreOriginal = restoreBinnedItem(
+                binItemURL: originalBinURL,
+                to: originalURL
+              ) else { return nil }
+        return .grouped([createdDestination, restoreOriginal])
+    }
+
     static func copyCreated(
         output: URL,
         source: URL,

@@ -295,9 +295,9 @@ final class FileOperationCenter {
                             state: currentOperationState,
                             bytesProcessed: outcome.bytesProcessed,
                             bytesTotal: context.preparation.bytesTotal,
-                            failedItemCount: outcome.failedItems.count,
                             startedAt: context.startedAt,
-                            currentItem: item.lastPathComponent
+                            currentItem: item.lastPathComponent,
+                            failedItemCount: outcome.failedItems.count
                         ))
                     }
                     try await worker.value
@@ -325,9 +325,9 @@ final class FileOperationCenter {
                 state: currentOperationState,
                 bytesProcessed: outcome.bytesProcessed,
                 bytesTotal: context.preparation.bytesTotal,
-                failedItemCount: outcome.failedItems.count,
                 startedAt: context.startedAt,
-                currentItem: nil
+                currentItem: nil,
+                failedItemCount: outcome.failedItems.count
             ))
         }
         return outcome

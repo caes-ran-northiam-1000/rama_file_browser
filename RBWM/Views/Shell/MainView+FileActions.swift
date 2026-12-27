@@ -845,12 +845,8 @@ extension MainView {
 
         var estimates = await FileTransferEstimator.estimateBytes(for: workItems.map(\.source))
         let bytesTotal = workItems.reduce(Int64(0)) { total, item in
-            let shouldCountBytes: Bool
-            if isCopy {
-                shouldCountBytes = true
-            } else {
-                shouldCountBytes = (try? FileOperations.isSameVolume(item.source, item.destinationFolder)) == false
-            }
+            let shouldCountBytes = isCopy
+                || ((try? FileOperations.isSameVolume(item.source, item.destinationFolder)) == false)
             guard shouldCountBytes else { return total }
             let estimate = estimates.removeValue(forKey: item.source) ?? 0
             return total > Int64.max - estimate ? Int64.max : total + estimate
@@ -917,20 +913,6 @@ extension MainView {
             }
         }
 
-        if let message = result.errorMessage { showErrorMessage(message) }
-                return
-            }
-            recordActivity(.copy, completedCopies.map(\.lastPathComponent).joined(separator: ", "), at: folder)
-            postFolderContentsChanged(folder)
-            await refreshTab(id: tab.id)
-        } else if completedMoves.isEmpty {
-            onSuccess?(alreadyInDestination)
-        } else {
-            let completion: (([URL]) -> Void)? = onSuccess.map { callback in
-                { completed in callback(completed + alreadyInDestination) }
-            }
-            await finishTransfer(completedMoves, into: folder, in: tab, onSuccess: completion)
-        }
         if let message = result.errorMessage {
             showErrorMessage(message)
         }

@@ -94,7 +94,7 @@ actor OperationHistoryStore {
         let now = Date()
         let incoming = OperationHistoryRecord(
             id: progress.id,
-            title: String(progress.title.prefix(120)),
+            title: Self.privacyBoundedTitle(progress.title),
             createdAt: progress.startedAt,
             updatedAt: now,
             state: Self.stateName(progress.state),
@@ -120,6 +120,19 @@ actor OperationHistoryStore {
             records.removeLast(records.count - Self.limit)
         }
         try await store.save(records, to: Self.fileName)
+    }
+
+    /// History labels are intentionally categorical so destination and item names never
+    /// leak through a dynamic progress title.
+    private static func privacyBoundedTitle(_ title: String) -> String {
+        let value = title.lowercased()
+        if value.contains("copy") { return "Copy operation" }
+        if value.contains("move") { return "Move operation" }
+        if value.contains("duplicate") { return "Duplicate operation" }
+        if value.contains("rename") { return "Rename operation" }
+        if value.contains("trash") || value.contains("delete") { return "Delete operation" }
+        if value.contains("retry") { return "Retry file operation" }
+        return "File operation"
     }
 
     private static func isTerminal(_ state: String) -> Bool {

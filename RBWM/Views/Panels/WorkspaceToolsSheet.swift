@@ -13,6 +13,7 @@ struct WorkspaceToolsSheet: View {
     @State private var isAnalyzing = false
     @State private var smartFolders: [SmartFolderDefinition] = []
     @State private var smartFolderName = "Saved Search"
+    @State private var additionalSmartFolderRoots: [URL] = []
     @State private var smartFolderError: String?
     @State private var previewItems: [FileItem] = []
     @State private var isResolving = false
@@ -150,6 +151,32 @@ struct WorkspaceToolsSheet: View {
                 TextField("Smart Folder name", text: $smartFolderName).textFieldStyle(.roundedBorder)
                 Button("Save Current Search") { Task { await saveSmartFolder() } }
                     .disabled(currentSearch == nil)
+            }
+            HStack {
+                Button("Add Search Roots…", systemImage: "folder.badge.plus") {
+                    chooseSmartFolderRoots()
+                }.disabled(currentSearch == nil)
+                Text("\(additionalSmartFolderRoots.count) additional root(s)")
+                    .font(.caption).foregroundStyle(Color.textSecondary)
+                Spacer()
+                if !additionalSmartFolderRoots.isEmpty {
+                    Button("Clear") { additionalSmartFolderRoots.removeAll() }
+                        .buttonStyle(.borderless)
+                }
+            }
+            ForEach(additionalSmartFolderRoots, id: \.self) { root in
+                HStack(spacing: 6) {
+                    Image(systemName: "folder").foregroundStyle(Color.textSecondary)
+                    Text(root.path).font(.caption).lineLimit(1)
+                    Spacer()
+                    Button(role: .destructive) {
+                        additionalSmartFolderRoots.removeAll { $0 == root }
+                    } label: {
+                        Image(systemName: "xmark.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove search root \(root.lastPathComponent)")
+                }
             }
             if currentSearch == nil {
                 Text("Open a search in this tab to save its query and active filters.")
@@ -409,20 +436,43 @@ struct WorkspaceToolsSheet: View {
     }
 
     @MainActor
+    private func chooseSmartFolderRoots() {
+        let panel = NSOpenPanel()
+        panel.title = "Add search roots"
+        panel.prompt = "Add"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = rootURL
+        panel.begin { response in
+            guard response == .OK else { return }
+            Task { @MainActor in
+                let selected = panel.urls.map(\\.standardizedFileURL)
+                additionalSmartFolderRoots = Array(Set(additionalSmartFolderRoots + selected)).sorted {
+                    $0.path.localizedStandardCompare($1.path) == .orderedAscending
+                }
+            }
+        }
+    }
+
+    @MainActor
     private func saveSmartFolder() async {
         guard let query = currentSearch else { return }
         let root = query.root ?? rootURL
+        let roots = Array(Set([root.standardizedFileURL] + additionalSmartFolderRoots.map(\\.standardizedFileURL)))
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         do {
             let definition = SmartFolderDefinition(
                 name: smartFolderName,
                 queryText: query.text,
                 scope: query.scope,
-                roots: [root],
+                roots: roots,
                 filters: tab.filters,
                 searchContents: query.searchContents
             )
             try await SmartFolderStore.shared.save(definition)
             smartFolders = try await SmartFolderStore.shared.all()
+            additionalSmartFolderRoots.removeAll()
             smartFolderError = nil
         } catch { smartFolderError = error.localizedDescription }
     }

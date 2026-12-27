@@ -282,7 +282,11 @@ extension FileOperations {
             destinationURL: destinationURL,
             destinationFolder: destinationFolder
         )
-        return UndoableOperation(label: "Move", durableDescriptor: durableDescriptor) {
+        if let durableDescriptor {
+            // Use the same checked executor for native UndoManager and relaunch recovery.
+            return durableDescriptor.makeUndoableOperation(label: "Move")
+        }
+        return UndoableOperation(label: "Move") {
             let destinationBinURL = try Self.trashIfUnchangedReturningBinURL(
                 destinationURL,
                 expected: copyIdentity

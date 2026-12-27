@@ -18,6 +18,7 @@ struct WorkspaceToolsSheet: View {
     @State private var isResolving = false
     @State private var comparisonFolder: URL?
     @State private var comparison: FolderComparisonResult?
+    @State private var comparisonInProgress = false
     @State private var comparisonError: String?
     @State private var hashContent = false
     @State private var syncDirection = FolderComparisonDirection.twoWay
@@ -458,11 +459,11 @@ struct WorkspaceToolsSheet: View {
     @MainActor
     private func compareFolders() async {
         guard let comparisonFolder else { return }
-        comparisonInProgressPlaceholder = true
+        comparisonInProgress = true
         comparisonError = nil
         comparison = nil
         syncPlan = nil
-        defer { comparisonInProgressPlaceholder = false }
+        defer { comparisonInProgress = false }
         do {
             comparison = try await FolderComparisonService().compare(
                 left: rootURL,
@@ -471,13 +472,6 @@ struct WorkspaceToolsSheet: View {
             )
         } catch { comparisonError = error.localizedDescription }
     }
-
-    private var comparisonInProgressPlaceholder: Bool {
-        get { comparisonInProgress }
-        nonmutating set { comparisonInProgress = newValue }
-    }
-
-    @State private var comparisonInProgress = false
 
     private func buildSyncPlan() {
         guard let comparison else { return }

@@ -11,6 +11,7 @@ struct OptionsPanel: View {
     @State private var workspaceName = "Workspace"
     @State private var isSaveWorkspacePresented = false
     @State private var workspaceError: String?
+    @State private var isWorkspaceToolsPresented = false
 
     // Callbacks for actions
     let onUp: () -> Void
@@ -68,6 +69,7 @@ struct OptionsPanel: View {
                 row("arrow.up", "Enclosing Folder", action: onUp)
                 row("house", "Home", action: onHome)
                 row("arrow.clockwise", "Refresh", action: onRefresh)
+                row("square.grid.2x2", "Workspace Tools") { isWorkspaceToolsPresented = true }
                 row("folder.badge.plus", "New Folder", action: onNewFolder)
                 Menu {
                     Button("Save Current Workspace…") {
@@ -174,6 +176,9 @@ struct OptionsPanel: View {
                 Task { await saveWorkspace() }
             }
         }
+        .sheet(isPresented: $isWorkspaceToolsPresented) {
+            WorkspaceToolsSheet(tab: tab, window: window, rootURL: toolRootURL)
+        }
         .alert("Workspace", isPresented: Binding(
             get: { workspaceError != nil },
             set: { if !$0 { workspaceError = nil } }
@@ -208,6 +213,14 @@ struct OptionsPanel: View {
             await refreshWorkspaces()
         } catch {
             workspaceError = error.localizedDescription
+        }
+    }
+
+    private var toolRootURL: URL {
+        switch tab.location {
+        case .folder(let url): url
+        case .search(let query): query.root ?? FileManager.default.homeDirectoryForCurrentUser
+        case .pinned, .recents: FileManager.default.homeDirectoryForCurrentUser
         }
     }
 

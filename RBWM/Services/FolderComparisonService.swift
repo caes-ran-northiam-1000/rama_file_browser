@@ -31,7 +31,7 @@ struct FolderComparisonResult: Equatable, Sendable {
     }
 }
 
-enum FolderComparisonDirection: String, CaseIterable, Sendable {
+enum FolderComparisonDirection: String, CaseIterable, Hashable, Sendable {
     case leftToRight
     case rightToLeft
     case twoWay

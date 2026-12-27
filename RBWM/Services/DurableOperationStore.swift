@@ -70,6 +70,7 @@ enum DurableOperationError: Error, LocalizedError, Equatable {
     case destinationOccupied
     case unsupportedOperation
     case undoNeedsReview
+    case staleUndoAction
 
     var errorDescription: String? {
         switch self {
@@ -89,6 +90,8 @@ enum DurableOperationError: Error, LocalizedError, Equatable {
             "This operation does not have a safe restart-persistent inverse."
         case .undoNeedsReview:
             "This undo operation was interrupted or previously failed. Review the filesystem before trying it again."
+        case .staleUndoAction:
+            "This native Undo/Redo action is out of date. Open Tools → Operation Recovery to use the current saved action."
         }
     }
 }
@@ -685,7 +688,11 @@ actor DurableOperationStore {
         try await saveOrRollback(to: previousSnapshot)
     }
 
-    func beginUndoExecution(_ id: UUID) async throws -> DurableUndoEntry? {
+    func beginUndoExecution(
+        _ id: UUID,
+        expectedDescriptor: DurableUndoDescriptor? = nil,
+        expectedDirection: DurableUndoDirection? = nil
+    ) async throws -> DurableUndoEntry? {
         await acquireJournalAccess()
         defer { releaseJournalAccess() }
         try await load()
@@ -693,6 +700,12 @@ actor DurableOperationStore {
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return nil }
         guard snapshot.undoEntries[index].effectiveExecutionState == .ready else {
             throw DurableOperationError.undoNeedsReview
+        }
+        if let expectedDescriptor, snapshot.undoEntries[index].descriptor != expectedDescriptor {
+            throw DurableOperationError.staleUndoAction
+        }
+        if let expectedDirection, snapshot.undoEntries[index].direction != expectedDirection {
+            throw DurableOperationError.staleUndoAction
         }
         snapshot.undoEntries[index].executionState = .applying
         snapshot.undoEntries[index].updatedAt = Date()

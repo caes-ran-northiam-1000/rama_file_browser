@@ -352,7 +352,8 @@ extension MainView {
         return WindowCommandAvailability(
             selectedItemCount: tab.selection.count,
             visibleItemCount: tab.items.count,
-            isBrowsingFolder: isBrowsingFolder
+            isBrowsingFolder: isBrowsingFolder,
+            isDualPaneEnabled: window.isDualPaneEnabled
         )
     }
 

@@ -179,6 +179,16 @@ struct AppCommands: Commands {
                 .keyboardShortcut(ShortcutRegistry.viewOptions.keyEquivalent, modifiers: ShortcutRegistry.viewOptions.eventModifiers)
                 .disabled(windowActions == nil)
             Divider()
+            Button("Toggle Dual Pane") { windowActions?.perform(.toggleDualPane) }
+                .keyboardShortcut(ShortcutRegistry.toggleDualPane.keyEquivalent, modifiers: ShortcutRegistry.toggleDualPane.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Focus Primary Pane") { windowActions?.perform(.focusPrimaryPane) }
+                .keyboardShortcut(ShortcutRegistry.focusPrimaryPane.keyEquivalent, modifiers: ShortcutRegistry.focusPrimaryPane.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Focus Secondary Pane") { windowActions?.perform(.focusSecondaryPane) }
+                .keyboardShortcut(ShortcutRegistry.focusSecondaryPane.keyEquivalent, modifiers: ShortcutRegistry.focusSecondaryPane.eventModifiers)
+                .disabled(windowActions == nil || availability?.isDualPaneEnabled != true)
+            Divider()
             Button("Grid") { windowActions?.setViewMode(.grid) }
                 .keyboardShortcut(ShortcutRegistry.grid.keyEquivalent, modifiers: ShortcutRegistry.grid.eventModifiers)
                 .disabled(windowActions == nil)

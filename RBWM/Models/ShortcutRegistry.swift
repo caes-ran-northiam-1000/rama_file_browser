@@ -85,6 +85,9 @@ enum ShortcutRegistry {
     static let togglePathBar = AppShortcut(action: "Toggle Path Bar", key: "p", modifiers: [.command, .option])
     static let toggleToolbar = AppShortcut(action: "Toggle Toolbar", key: "t", modifiers: [.command, .option])
     static let viewOptions = AppShortcut(action: "View Options", key: "j", modifiers: [.command])
+    static let toggleDualPane = AppShortcut(action: "Toggle Dual Pane", key: "d", modifiers: [.control, .option])
+    static let focusPrimaryPane = AppShortcut(action: "Focus Primary Pane", key: "1", modifiers: [.control, .option])
+    static let focusSecondaryPane = AppShortcut(action: "Focus Secondary Pane", key: "2", modifiers: [.control, .option])
     static let grid = AppShortcut(action: "Grid", key: "1", modifiers: [.command])
     static let list = AppShortcut(action: "List", key: "2", modifiers: [.command])
     static let columns = AppShortcut(action: "Columns", key: "3", modifiers: [.command])
@@ -138,7 +141,8 @@ enum ShortcutRegistry {
         ]),
         AppShortcutSection(title: "View", shortcuts: [
             grid, list, columns, gallery, zoomIn, zoomOut,
-            toggleSidebar, togglePathBar, toggleToolbar, toggleHidden, viewOptions
+            toggleSidebar, togglePathBar, toggleToolbar, toggleHidden, viewOptions,
+            toggleDualPane, focusPrimaryPane, focusSecondaryPane
         ]),
         AppShortcutSection(title: "Search and Tools", shortcuts: [
             search, searchWindow, quickOpen, getInfo, quickLook, quickLookSpace, terminal

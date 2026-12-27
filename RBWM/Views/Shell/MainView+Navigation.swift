@@ -80,7 +80,8 @@ extension MainView {
         switch command {
         case .navigate, .back, .forward, .openParent, .openSelected, .focusGoToFolder:
             performNavigationCommand(command, in: tab)
-        case .toggleHidden, .toggleToolbar, .viewOptions, .connectToServer:
+        case .toggleHidden, .toggleToolbar, .viewOptions, .connectToServer,
+             .toggleDualPane, .focusPrimaryPane, .focusSecondaryPane:
             performViewCommand(command, in: tab)
         default:
             performFileCommand(command, in: tab)
@@ -139,6 +140,12 @@ extension MainView {
             window.showViewOptions.toggle()
         case .connectToServer:
             isConnectServerPresented = true
+        case .toggleDualPane:
+            window.setDualPaneEnabled(!window.isDualPaneEnabled)
+        case .focusPrimaryPane:
+            window.focusPane(.primary)
+        case .focusSecondaryPane:
+            window.focusPane(.secondary)
         default:
             break
         }

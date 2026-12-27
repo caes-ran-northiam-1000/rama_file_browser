@@ -23,6 +23,7 @@ struct WindowCommandAvailability: Equatable {
     let selectedItemCount: Int
     let visibleItemCount: Int
     let isBrowsingFolder: Bool
+    let isDualPaneEnabled: Bool
 
     var hasSelection: Bool { selectedItemCount > 0 }
     var hasSingleSelection: Bool { selectedItemCount == 1 }
@@ -64,6 +65,9 @@ enum BrowserCommand {
     case openSelected
     case focusGoToFolder
     case connectToServer
+    case toggleDualPane
+    case focusPrimaryPane
+    case focusSecondaryPane
     case toggleHidden
     case toggleToolbar
     case viewOptions

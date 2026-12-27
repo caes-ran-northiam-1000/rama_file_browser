@@ -69,6 +69,7 @@ struct FolderSynchronizationPlan: Equatable, Sendable {
 enum FolderComparisonError: Error, Equatable, LocalizedError {
     case invalidRoot(URL)
     case unavailable(URL)
+    case hashUnavailable(URL)
 
     var errorDescription: String? {
         switch self {
@@ -278,7 +279,7 @@ struct FolderComparisonService: Sendable {
         var truncated = false
         while let url = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
-            guard let value = manifestEntry(
+            guard let value = try manifestEntry(
                 at: url,
                 rootPath: rootPath,
                 includeContentHashes: includeContentHashes,
@@ -309,7 +310,7 @@ struct FolderComparisonService: Sendable {
         rootPath: String,
         includeContentHashes: Bool,
         enumerator: FileManager.DirectoryEnumerator
-    ) -> (relativePath: String, entry: ManifestEntry)? {
+    ) throws -> (relativePath: String, entry: ManifestEntry)? {
         var info = stat()
         guard url.path.withCString({ lstat($0, &info) }) == 0 else { return nil }
         let kind = info.st_mode & S_IFMT
@@ -329,7 +330,16 @@ struct FolderComparisonService: Sendable {
                 + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
         )
         let size = isDirectory ? 0 : max(0, Int64(info.st_size))
-        let digest = includeContentHashes && kind == S_IFREG ? hashFile(url) : nil
+        let digest: String?
+        if includeContentHashes && kind == S_IFREG {
+            guard let verifiedDigest = hashFile(url, expectedIdentity: fileIdentity(from: info)) else {
+                try Task.checkCancellation()
+                throw FolderComparisonError.hashUnavailable(url)
+            }
+            digest = verifiedDigest
+        } else {
+            digest = nil
+        }
         let entry = ManifestEntry(
             url: url,
             isDirectory: isDirectory,
@@ -352,14 +362,23 @@ struct FolderComparisonService: Sendable {
         return lhs.modified == rhs.modified
     }
 
-    private static func hashFile(_ url: URL) -> String? {
+    private static func hashFile(_ url: URL, expectedIdentity: FileIdentity) -> String? {
         let descriptor = url.path.withCString {
             Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         }
         guard descriptor >= 0 else { return nil }
         defer { _ = Darwin.close(descriptor) }
+
+        var initial = stat()
+        guard fstat(descriptor, &initial) == 0,
+              initial.st_mode & S_IFMT == S_IFREG,
+              fileIdentity(from: initial) == expectedIdentity else {
+            return nil
+        }
+
         var hasher = SHA256()
         var buffer = [UInt8](repeating: 0, count: 1_048_576)
+        var bytesRead: Int64 = 0
         while true {
             if Task.isCancelled { return nil }
             let count = buffer.withUnsafeMutableBytes {
@@ -371,7 +390,33 @@ struct FolderComparisonService: Sendable {
                 return nil
             }
             hasher.update(data: Data(buffer.prefix(count)))
+            let (nextBytesRead, overflow) = bytesRead.addingReportingOverflow(Int64(count))
+            bytesRead = overflow ? Int64.max : nextBytesRead
+        }
+
+        var final = stat()
+        guard fstat(descriptor, &final) == 0,
+              fileIdentity(from: final) == expectedIdentity,
+              bytesRead == Int64(expectedIdentity.size) else {
+            return nil
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func fileIdentity(from info: stat) -> FileIdentity {
+        let birth = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_birthtimespec.tv_nsec)
+        let modification = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_mtimespec.tv_nsec)
+        let change = Int64(info.st_ctimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_ctimespec.tv_nsec)
+        return FileIdentity(
+            device: info.st_dev,
+            inode: info.st_ino,
+            birthNanoseconds: birth,
+            modificationNanoseconds: modification,
+            changeNanoseconds: change,
+            size: info.st_size
+        )
     }
 }

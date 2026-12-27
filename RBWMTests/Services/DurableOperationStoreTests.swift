@@ -212,6 +212,27 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertEqual(backups.count, 1)
     }
 
+    func testLaunchReconciliationDoesNotInterruptWorkInAnotherWindow() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let item = try write("after.txt", in: directory, contents: "data")
+        let identity = try XCTUnwrap(FileOperations.identity(of: item))
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.rename(item: item, targetName: "before.txt", expectedIdentity: identity)
+        )
+        let store = DurableOperationStore(store: PersistenceStore(directory: directory))
+        let id = UUID()
+        try await store.upsertUndoEntry(id: id, label: "Rename", descriptor: descriptor, direction: .undo)
+        try await store.markInterruptedJobs()
+        _ = try await store.beginUndoExecution(id)
+
+        // A second browser window shares this store during the same launch.
+        try await store.markInterruptedJobs()
+        let entries = try await store.allUndoEntries()
+        XCTAssertEqual(entries.first?.effectiveExecutionState, .applying)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: item.path))
+    }
+
     func testUndoIntentIsMarkedForReviewAfterSimulatedRelaunch() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

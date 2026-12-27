@@ -190,7 +190,14 @@ extension FileOperations {
         snapshot expectedSnapshot: FileOperationSnapshot?,
         redo: @escaping @Sendable () throws -> URL
     ) -> UndoableOperation {
-        UndoableOperation(label: label) {
+        if let descriptor = DurableUndoDescriptor.createdItem(
+            outputURL: url,
+            parentURL: url.deletingLastPathComponent(),
+            snapshot: expectedSnapshot
+        ) {
+            return descriptor.makeUndoableOperation(label: label)
+        }
+        return UndoableOperation(label: label) {
             guard let expectedSnapshot,
                   operationSnapshot(of: url) == expectedSnapshot else {
                 throw FileOperationError.failed(

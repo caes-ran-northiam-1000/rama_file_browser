@@ -3,7 +3,7 @@ name: RBWM
 options:
   bundleIdPrefix: com.ramafilebrowser
   deploymentTarget:
-    macOS: "26.0"
+    macOS: "27.0"
   createIntermediateGroups: true
   developmentLanguage: en
 
@@ -44,7 +44,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.utilities
-        LSMinimumSystemVersion: "26.0"
+        LSMinimumSystemVersion: "27.0"
     entitlements:
       path: RBWM/Resources/RBWM.entitlements
     settings:

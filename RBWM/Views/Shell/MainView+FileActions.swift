@@ -107,10 +107,10 @@ private func appendMergedFolderContents(
 extension MainView {
     // MARK: File actions
 
-    private func registerUndoBatch(_ operations: [UndoableOperation], action: String) {
+    private func registerUndoBatch(_ operations: [UndoableOperation], action: String) async {
         guard !operations.isEmpty else { return }
         let label = operations.count == 1 ? action : "\(action) \(operations.count) Items"
-        FileUndoCoordinator.shared.register(
+        await FileUndoCoordinator.shared.registerDurably(
             UndoableOperation.grouped(label: label, operations: operations),
             with: undoManager
         )
@@ -257,7 +257,7 @@ extension MainView {
                     label: undoOperation.label,
                     operations: [undoOperation, colorUndo]
                 )
-                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(combinedUndo, with: undoManager)
                 postFolderContentsChanged(duplicateURL.deletingLastPathComponent())
                 recordActivity(.duplicate, duplicateURL.lastPathComponent, at: duplicateURL)
                 await refreshTab(id: tab.id)
@@ -275,7 +275,7 @@ extension MainView {
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().compressUndoable(url)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
             }
 
             if result.completed > 0 {
@@ -364,7 +364,7 @@ extension MainView {
                 successful.append(url)
             }
 
-            registerUndoBatch(undoOperations, action: "Duplicate")
+            await registerUndoBatch(undoOperations, action: "Duplicate")
             for url in successful {
                 postFolderContentsChanged(url.deletingLastPathComponent())
                 recordActivity(.duplicate, url.lastPathComponent, at: url)
@@ -496,7 +496,7 @@ extension MainView {
                 successful.append(url)
             }
 
-            registerUndoBatch(undoOperations, action: "Copy")
+            await registerUndoBatch(undoOperations, action: "Copy")
             if !successful.isEmpty {
                 postFolderContentsChanged(folder)
                 await refreshTab(id: tab.id)
@@ -540,7 +540,7 @@ extension MainView {
                 let (createdFolder, undoOperation) = try await Task.detached {
                     try FileOperations().createFolderUndoable(named: name, in: parent)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
                 recordActivity(.createFolder, name)
                 postFolderContentsChanged(parent)
                 if let targetTab = window.tabs.first(where: { $0.id == targetTabID }), !contentsURLs.isEmpty {
@@ -567,7 +567,7 @@ extension MainView {
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().createFileUndoable(named: name, in: parent)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
                 postFolderContentsChanged(parent)
                 await refreshTab(id: targetTabID)
                 newFileName = "Untitled"
@@ -583,7 +583,7 @@ extension MainView {
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().createTextFileUndoable(in: folder)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
                 postFolderContentsChanged(folder)
                 await load(tab, recordRecent: false)
             } catch { showError(error) }
@@ -637,7 +637,7 @@ extension MainView {
                     label: fileUndo.label,
                     operations: [fileUndo, commentUndo, colorUndo]
                 )
-                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(combinedUndo, with: undoManager)
                 recordActivity(.rename, "\(item.name) → \(newName)", at: renamedURL)
                 postFolderContentsChanged(parentFolder)
                 renameTarget = nil
@@ -664,7 +664,7 @@ extension MainView {
                 trashed.append(url)
             }
 
-            registerUndoBatch(undoOperations, action: "Move to Bin")
+            await registerUndoBatch(undoOperations, action: "Move to Bin")
             for url in trashed {
                 postFolderContentsChanged(url.deletingLastPathComponent())
                 recordActivity(.moveToBin, url.lastPathComponent, at: url)
@@ -926,20 +926,18 @@ extension MainView {
 
                     let undoID = UUID()
                     let journaledUndo = output.1.withDurableJournalID(undoID)
-                    if let descriptor = journaledUndo.durableDescriptor {
-                        do {
-                            try await DurableOperationStore.shared.upsertUndoEntry(
-                                id: undoID,
-                                label: journaledUndo.label,
-                                descriptor: descriptor,
-                                direction: .undo
+                    let undoWasPersisted = await FileUndoCoordinator.shared.registerDurably(
+                        journaledUndo,
+                        with: undoManager
+                    )
+                    if durableItem != nil && !undoWasPersisted {
+                        if let durableItem, let durableCopyJob {
+                            try? await DurableOperationStore.shared.markItemNeedsReview(
+                                jobID: durableCopyJob.id, itemID: durableItem.id
                             )
-                        } catch {
-                            FileUndoCoordinator.shared.register(journaledUndo, with: undoManager)
-                            throw error
                         }
+                        throw DurableOperationError.unsupportedOperation
                     }
-                    FileUndoCoordinator.shared.register(journaledUndo, with: undoManager)
 
                     if let durableItem, let durableCopyJob {
                         do {
@@ -974,7 +972,7 @@ extension MainView {
                     conflict: item.conflict,
                     onBytesCopied: reportBytes
                 )
-                registerUndoBatch([undo], action: "Move")
+                await registerUndoBatch([undo], action: "Move")
                 completedMoves.append(item.source)
                 await finishTransfer([item.source], into: folder, in: tab, onSuccess: nil)
                 onSuccess?(completedMoves + alreadyInDestination)

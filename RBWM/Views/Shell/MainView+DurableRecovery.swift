@@ -117,30 +117,17 @@ extension MainView {
 
                 let undoID = UUID()
                 let journaledUndo = undoOperation.withDurableJournalID(undoID)
-                if let descriptor = journaledUndo.durableDescriptor {
-                    do {
-                        try await DurableOperationStore.shared.upsertUndoEntry(
-                            id: undoID,
-                            label: journaledUndo.label,
-                            descriptor: descriptor,
-                            direction: .undo
-                        )
-                    } catch {
-                        FileUndoCoordinator.shared.register(
-                            journaledUndo,
-                            with: FileUndoCoordinator.shared.applicationUndoManager
-                        )
-                        try? await DurableOperationStore.shared.markItemNeedsReview(
-                            jobID: job.id,
-                            itemID: item.item.id
-                        )
-                        throw error
-                    }
-                }
-                FileUndoCoordinator.shared.register(
+                let undoWasPersisted = await FileUndoCoordinator.shared.registerDurably(
                     journaledUndo,
                     with: FileUndoCoordinator.shared.applicationUndoManager
                 )
+                guard undoWasPersisted else {
+                    try? await DurableOperationStore.shared.markItemNeedsReview(
+                        jobID: job.id,
+                        itemID: item.item.id
+                    )
+                    throw DurableOperationError.unsupportedOperation
+                }
 
                 do {
                     try await DurableOperationStore.shared.markItemCompleted(
@@ -183,7 +170,7 @@ extension MainView {
                     let operation = updatedEntry.descriptor
                         .makeUndoableOperation(label: updatedEntry.label)
                         .withDurableJournalID(updatedEntry.id)
-                    FileUndoCoordinator.shared.register(
+                    await FileUndoCoordinator.shared.registerDurably(
                         operation,
                         with: FileUndoCoordinator.shared.applicationUndoManager,
                         durableDirection: updatedEntry.direction

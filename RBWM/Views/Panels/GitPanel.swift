@@ -391,7 +391,7 @@ struct GitPanel: View {
                             try FileOperations().trashUndoable(url)
                         }.value
                         if let undo {
-                            FileUndoCoordinator.shared.register(undo, with: undoManager)
+                            await FileUndoCoordinator.shared.registerDurably(undo, with: undoManager)
                         }
                         NotificationCenter.default.post(
                             name: .rbwmFolderContentsChanged,

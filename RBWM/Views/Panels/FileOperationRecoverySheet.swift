@@ -7,6 +7,7 @@ struct FileOperationRecoverySheet: View {
     let onResume: (DurableCopyJob) -> Void
     let onDismissJob: (UUID) -> Void
     let onApplyUndo: (DurableUndoEntry) -> Void
+    let onDismissUndo: (UUID) -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -128,13 +129,21 @@ struct FileOperationRecoverySheet: View {
                             onApplyUndo(entry)
                         }
                         .buttonStyle(.bordered)
+                    } else if entry.effectiveExecutionState == .applying {
+                        Label("In progress", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     } else {
-                        Label(
-                            entry.effectiveExecutionState == .applying ? "Interrupted — review required" : "Review required",
-                            systemImage: "exclamationmark.triangle"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                        VStack(alignment: .trailing, spacing: 6) {
+                            Label("Review required", systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Button("Dismiss record", role: .destructive) {
+                                onDismissUndo(entry.id)
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                        }
                     }
                 }
                 .padding(11)

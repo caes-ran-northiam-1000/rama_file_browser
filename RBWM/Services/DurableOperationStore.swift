@@ -200,12 +200,15 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
     case copyCreated(
         output: FileAccessBookmark,
         source: FileAccessBookmark,
+        sourceIdentity: PersistedFileIdentity,
         destinationFolder: FileAccessBookmark,
         outputName: String,
         expectedSnapshot: PersistedFileOperationSnapshot
     )
     case restoreBinnedCopy(
         binItem: FileAccessBookmark,
+        source: FileAccessBookmark,
+        sourceIdentity: PersistedFileIdentity,
         destinationFolder: FileAccessBookmark,
         outputName: String,
         expectedIdentity: PersistedFileIdentity
@@ -242,6 +245,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         snapshot: FileOperationSnapshot?
     ) -> DurableUndoDescriptor? {
         guard let snapshot,
+              let sourceIdentity = FileOperations.identity(of: source),
               let outputBookmark = try? FileAccessBookmark.capture(output),
               let sourceBookmark = try? FileAccessBookmark.capture(source),
               let destinationBookmark = try? FileAccessBookmark.capture(destinationFolder) else {
@@ -250,6 +254,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         return .copyCreated(
             output: outputBookmark,
             source: sourceBookmark,
+            sourceIdentity: PersistedFileIdentity(sourceIdentity),
             destinationFolder: destinationBookmark,
             outputName: output.lastPathComponent,
             expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
@@ -492,6 +497,16 @@ actor DurableOperationStore {
     }
 }
 
+
+extension DurableUndoDescriptor {
+    func makeUndoableOperation(label: String) -> UndoableOperation {
+        UndoableOperation(label: label, durableDescriptor: self) {
+            let inverse = try DurableUndoExecutor.apply(self)
+            return inverse.makeUndoableOperation(label: label)
+        }
+    }
+}
+
 enum DurableUndoExecutor {
     static func apply(_ descriptor: DurableUndoDescriptor) throws -> DurableUndoDescriptor {
         switch descriptor {
@@ -532,14 +547,17 @@ enum DurableUndoExecutor {
                 expectedIdentity: PersistedFileIdentity(newIdentity)
             )
 
-        case .copyCreated(let outputBookmark, let sourceBookmark, let destinationFolderBookmark, let outputName, let expectedSnapshot):
+        case .copyCreated(
+            let outputBookmark, let sourceBookmark, let sourceIdentity,
+            let destinationFolderBookmark, let outputName, let expectedSnapshot
+        ):
             let outputAccess = try outputBookmark.resolve()
             let sourceAccess = try sourceBookmark.resolve()
             let folderAccess = try destinationFolderBookmark.resolve()
             guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
-            guard FileOperations.identity(of: sourceAccess.url) != nil,
+            guard sourceIdentity.matches(sourceAccess.url),
                   FileOperations.identity(of: folderAccess.url) != nil else {
-                throw DurableOperationError.accessUnavailable
+                throw DurableOperationError.sourceChanged
             }
             guard let binURL = try FileOperations().trash(outputAccess.url),
                   let binBookmark = try? FileAccessBookmark.capture(binURL),
@@ -548,29 +566,35 @@ enum DurableUndoExecutor {
             }
             return .restoreBinnedCopy(
                 binItem: binBookmark,
+                source: sourceBookmark,
+                sourceIdentity: sourceIdentity,
                 destinationFolder: destinationFolderBookmark,
                 outputName: outputName,
                 expectedIdentity: PersistedFileIdentity(binIdentity)
             )
 
-        case .restoreBinnedCopy(let binBookmark, let destinationFolderBookmark, let outputName, let expectedIdentity):
+        case .restoreBinnedCopy(
+            let binBookmark, let sourceBookmark, let sourceIdentity,
+            let destinationFolderBookmark, let outputName, let expectedIdentity
+        ):
             let binAccess = try binBookmark.resolve()
+            let sourceAccess = try sourceBookmark.resolve()
             let folderAccess = try destinationFolderBookmark.resolve()
             guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
+            guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
             let destination = folderAccess.url.appendingPathComponent(outputName)
             guard !FileManager.default.fileExists(atPath: destination.path) else {
                 throw DurableOperationError.destinationOccupied
             }
             try FileOperations().restoreFromBin(binAccess.url, to: destination)
             guard let snapshot = FileOperations.operationSnapshot(of: destination),
-                  let source = try? FileAccessBookmark.capture(destination) else {
+                  let outputBookmark = try? FileAccessBookmark.capture(destination) else {
                 throw DurableOperationError.accessUnavailable
             }
-            // After restoring from the Bin, the source operand for a later redo is the item itself.
-            let sourceBookmark = source
             return .copyCreated(
-                output: source,
+                output: outputBookmark,
                 source: sourceBookmark,
+                sourceIdentity: sourceIdentity,
                 destinationFolder: destinationFolderBookmark,
                 outputName: outputName,
                 expectedSnapshot: PersistedFileOperationSnapshot(snapshot)

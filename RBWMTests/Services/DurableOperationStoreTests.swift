@@ -54,6 +54,7 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertEqual(recovered[0].needsReviewCount, 1)
         XCTAssertEqual(recovered[0].items.first(where: { $0.id == job.items[0].id })?.state, .pending)
         XCTAssertEqual(recovered[0].items.first(where: { $0.id == job.items[1].id })?.state, .needsReview)
+        XCTAssertNotNil(job.items[0].sourceSnapshot)
     }
 
     func testDurableRenameDescriptorSupportsUndoAndRedo() throws {
@@ -231,6 +232,22 @@ final class DurableOperationStoreTests: XCTestCase {
         let entries = try await store.allUndoEntries()
         XCTAssertEqual(entries.first?.effectiveExecutionState, .applying)
         XCTAssertTrue(FileManager.default.fileExists(atPath: item.path))
+    }
+
+    func testActiveCopyJobsAreNotEvictedAtHistoryLimit() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try write("source.txt", in: directory, contents: "payload")
+        let destination = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let store = DurableOperationStore(store: PersistenceStore(directory: directory))
+
+        for _ in 0..<(DurableOperationStore.maximumCopyJobs + 1) {
+            _ = try await store.createCopyJob(items: [(source: source, destinationFolder: destination)])
+        }
+        let jobs = try await store.recoverableCopyJobs()
+        XCTAssertEqual(jobs.count, DurableOperationStore.maximumCopyJobs + 1)
+        XCTAssertTrue(jobs.allSatisfy { $0.pendingCount == 1 })
     }
 
     func testUndoIntentIsMarkedForReviewAfterSimulatedRelaunch() async throws {

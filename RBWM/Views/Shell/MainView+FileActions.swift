@@ -911,10 +911,12 @@ extension MainView {
                                 item.source,
                                 into: item.destinationFolder,
                                 copy: true,
-                                expectedSourceIdentity: sourceIdentity,
-                                expectedDestinationIdentity: destinationIdentity,
-                                expectedSourceSnapshot: sourceSnapshot,
-                                expectedDestinationSnapshot: destinationSnapshot,
+                                preconditions: FileReplacementPreconditions(
+                                    sourceIdentity: sourceIdentity,
+                                    destinationIdentity: destinationIdentity,
+                                    sourceSnapshot: sourceSnapshot,
+                                    destinationSnapshot: destinationSnapshot
+                                ),
                                 onBytesCopied: reportBytes
                             )
                         }

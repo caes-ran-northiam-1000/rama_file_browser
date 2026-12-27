@@ -432,10 +432,12 @@ final class FileOperationsTests: XCTestCase {
             source,
             into: destinationFolder,
             copy: true,
-            expectedSourceIdentity: sourceIdentity,
-            expectedDestinationIdentity: destinationIdentity,
-            expectedSourceSnapshot: sourceSnapshot,
-            expectedDestinationSnapshot: destinationSnapshot
+            preconditions: FileReplacementPreconditions(
+                sourceIdentity: sourceIdentity,
+                destinationIdentity: destinationIdentity,
+                sourceSnapshot: sourceSnapshot,
+                destinationSnapshot: destinationSnapshot
+            )
         )
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
@@ -472,10 +474,12 @@ final class FileOperationsTests: XCTestCase {
                 source,
                 into: destinationFolder,
                 copy: true,
-                expectedSourceIdentity: sourceIdentity,
-                expectedDestinationIdentity: destinationIdentity,
-                expectedSourceSnapshot: sourceSnapshot,
-                expectedDestinationSnapshot: destinationSnapshot
+                preconditions: FileReplacementPreconditions(
+                    sourceIdentity: sourceIdentity,
+                    destinationIdentity: destinationIdentity,
+                    sourceSnapshot: sourceSnapshot,
+                    destinationSnapshot: destinationSnapshot
+                )
             )
         )
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "changed after review")

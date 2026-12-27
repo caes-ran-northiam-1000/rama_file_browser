@@ -64,11 +64,12 @@ Do not close the verification gate until the macOS 27 / Xcode 27 workflow comple
 
 Branch `1000` now contains the following restart-aware protections in source:
 
-- A typed, allow-listed journal stores source/destination bookmarks, source-tree metadata fingerprints and filesystem identities for eligible simple keep-both copy batches. Only untouched pending items can resume; an item that was in flight, changed, lost access or has an ambiguous publish result becomes Needs review.
-- Persistent inverse descriptors cover rename, move, copy, Trash and supported file replacement. Replacement is a grouped transaction; both runtime and persisted grouped inverses execute in reverse order.
+- A typed, allow-listed journal stores source/destination bookmarks, source-tree metadata fingerprints and filesystem identities for eligible simple keep-both copy batches. Only untouched pending items can resume; an item that was in flight, changed, lost access or has an ambiguous publish result becomes Needs review. The Recovery UI identifies the exact item, explains its review reason and can reveal source/destination in Finder.
+- Persistent inverse descriptors cover rename, same/cross-volume move, copy, duplicate, compress/archive output, create, Trash and supported file replacement. Replacement and cross-volume moves are two-sided grouped transactions; runtime and persisted grouped inverses execute in reverse order.
 - Persistent Undo/Redo saves an `applying` intent before filesystem mutation. Its new inverse and direction are saved only after success. An interrupted or failed transition becomes review-only rather than being applied twice.
-- Parent-folder verification uses stable object identity, not mutable directory timestamps/size. Copy recovery additionally checks a full source-tree metadata fingerprint before and after work.
-- Corrupt or newer-schema durable journals fail closed and are not overwritten with empty defaults. Active/pending copy jobs are not evicted to satisfy the nominal history cap.
-- Launch reconciliation is guarded once per process, so opening another window cannot mark live operations interrupted. The recovery UI exposes a safe dismiss action for review-only records after manual inspection.
+- Parent-folder verification uses stable object identity, not mutable directory timestamps/size. Move/copy undo checks that the object remains under the expected parent. Copy recovery additionally checks a full source-tree metadata fingerprint before and after work.
+- Corrupt or newer-schema durable journals fail closed and are not overwritten with empty defaults. Active/pending copy jobs and unresolved undo entries are not evicted to satisfy normal history caps.
+- Journal reads/writes are serialized across reentrant actor awaits and independent windows. Failed disk writes restore the prior in-memory snapshot. Atomic persistence flushes file data, attempts macOS `F_FULLFSYNC`, and syncs the directory entry before reporting success.
+- Launch reconciliation is guarded once per process, so opening another window cannot mark live operations interrupted. Review-only records can be dismissed after manual inspection.
 
 The app-wide FIFO queue and native UndoManager stack remain session-local. Recursive folder merge and operations containing non-serializable folder-comment/color composites remain session-only. The current macOS CI run and manual crash-injection, real-volume, VoiceOver, keyboard-only, SFTP and 10k/50k performance acceptance are still required; source tests have not been counted as passing results.

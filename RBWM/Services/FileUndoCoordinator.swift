@@ -166,7 +166,7 @@ final class FileUndoCoordinator: NSObject {
                     journalStarted = true
                 }
                 let inverse = try await operation.undo().withDurableJournalID(journalID)
-                if shouldJournal {
+                if requiresPersistentJournal {
                     guard let inverseDescriptor = inverse.durableDescriptor,
                           try await DurableOperationStore.shared.completeUndoExecution(
                             journalID,

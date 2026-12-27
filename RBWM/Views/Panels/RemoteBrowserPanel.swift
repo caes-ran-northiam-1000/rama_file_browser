@@ -228,14 +228,6 @@ struct RemoteBrowserPanel: View {
         errorMessage = nil
     }
 
-    private func icon(for kind: RemoteEntryKind) -> String {
-        switch kind {
-        case .directory: "folder"
-        case .file: "doc"
-        case .symbolicLink: "link"
-        case .unknown: "questionmark.circle"
-        }
-    }
 }
 
 private struct RemoteDirectoryEntryRow: View {

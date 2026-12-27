@@ -188,12 +188,14 @@ enum DurableUndoDirection: String, Codable, Equatable, Sendable {
 enum DurableUndoDescriptor: Codable, Equatable, Sendable {
     case rename(
         item: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
         targetName: String,
         expectedIdentity: PersistedFileIdentity
     )
     case move(
         item: FileAccessBookmark,
         targetParent: FileAccessBookmark,
+        targetParentIdentity: PersistedFileIdentity,
         targetName: String,
         expectedIdentity: PersistedFileIdentity
     )
@@ -202,6 +204,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         source: FileAccessBookmark,
         sourceIdentity: PersistedFileIdentity,
         destinationFolder: FileAccessBookmark,
+        destinationFolderIdentity: PersistedFileIdentity,
         outputName: String,
         expectedSnapshot: PersistedFileOperationSnapshot
     )
@@ -210,15 +213,19 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         source: FileAccessBookmark,
         sourceIdentity: PersistedFileIdentity,
         destinationFolder: FileAccessBookmark,
+        destinationFolderIdentity: PersistedFileIdentity,
         outputName: String,
         expectedIdentity: PersistedFileIdentity
     )
     case grouped([DurableUndoDescriptor])
 
     static func rename(item url: URL, targetName: String, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
-        guard let expectedIdentity, let bookmark = try? FileAccessBookmark.capture(url) else { return nil }
+        guard let expectedIdentity,
+              let parentIdentity = FileOperations.identity(of: url.deletingLastPathComponent()),
+              let bookmark = try? FileAccessBookmark.capture(url) else { return nil }
         return .rename(
             item: bookmark,
+            parentIdentity: PersistedFileIdentity(parentIdentity),
             targetName: targetName,
             expectedIdentity: PersistedFileIdentity(expectedIdentity)
         )
@@ -226,6 +233,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
 
     static func move(item url: URL, to alternateURL: URL, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
         guard let expectedIdentity,
+              let parentIdentity = FileOperations.identity(of: alternateURL.deletingLastPathComponent()),
               let itemBookmark = try? FileAccessBookmark.capture(url),
               let parentBookmark = try? FileAccessBookmark.capture(alternateURL.deletingLastPathComponent()) else {
             return nil
@@ -233,6 +241,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         return .move(
             item: itemBookmark,
             targetParent: parentBookmark,
+            targetParentIdentity: PersistedFileIdentity(parentIdentity),
             targetName: alternateURL.lastPathComponent,
             expectedIdentity: PersistedFileIdentity(expectedIdentity)
         )
@@ -246,6 +255,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
     ) -> DurableUndoDescriptor? {
         guard let snapshot,
               let sourceIdentity = FileOperations.identity(of: source),
+              let destinationIdentity = FileOperations.identity(of: destinationFolder),
               let outputBookmark = try? FileAccessBookmark.capture(output),
               let sourceBookmark = try? FileAccessBookmark.capture(source),
               let destinationBookmark = try? FileAccessBookmark.capture(destinationFolder) else {
@@ -256,6 +266,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
             source: sourceBookmark,
             sourceIdentity: PersistedFileIdentity(sourceIdentity),
             destinationFolder: destinationBookmark,
+            destinationFolderIdentity: PersistedFileIdentity(destinationIdentity),
             outputName: output.lastPathComponent,
             expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
         )
@@ -518,9 +529,12 @@ extension DurableUndoDescriptor {
 enum DurableUndoExecutor {
     static func apply(_ descriptor: DurableUndoDescriptor) throws -> DurableUndoDescriptor {
         switch descriptor {
-        case .rename(let bookmark, let targetName, let expectedIdentity):
+        case .rename(let bookmark, let parentIdentity, let targetName, let expectedIdentity):
             let access = try bookmark.resolve()
             guard expectedIdentity.matches(access.url) else { throw DurableOperationError.itemChanged }
+            guard parentIdentity.matches(access.url.deletingLastPathComponent()) else {
+                throw DurableOperationError.destinationChanged
+            }
             let oldName = access.url.lastPathComponent
             let renamed = try FileOperations().rename(access.url, to: targetName)
             guard let newIdentity = FileOperations.identity(of: renamed),
@@ -529,14 +543,21 @@ enum DurableUndoExecutor {
             }
             return .rename(
                 item: newBookmark,
+                parentIdentity: parentIdentity,
                 targetName: oldName,
                 expectedIdentity: PersistedFileIdentity(newIdentity)
             )
 
-        case .move(let itemBookmark, let parentBookmark, let targetName, let expectedIdentity):
+        case .move(let itemBookmark, let parentBookmark, let targetParentIdentity, let targetName, let expectedIdentity):
             let itemAccess = try itemBookmark.resolve()
             let parentAccess = try parentBookmark.resolve()
             guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
+            guard targetParentIdentity.matches(parentAccess.url) else {
+                throw DurableOperationError.destinationChanged
+            }
+            guard let oldParentIdentity = FileOperations.identity(of: itemAccess.url.deletingLastPathComponent()) else {
+                throw DurableOperationError.accessUnavailable
+            }
             let oldParentBookmark = try FileAccessBookmark.capture(itemAccess.url.deletingLastPathComponent())
             let oldName = itemAccess.url.lastPathComponent
             let destination = parentAccess.url.appendingPathComponent(targetName)
@@ -551,21 +572,25 @@ enum DurableUndoExecutor {
             return .move(
                 item: newBookmark,
                 targetParent: oldParentBookmark,
+                targetParentIdentity: PersistedFileIdentity(oldParentIdentity),
                 targetName: oldName,
                 expectedIdentity: PersistedFileIdentity(newIdentity)
             )
 
         case .copyCreated(
             let outputBookmark, let sourceBookmark, let sourceIdentity,
-            let destinationFolderBookmark, let outputName, let expectedSnapshot
+            let destinationFolderBookmark, let destinationFolderIdentity,
+            let outputName, let expectedSnapshot
         ):
             let outputAccess = try outputBookmark.resolve()
             let sourceAccess = try sourceBookmark.resolve()
             let folderAccess = try destinationFolderBookmark.resolve()
             guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
-            guard sourceIdentity.matches(sourceAccess.url),
-                  FileOperations.identity(of: folderAccess.url) != nil else {
+            guard sourceIdentity.matches(sourceAccess.url) else {
                 throw DurableOperationError.sourceChanged
+            }
+            guard destinationFolderIdentity.matches(folderAccess.url) else {
+                throw DurableOperationError.destinationChanged
             }
             guard let binURL = try FileOperations().trash(outputAccess.url),
                   let binBookmark = try? FileAccessBookmark.capture(binURL),
@@ -577,19 +602,24 @@ enum DurableUndoExecutor {
                 source: sourceBookmark,
                 sourceIdentity: sourceIdentity,
                 destinationFolder: destinationFolderBookmark,
+                destinationFolderIdentity: destinationFolderIdentity,
                 outputName: outputName,
                 expectedIdentity: PersistedFileIdentity(binIdentity)
             )
 
         case .restoreBinnedCopy(
             let binBookmark, let sourceBookmark, let sourceIdentity,
-            let destinationFolderBookmark, let outputName, let expectedIdentity
+            let destinationFolderBookmark, let destinationFolderIdentity,
+            let outputName, let expectedIdentity
         ):
             let binAccess = try binBookmark.resolve()
             let sourceAccess = try sourceBookmark.resolve()
             let folderAccess = try destinationFolderBookmark.resolve()
             guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
             guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
+            guard destinationFolderIdentity.matches(folderAccess.url) else {
+                throw DurableOperationError.destinationChanged
+            }
             let destination = folderAccess.url.appendingPathComponent(outputName)
             guard !FileManager.default.fileExists(atPath: destination.path) else {
                 throw DurableOperationError.destinationOccupied
@@ -604,6 +634,7 @@ enum DurableUndoExecutor {
                 source: sourceBookmark,
                 sourceIdentity: sourceIdentity,
                 destinationFolder: destinationFolderBookmark,
+                destinationFolderIdentity: destinationFolderIdentity,
                 outputName: outputName,
                 expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
             )

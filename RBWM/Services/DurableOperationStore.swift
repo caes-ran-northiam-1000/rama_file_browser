@@ -208,6 +208,7 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
     )
     case move(
         item: FileAccessBookmark,
+        itemParentIdentity: PersistedFileIdentity?,
         targetParent: FileAccessBookmark,
         targetParentIdentity: PersistedFileIdentity,
         targetName: String,
@@ -243,6 +244,20 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
         parentIdentity: PersistedFileIdentity,
         expectedIdentity: PersistedFileIdentity
     )
+    case createdItem(
+        output: FileAccessBookmark,
+        parent: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        outputName: String,
+        expectedSnapshot: PersistedFileOperationSnapshot
+    )
+    case restoreCreatedItemFromBin(
+        binItem: FileAccessBookmark,
+        parent: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        outputName: String,
+        expectedIdentity: PersistedFileIdentity
+    )
     case grouped([DurableUndoDescriptor])
 
     static func rename(item url: URL, targetName: String, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
@@ -258,16 +273,20 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
     }
 
     static func move(item url: URL, to alternateURL: URL, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
+        let currentParentURL = url.deletingLastPathComponent()
+        let targetParentURL = alternateURL.deletingLastPathComponent()
         guard let expectedIdentity,
-              let parentIdentity = FileOperations.identity(of: alternateURL.deletingLastPathComponent()),
+              let currentParentIdentity = FileOperations.identity(of: currentParentURL),
+              let targetParentIdentity = FileOperations.identity(of: targetParentURL),
               let itemBookmark = try? FileAccessBookmark.capture(url),
-              let parentBookmark = try? FileAccessBookmark.capture(alternateURL.deletingLastPathComponent()) else {
+              let parentBookmark = try? FileAccessBookmark.capture(targetParentURL) else {
             return nil
         }
         return .move(
             item: itemBookmark,
+            itemParentIdentity: PersistedFileIdentity(currentParentIdentity),
             targetParent: parentBookmark,
-            targetParentIdentity: PersistedFileIdentity(parentIdentity),
+            targetParentIdentity: PersistedFileIdentity(targetParentIdentity),
             targetName: alternateURL.lastPathComponent,
             expectedIdentity: PersistedFileIdentity(expectedIdentity)
         )
@@ -297,6 +316,24 @@ enum DurableUndoDescriptor: Codable, Equatable, Sendable {
             item: itemBookmark,
             parentIdentity: PersistedFileIdentity(parentIdentity),
             expectedIdentity: PersistedFileIdentity(expectedIdentity)
+        )
+    }
+
+    static func createdItem(
+        outputURL: URL,
+        parentURL: URL,
+        snapshot: FileOperationSnapshot?
+    ) -> DurableUndoDescriptor? {
+        guard let snapshot,
+              let parentIdentity = FileOperations.identity(of: parentURL),
+              let outputBookmark = try? FileAccessBookmark.capture(outputURL),
+              let parentBookmark = try? FileAccessBookmark.capture(parentURL) else { return nil }
+        return .createdItem(
+            output: outputBookmark,
+            parent: parentBookmark,
+            parentIdentity: PersistedFileIdentity(parentIdentity),
+            outputName: outputURL.lastPathComponent,
+            expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
         )
     }
 
@@ -675,9 +712,12 @@ enum DurableUndoExecutor {
                 targetName: targetName,
                 expectedIdentity: expectedIdentity
             )
-        case .move(let item, let parent, let parentIdentity, let targetName, let expectedIdentity):
+        case .move(
+            let item, let itemParentIdentity, let parent, let parentIdentity, let targetName, let expectedIdentity
+        ):
             return try applyMove(
                 item,
+                itemParentIdentity: itemParentIdentity,
                 targetParent: parent,
                 targetParentIdentity: parentIdentity,
                 targetName: targetName,
@@ -723,6 +763,22 @@ enum DurableUndoExecutor {
                 parentIdentity: parentIdentity,
                 expectedIdentity: expectedIdentity
             )
+        case .createdItem(let output, let parent, let parentIdentity, let name, let snapshot):
+            return try applyCreatedItem(
+                output,
+                parent: parent,
+                parentIdentity: parentIdentity,
+                outputName: name,
+                expectedSnapshot: snapshot
+            )
+        case .restoreCreatedItemFromBin(let bin, let parent, let parentIdentity, let name, let identity):
+            return try applyRestoreCreatedItemFromBin(
+                bin,
+                parent: parent,
+                parentIdentity: parentIdentity,
+                outputName: name,
+                expectedIdentity: identity
+            )
         case .grouped(let descriptors):
             return try applyGrouped(descriptors)
         }
@@ -755,6 +811,7 @@ enum DurableUndoExecutor {
 
     private static func applyMove(
         _ itemBookmark: FileAccessBookmark,
+        itemParentIdentity: PersistedFileIdentity?,
         targetParent: FileAccessBookmark,
         targetParentIdentity: PersistedFileIdentity,
         targetName: String,
@@ -763,6 +820,10 @@ enum DurableUndoExecutor {
         let itemAccess = try itemBookmark.resolve()
         let parentAccess = try targetParent.resolve()
         guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
+        if let itemParentIdentity,
+           !itemParentIdentity.matchesStableContainer(itemAccess.url.deletingLastPathComponent()) {
+            throw DurableOperationError.destinationChanged
+        }
         guard targetParentIdentity.matchesStableContainer(parentAccess.url) else {
             throw DurableOperationError.destinationChanged
         }
@@ -783,6 +844,7 @@ enum DurableUndoExecutor {
         }
         return .move(
             item: newBookmark,
+            itemParentIdentity: PersistedFileIdentity(targetParentIdentity),
             targetParent: oldParentBookmark,
             targetParentIdentity: PersistedFileIdentity(oldParentIdentity),
             targetName: oldName,
@@ -804,7 +866,8 @@ enum DurableUndoExecutor {
         let folderAccess = try destinationFolder.resolve()
         guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
         guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
-        guard destinationFolderIdentity.matchesStableContainer(folderAccess.url) else {
+        guard destinationFolderIdentity.matchesStableContainer(folderAccess.url),
+              destinationFolderIdentity.matchesStableContainer(outputAccess.url.deletingLastPathComponent()) else {
             throw DurableOperationError.destinationChanged
         }
         guard let binURL = try FileOperations().trash(outputAccess.url),
@@ -886,6 +949,65 @@ enum DurableUndoExecutor {
             item: restoredBookmark,
             parentIdentity: originalParentIdentity,
             expectedIdentity: PersistedFileIdentity(restoredIdentity)
+        )
+    }
+
+    private static func applyCreatedItem(
+        _ outputBookmark: FileAccessBookmark,
+        parent: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        outputName: String,
+        expectedSnapshot: PersistedFileOperationSnapshot
+    ) throws -> DurableUndoDescriptor {
+        let outputAccess = try outputBookmark.resolve()
+        let parentAccess = try parent.resolve()
+        guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
+        guard parentIdentity.matchesStableContainer(parentAccess.url),
+              parentIdentity.matchesStableContainer(outputAccess.url.deletingLastPathComponent()) else {
+            throw DurableOperationError.destinationChanged
+        }
+        guard let binURL = try FileOperations().trash(outputAccess.url),
+              let binIdentity = FileOperations.identity(of: binURL),
+              let binBookmark = try? FileAccessBookmark.capture(binURL) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .restoreCreatedItemFromBin(
+            binItem: binBookmark,
+            parent: parent,
+            parentIdentity: parentIdentity,
+            outputName: outputName,
+            expectedIdentity: PersistedFileIdentity(binIdentity)
+        )
+    }
+
+    private static func applyRestoreCreatedItemFromBin(
+        _ binBookmark: FileAccessBookmark,
+        parent: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        outputName: String,
+        expectedIdentity: PersistedFileIdentity
+    ) throws -> DurableUndoDescriptor {
+        let binAccess = try binBookmark.resolve()
+        let parentAccess = try parent.resolve()
+        guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
+        guard parentIdentity.matchesStableContainer(parentAccess.url) else {
+            throw DurableOperationError.destinationChanged
+        }
+        let destination = parentAccess.url.appendingPathComponent(outputName)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw DurableOperationError.destinationOccupied
+        }
+        try FileOperations().restoreFromBin(binAccess.url, to: destination)
+        guard let snapshot = FileOperations.operationSnapshot(of: destination),
+              let outputBookmark = try? FileAccessBookmark.capture(destination) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .createdItem(
+            output: outputBookmark,
+            parent: parent,
+            parentIdentity: parentIdentity,
+            outputName: outputName,
+            expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
         )
     }
 

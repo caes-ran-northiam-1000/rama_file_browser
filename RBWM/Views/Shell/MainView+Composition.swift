@@ -487,9 +487,22 @@ extension MainView {
     }
 
     private func attachDialogs<V: View>(to view: V) -> some View {
-        attachViewOptionsPopover(to: attachBatchRenameDialog(to: attachErrorDialog(
+        attachConflictReviewDialog(to: attachViewOptionsPopover(to: attachBatchRenameDialog(to: attachErrorDialog(
             to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
-        )))
+        ))))
+    }
+
+    private func attachConflictReviewDialog<V: View>(to view: V) -> some View {
+        view.sheet(isPresented: $isConflictReviewPresented) {
+            if let plan = conflictReviewPlan {
+                FileConflictReviewSheet(
+                    plan: plan,
+                    allowsMerge: pendingConflictIsCopy,
+                    onCancel: cancelConflictReview,
+                    onApply: applyConflictReview
+                )
+            }
+        }
     }
 
     private func attachViewOptionsPopover<V: View>(to view: V) -> some View {

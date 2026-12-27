@@ -49,6 +49,14 @@ struct MainView: View {
     @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
     @State var fileOperationCenter = FileOperationCenter.shared
+    @State var isConflictReviewPresented = false
+    @State var conflictReviewPlan: FileConflictPlan?
+    @State var pendingConflictSources: [URL] = []
+    @State var pendingConflictFolder: URL?
+    @State var pendingConflictTabID: UUID?
+    @State var pendingConflictIsCopy = false
+    @State var pendingConflictAlreadyThere: [URL] = []
+    @State var pendingConflictOnSuccess: (([URL]) -> Void)?
     @State var isBatchRenamePresented = false
     @State var batchRenameURLs: [URL] = []
     @State var batchRenameTabID: UUID?

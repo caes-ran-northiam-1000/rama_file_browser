@@ -1,5 +1,11 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Full UI-test actor isolation
+
+- Isolated the complete XCUI smoke-test case on the main actor and migrated setup/teardown to XCTest's async overrides.
+- Replaced assertion autoclosures with eager typed wrappers so UI element reads stay on the main actor.
+- Replaced live-XCUI NSPredicate polling with bounded main-actor frame and tab-count polling.
+
 ## 2026-12-27 — UI smoke-test concurrency
 
 - Isolated the new UI automation flows to the main actor and moved XCUI reads out of XCTest autoclosures.

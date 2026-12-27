@@ -39,8 +39,8 @@ final class FileUndoCoordinator: NSObject {
     private(set) var lastError: String?
     private var isExecuting = false
 
-    /// Synchronous native registration for call sites that cannot await persistence.
-    /// The journal write is queued immediately; prefer registerDurably from async workflows.
+    /// Synchronous registration is explicitly session-local. Async production workflows use
+    /// registerDurably so restart-safe actions are not exposed before their journal is saved.
     func register(
         _ operation: UndoableOperation,
         with manager: UndoManager?,
@@ -49,10 +49,12 @@ final class FileUndoCoordinator: NSObject {
         guard let manager else { return }
         let journalID = operation.durableJournalID ?? UUID()
         let registeredOperation = operation.withDurableJournalID(journalID)
-        Task {
-            await persistDescriptor(for: registeredOperation, direction: durableDirection)
-        }
-        registerRuntime(registeredOperation, with: manager, durableDirection: durableDirection)
+        registerRuntime(
+            registeredOperation,
+            with: manager,
+            durableDirection: durableDirection,
+            requiresPersistentJournal: false
+        )
     }
 
     /// Persists the allow-listed inverse before making it available through NSUndoManager.
@@ -68,7 +70,12 @@ final class FileUndoCoordinator: NSObject {
         let journalID = operation.durableJournalID ?? UUID()
         let registeredOperation = operation.withDurableJournalID(journalID)
         let isDurable = await persistDescriptor(for: registeredOperation, direction: durableDirection)
-        registerRuntime(registeredOperation, with: manager, durableDirection: durableDirection)
+        registerRuntime(
+            registeredOperation,
+            with: manager,
+            durableDirection: durableDirection,
+            requiresPersistentJournal: isDurable
+        )
         return isDurable
     }
 
@@ -97,7 +104,8 @@ final class FileUndoCoordinator: NSObject {
     private func registerRuntime(
         _ operation: UndoableOperation,
         with manager: UndoManager,
-        durableDirection: DurableUndoDirection
+        durableDirection: DurableUndoDirection,
+        requiresPersistentJournal: Bool
     ) {
         let journalID = operation.durableJournalID ?? UUID()
         manager.registerUndo(withTarget: self) { target in
@@ -105,7 +113,8 @@ final class FileUndoCoordinator: NSObject {
                 operation,
                 manager: manager,
                 journalID: journalID,
-                direction: durableDirection
+                direction: durableDirection,
+                requiresPersistentJournal: requiresPersistentJournal
             )
         }
         manager.setActionName(operation.label)
@@ -115,7 +124,8 @@ final class FileUndoCoordinator: NSObject {
         _ operation: UndoableOperation,
         manager: UndoManager,
         journalID: UUID,
-        direction: DurableUndoDirection
+        direction: DurableUndoDirection,
+        requiresPersistentJournal: Bool
     ) {
         guard !isExecuting else { return }
         isExecuting = true
@@ -124,30 +134,32 @@ final class FileUndoCoordinator: NSObject {
         let outcome = waitForUndoResult(
             operation,
             journalID: journalID,
-            direction: direction
+            direction: direction,
+            requiresPersistentJournal: requiresPersistentJournal
         )
         handleUndoOutcome(
             outcome,
             operation: operation,
             manager: manager,
             journalID: journalID,
-            direction: direction
+            direction: direction,
+            requiresPersistentJournal: requiresPersistentJournal
         )
     }
 
     private func waitForUndoResult(
         _ operation: UndoableOperation,
         journalID: UUID,
-        direction: DurableUndoDirection
+        direction: DurableUndoDirection,
+        requiresPersistentJournal: Bool
     ) -> UndoOperationOutcome? {
         let semaphore = DispatchSemaphore(value: 0)
         let outcome = UndoOutcomeBox()
         Task.detached(priority: .userInitiated) {
             defer { semaphore.signal() }
-            let shouldJournal = operation.durableDescriptor != nil
             var journalStarted = false
             do {
-                if shouldJournal {
+                if requiresPersistentJournal {
                     guard try await DurableOperationStore.shared.beginUndoExecution(journalID) != nil else {
                         throw DurableOperationError.undoNeedsReview
                     }
@@ -181,7 +193,8 @@ final class FileUndoCoordinator: NSObject {
         operation: UndoableOperation,
         manager: UndoManager,
         journalID: UUID,
-        direction: DurableUndoDirection
+        direction: DurableUndoDirection,
+        requiresPersistentJournal: Bool
     ) {
         switch outcome {
         case .success(let inverse):
@@ -189,19 +202,30 @@ final class FileUndoCoordinator: NSObject {
             registerRuntime(
                 inverse.withDurableJournalID(journalID),
                 with: manager,
-                durableDirection: direction.toggled
+                durableDirection: direction.toggled,
+                requiresPersistentJournal: requiresPersistentJournal
             )
             NotificationCenter.default.post(name: .rbwmUndoCompleted, object: nil)
         case .failure(let message):
             lastError = message
             NSLog("RBWM undo/redo failed: %@", message)
             NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-            registerRuntime(operation, with: manager, durableDirection: direction)
+            registerRuntime(
+                operation,
+                with: manager,
+                durableDirection: direction,
+                requiresPersistentJournal: requiresPersistentJournal
+            )
         case .none:
             let message = "The undo operation ended without returning a result."
             lastError = message
             NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-            register(operation, with: manager, durableDirection: direction)
+            registerRuntime(
+                operation,
+                with: manager,
+                durableDirection: direction,
+                requiresPersistentJournal: requiresPersistentJournal
+            )
         }
     }
 }

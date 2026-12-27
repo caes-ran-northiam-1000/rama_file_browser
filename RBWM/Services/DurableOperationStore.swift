@@ -192,7 +192,7 @@ enum DurableCopyReviewReason: String, Codable, Equatable, Sendable {
             .destinationChanged
         case .staleBookmark, .accessUnavailable:
             .accessUnavailable
-        case .unsupportedOperation, .undoNeedsReview:
+        case .unsupportedOperation, .undoNeedsReview, .staleUndoAction:
             .ambiguousOutcome
         }
     }

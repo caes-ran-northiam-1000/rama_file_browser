@@ -595,9 +595,7 @@ actor DurableOperationStore {
                 executionState: .ready
             ), at: 0)
         }
-        if snapshot.undoEntries.count > Self.maximumUndoEntries {
-            snapshot.undoEntries = Array(snapshot.undoEntries.prefix(Self.maximumUndoEntries))
-        }
+        pruneUndoEntries()
         try await save()
     }
 
@@ -705,6 +703,17 @@ actor DurableOperationStore {
             let state = snapshot.copyJobs[index].state
             guard state == .completed || state == .dismissed else { continue }
             snapshot.copyJobs.remove(at: index)
+        }
+    }
+
+    /// Ready history is bounded, but applying/review records contain unresolved transaction state
+    /// and must never be discarded merely to satisfy a count limit.
+    private func pruneUndoEntries() {
+        snapshot.undoEntries.sort { $0.updatedAt > $1.updatedAt }
+        guard snapshot.undoEntries.count > Self.maximumUndoEntries else { return }
+        for index in snapshot.undoEntries.indices.reversed() where snapshot.undoEntries.count > Self.maximumUndoEntries {
+            guard snapshot.undoEntries[index].effectiveExecutionState == .ready else { continue }
+            snapshot.undoEntries.remove(at: index)
         }
     }
 

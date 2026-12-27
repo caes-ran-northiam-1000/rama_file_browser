@@ -2,6 +2,22 @@ import AppKit
 import Foundation
 import SwiftUI
 
+private struct PreparedDurableCopyItem: Sendable {
+    let item: DurableCopyItem
+    let source: ResolvedFileAccess
+    let destination: ResolvedFileAccess
+}
+
+private struct DurableCopyReviewItem: Sendable {
+    let itemID: UUID
+    let reason: String
+}
+
+private struct DurableCopyPreparation: Sendable {
+    let validItems: [PreparedDurableCopyItem]
+    let reviewItems: [DurableCopyReviewItem]
+}
+
 @MainActor
 extension MainView {
     func loadDurableOperationRecovery(showPrompt: Bool) async {
@@ -15,7 +31,7 @@ extension MainView {
                 isDurableRecoveryPresented = true
             }
         } catch {
-            showErrorMessage("Saved operation recovery data could not be loaded: \(error.localizedDescription)")
+            showErrorMessage(String(localized: "Saved operation recovery data could not be loaded: \(error.localizedDescription)"))
         }
     }
 
@@ -42,17 +58,42 @@ extension MainView {
     }
 
     private func performDurableCopyResume(_ job: DurableCopyJob) async {
-        let resumableItems = job.items.filter { $0.state == .pending }
-        guard !resumableItems.isEmpty else {
+        let pendingItems = job.items.filter { $0.state == .pending }
+        guard !pendingItems.isEmpty else {
             await loadDurableOperationRecovery(showPrompt: false)
             return
         }
 
-        let preparation = await Task.detached(priority: .userInitiated) {
-            var valid: [(item: DurableCopyItem, source: ResolvedFileAccess, destination: ResolvedFileAccess)] = []
-            var review: [(id: UUID, reason: String)] = []
+        let preparation = await prepareDurableCopyItems(pendingItems)
+        for reviewItem in preparation.reviewItems {
+            try? await DurableOperationStore.shared.markItemNeedsReview(
+                jobID: job.id,
+                itemID: reviewItem.itemID
+            )
+        }
+        guard !preparation.validItems.isEmpty else {
+            let reason = preparation.reviewItems.first?.reason
+                ?? String(localized: "No pending copy items remain safe to resume.")
+            showErrorMessage(reason)
+            await loadDurableOperationRecovery(showPrompt: false)
+            return
+        }
 
-            for item in resumableItems {
+        let result = await runDurableCopyBatch(job, items: preparation.validItems)
+        if let message = result.errorMessage {
+            showErrorMessage(message)
+        }
+        await loadDurableOperationRecovery(showPrompt: false)
+        if !durableRecoveryJobs.isEmpty || !durableUndoEntries.isEmpty {
+            isDurableRecoveryPresented = true
+        }
+    }
+
+    private func prepareDurableCopyItems(_ items: [DurableCopyItem]) async -> DurableCopyPreparation {
+        await Task.detached(priority: .userInitiated) {
+            var validItems: [PreparedDurableCopyItem] = []
+            var reviewItems: [DurableCopyReviewItem] = []
+            for item in items {
                 do {
                     let source = try item.sourceBookmark.resolve()
                     let destination = try item.destinationFolderBookmark.resolve()
@@ -62,128 +103,107 @@ extension MainView {
                     guard item.destinationFolderIdentity.matches(destination.url) else {
                         throw DurableOperationError.destinationChanged
                     }
-                    valid.append((item, source, destination))
+                    validItems.append(PreparedDurableCopyItem(
+                        item: item,
+                        source: source,
+                        destination: destination
+                    ))
                 } catch {
-                    review.append((item.id, error.localizedDescription))
+                    reviewItems.append(DurableCopyReviewItem(
+                        itemID: item.id,
+                        reason: error.localizedDescription
+                    ))
                 }
             }
-            return (valid, review)
+            return DurableCopyPreparation(validItems: validItems, reviewItems: reviewItems)
         }.value
+    }
 
-        for item in preparation.review {
-            try? await DurableOperationStore.shared.markItemNeedsReview(
-                jobID: job.id,
-                itemID: item.id
-            )
-        }
-
-        let prepared = preparation.valid
-        guard !prepared.isEmpty else {
-            showErrorMessage(
-                preparation.review.first?.reason
-                    ?? "No pending copy items remain safe to resume."
-            )
-            await loadDurableOperationRecovery(showPrompt: false)
-            return
-        }
-
-        let urls = prepared.map { $0.source.url }
+    private func runDurableCopyBatch(
+        _ job: DurableCopyJob,
+        items: [PreparedDurableCopyItem]
+    ) async -> FileOperationProgress {
+        let urls = items.map { $0.source.url }
         let estimates = await FileTransferEstimator.estimateBytes(for: urls)
         let bytesTotal = estimates.values.reduce(Int64(0)) { total, value in
             total > Int64.max - value ? Int64.max : total + value
         }
         let byPath = Dictionary(
-            uniqueKeysWithValues: prepared.map { ($0.source.url.standardizedFileURL.path, $0) }
+            uniqueKeysWithValues: items.map { ($0.source.url.standardizedFileURL.path, $0) }
         )
-
-        let result = await fileOperationCenter.runBatchWithByteProgress(
+        return await fileOperationCenter.runBatchWithByteProgress(
             title: "Resuming interrupted copy",
             items: urls,
             bytesTotal: bytesTotal,
             retryFailedItems: false
         ) { url, reportBytes in
-            guard let item = byPath[url.standardizedFileURL.path] else {
+            guard let preparedItem = byPath[url.standardizedFileURL.path] else {
                 throw DurableOperationError.unsupportedOperation
             }
-            let identitiesBeforeCopyMatch = await Task.detached(priority: .utility) {
-                item.item.sourceIdentity.matches(item.source.url)
-                    && item.item.destinationFolderIdentity.matches(item.destination.url)
-            }.value
-            guard identitiesBeforeCopyMatch else {
-                try? await DurableOperationStore.shared.markItemNeedsReview(
-                    jobID: job.id, itemID: item.item.id
-                )
-                throw DurableOperationError.sourceChanged
-            }
-            try await DurableOperationStore.shared.markItemInProgress(jobID: job.id, itemID: item.item.id)
-            do {
-                let (outputURL, undoOperation) = try await Task.detached(priority: .userInitiated) {
-                    try FileOperations().transferUndoable(
-                        item.source.url,
-                        into: item.destination.url,
-                        copy: true,
-                        onBytesCopied: reportBytes
-                    )
-                }.value
-
-                let undoID = UUID()
-                let journaledUndo = undoOperation.withDurableJournalID(undoID)
-                let undoWasPersisted = await FileUndoCoordinator.shared.registerDurably(
-                    journaledUndo,
-                    with: FileUndoCoordinator.shared.applicationUndoManager
-                )
-                guard undoWasPersisted else {
-                    try? await DurableOperationStore.shared.markItemNeedsReview(
-                        jobID: job.id,
-                        itemID: item.item.id
-                    )
-                    throw DurableOperationError.unsupportedOperation
-                }
-
-                let identitiesAfterCopyMatch = await Task.detached(priority: .utility) {
-                    item.item.sourceIdentity.matches(item.source.url)
-                        && item.item.destinationFolderIdentity.matches(item.destination.url)
-                }.value
-                guard identitiesAfterCopyMatch else {
-                    try? await DurableOperationStore.shared.markItemNeedsReview(
-                        jobID: job.id,
-                        itemID: item.item.id
-                    )
-                    throw DurableOperationError.sourceChanged
-                }
-
-                do {
-                    try await DurableOperationStore.shared.markItemCompleted(
-                        jobID: job.id,
-                        itemID: item.item.id,
-                        outputURL: outputURL
-                    )
-                } catch {
-                    // Publication succeeded, but its durable completion checkpoint did not.
-                    // The durable undo entry remains available; this item still requires review.
-                    try? await DurableOperationStore.shared.markItemNeedsReview(
-                        jobID: job.id,
-                        itemID: item.item.id
-                    )
-                    throw error
-                }
-                postFolderContentsChanged(item.destination.url)
-            } catch {
-                try? await DurableOperationStore.shared.markItemNeedsReview(
-                    jobID: job.id,
-                    itemID: item.item.id
-                )
-                throw error
-            }
+            try await self.performDurableCopyItem(preparedItem, job: job, reportBytes: reportBytes)
         }
+    }
 
-        if let message = result.errorMessage {
-            showErrorMessage(message)
+    private func performDurableCopyItem(
+        _ preparedItem: PreparedDurableCopyItem,
+        job: DurableCopyJob,
+        reportBytes: @escaping @Sendable (Int64) -> Void
+    ) async throws {
+        let item = preparedItem.item
+        do {
+            try await validateDurableCopyItem(preparedItem)
+            try await DurableOperationStore.shared.markItemInProgress(jobID: job.id, itemID: item.id)
+            let (outputURL, undoOperation) = try await copyDurableItem(
+                preparedItem,
+                reportBytes: reportBytes
+            )
+            let wasPersisted = await persistRecoveredCopyUndo(undoOperation)
+            guard wasPersisted else { throw DurableOperationError.unsupportedOperation }
+            try await revalidateDurableCopyItem(preparedItem)
+            try await DurableOperationStore.shared.markItemCompleted(
+                jobID: job.id,
+                itemID: item.id,
+                outputURL: outputURL
+            )
+            postFolderContentsChanged(preparedItem.destination.url)
+        } catch {
+            try? await DurableOperationStore.shared.markItemNeedsReview(jobID: job.id, itemID: item.id)
+            throw error
         }
-        await loadDurableOperationRecovery(showPrompt: false)
-        if !durableRecoveryJobs.isEmpty || !durableUndoEntries.isEmpty {
-            isDurableRecoveryPresented = true
-        }
+    }
+
+    private func validateDurableCopyItem(_ preparedItem: PreparedDurableCopyItem) async throws {
+        let matches = await Task.detached(priority: .utility) {
+            preparedItem.item.sourceIdentity.matches(preparedItem.source.url)
+                && preparedItem.item.destinationFolderIdentity.matches(preparedItem.destination.url)
+        }.value
+        guard matches else { throw DurableOperationError.sourceChanged }
+    }
+
+    private func revalidateDurableCopyItem(_ preparedItem: PreparedDurableCopyItem) async throws {
+        try await validateDurableCopyItem(preparedItem)
+    }
+
+    private func copyDurableItem(
+        _ preparedItem: PreparedDurableCopyItem,
+        reportBytes: @escaping @Sendable (Int64) -> Void
+    ) async throws -> (URL, UndoableOperation) {
+        try await Task.detached(priority: .userInitiated) {
+            try FileOperations().transferUndoable(
+                preparedItem.source.url,
+                into: preparedItem.destination.url,
+                copy: true,
+                onBytesCopied: reportBytes
+            )
+        }.value
+    }
+
+    private func persistRecoveredCopyUndo(_ operation: UndoableOperation) async -> Bool {
+        let id = UUID()
+        return await FileUndoCoordinator.shared.registerDurably(
+            operation.withDurableJournalID(id),
+            with: FileUndoCoordinator.shared.applicationUndoManager
+        )
     }
 
     func applyPersistentUndoEntry(_ entry: DurableUndoEntry) {
@@ -201,7 +221,7 @@ extension MainView {
                 }
                 await loadDurableOperationRecovery(showPrompt: false)
             } catch {
-                showErrorMessage("The saved \(entry.direction == .undo ? "undo" : "redo") could not be applied: \(error.localizedDescription)")
+                showErrorMessage(String(localized: "The saved \(entry.direction == .undo ? "undo" : "redo") could not be applied: \(error.localizedDescription)"))
                 await loadDurableOperationRecovery(showPrompt: false)
             }
         }

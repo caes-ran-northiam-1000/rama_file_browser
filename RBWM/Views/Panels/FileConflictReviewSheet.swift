@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+private struct ConflictResolutionCounts {
+    let keep: Int
+    let skip: Int
+    let replace: Int
+    let merge: Int
+}
+
 /// A review-first surface for filesystem name conflicts. No mutations occur until Apply.
 struct FileConflictReviewSheet: View {
     let plan: FileConflictPlan
@@ -42,13 +49,13 @@ struct FileConflictReviewSheet: View {
         }
     }
 
-    private var selectedCounts: (keep: Int, skip: Int, replace: Int, merge: Int) {
+    private var selectedCounts: ConflictResolutionCounts {
         let values = plan.decisions.map { resolutions[$0.conflict.id] ?? .keepBoth }
-        return (
-            values.filter { $0 == .keepBoth }.count,
-            values.filter { $0 == .skip }.count,
-            values.filter { $0 == .replace }.count,
-            values.filter { $0 == .mergeDirectories }.count
+        return ConflictResolutionCounts(
+            keep: values.filter { $0 == .keepBoth }.count,
+            skip: values.filter { $0 == .skip }.count,
+            replace: values.filter { $0 == .replace }.count,
+            merge: values.filter { $0 == .mergeDirectories }.count
         )
     }
 
@@ -124,68 +131,83 @@ struct FileConflictReviewSheet: View {
 
     private func conflictRow(_ decision: FileConflictDecision) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: decision.conflict.sourceIsDirectory ? "folder.fill" : "doc")
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(decision.conflict.source.lastPathComponent)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    Text("From: \(decision.conflict.source.deletingLastPathComponent().path)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text("Existing: \(decision.conflict.destination.path)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Picker(
-                    "Resolution",
-                    selection: Binding(
-                        get: { resolutions[decision.conflict.id] ?? .keepBoth },
-                        set: { resolutions[decision.conflict.id] = $0 }
-                    )
-                ) {
-                    ForEach(availableResolutionsFor(decision), id: \.self) { resolution in
-                        Text(label(for: resolution)).tag(resolution)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 205)
-                .accessibilityLabel("Resolution for \(decision.conflict.source.lastPathComponent)")
-            }
-
-            HStack(spacing: 14) {
-                metadataLabel("Incoming", size: decision.conflict.sourceSize)
-                metadataLabel("Existing", size: decision.conflict.destinationSize)
-                if decision.conflict.sourceIsDirectory != decision.conflict.destinationIsDirectory {
-                    Label("Different item types", systemImage: "exclamationmark.triangle")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                }
-            }
-            .padding(.leading, 32)
-
-            if resolutions[decision.conflict.id] == .replace {
-                Label("The existing item will be moved to the macOS Bin first.", systemImage: "archivebox")
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
-                    .padding(.leading, 32)
-            } else if resolutions[decision.conflict.id] == .mergeDirectories {
-                Label("Matching folders will be merged. Nested name collisions will keep both copies.", systemImage: "arrow.triangle.merge")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 32)
-            }
+            conflictRowHeader(decision)
+            conflictRowMetadata(decision)
+            conflictResolutionNotice(decision)
         }
         .padding(12)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+    }
+
+    private func conflictRowHeader(_ decision: FileConflictDecision) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: decision.conflict.sourceIsDirectory ? "folder.fill" : "doc")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(decision.conflict.source.lastPathComponent)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                Text("From: \(decision.conflict.source.deletingLastPathComponent().path)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text("Existing: \(decision.conflict.destination.path)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            resolutionPicker(decision)
+        }
+    }
+
+    private func resolutionPicker(_ decision: FileConflictDecision) -> some View {
+        Picker(
+            "Resolution",
+            selection: Binding(
+                get: { resolutions[decision.conflict.id] ?? .keepBoth },
+                set: { resolutions[decision.conflict.id] = $0 }
+            )
+        ) {
+            ForEach(availableResolutionsFor(decision), id: \.self) { resolution in
+                Text(label(for: resolution)).tag(resolution)
+            }
+        }
+        .labelsHidden()
+        .frame(width: 205)
+        .accessibilityLabel("Resolution for \(decision.conflict.source.lastPathComponent)")
+    }
+
+    private func conflictRowMetadata(_ decision: FileConflictDecision) -> some View {
+        HStack(spacing: 14) {
+            metadataLabel("Incoming", size: decision.conflict.sourceSize)
+            metadataLabel("Existing", size: decision.conflict.destinationSize)
+            if decision.conflict.sourceIsDirectory != decision.conflict.destinationIsDirectory {
+                Label("Different item types", systemImage: "exclamationmark.triangle")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(.leading, 32)
+    }
+
+    @ViewBuilder
+    private func conflictResolutionNotice(_ decision: FileConflictDecision) -> some View {
+        if resolutions[decision.conflict.id] == .replace {
+            Label("The existing item will be moved to the macOS Bin first.", systemImage: "archivebox")
+                .font(.caption2)
+                .foregroundStyle(.orange)
+                .padding(.leading, 32)
+        } else if resolutions[decision.conflict.id] == .mergeDirectories {
+            Label("Matching folders will be merged. Nested name collisions will keep both copies.", systemImage: "arrow.triangle.merge")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 32)
         }
     }
 

@@ -1,13 +1,13 @@
+import CryptoKit
+import Darwin
+import Foundation
+
 struct FileReplacementPreconditions: Sendable {
     let sourceIdentity: FileIdentity
     let destinationIdentity: FileIdentity
     let sourceSnapshot: FileOperationSnapshot
     let destinationSnapshot: FileOperationSnapshot
 }
-
-import CryptoKit
-import Darwin
-import Foundation
 
 /// Metadata fingerprint for a created item and every descendant of a directory.
 struct FileOperationSnapshot: Equatable, Sendable {

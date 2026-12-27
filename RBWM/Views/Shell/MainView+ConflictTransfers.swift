@@ -91,6 +91,14 @@ struct TransferExecutionRequest {
     let onSuccess: (([URL]) -> Void)?
 }
 
+private struct ReviewedCopyContext {
+    let item: ConflictTransferWorkItem
+    let durableItem: DurableCopyItem?
+    let durableJob: DurableCopyJob?
+    let tabID: UUID
+    let folder: URL
+}
+
 private struct PreparedConflictTransferBatch {
     let workItems: [ConflictTransferWorkItem]
     let durableCopyJob: DurableCopyJob?
@@ -170,11 +178,13 @@ extension MainView {
             }
             if request.isCopy {
                 try await performReviewedCopy(
-                    item,
-                    durableItem: prepared.durableCopyItemsByPath[url.standardizedFileURL.path],
-                    durableJob: prepared.durableCopyJob,
-                    tab: request.tab,
-                    folder: request.folder,
+                    ReviewedCopyContext(
+                        item: item,
+                        durableItem: prepared.durableCopyItemsByPath[url.standardizedFileURL.path],
+                        durableJob: prepared.durableCopyJob,
+                        tabID: request.tab.id,
+                        folder: request.folder
+                    ),
                     reportBytes: reportBytes
                 )
             } else {
@@ -231,36 +241,32 @@ extension MainView {
     }
 
     private func performReviewedCopy(
-        _ item: ConflictTransferWorkItem,
-        durableItem: DurableCopyItem?,
-        durableJob: DurableCopyJob?,
-        tab: TabModel,
-        folder: URL,
+        _ context: ReviewedCopyContext,
         reportBytes: @escaping @Sendable (Int64) -> Void
     ) async throws {
         do {
             try await markDurableCopyStartedIfNeeded(
-                durableItem,
-                job: durableJob,
-                source: item.source,
-                destination: item.destinationFolder
+                context.durableItem,
+                job: context.durableJob,
+                source: context.item.source,
+                destination: context.item.destinationFolder
             )
-            let output = try await copyReviewedTransfer(item, reportBytes: reportBytes)
+            let output = try await copyReviewedTransfer(context.item, reportBytes: reportBytes)
             try await registerAndCompleteDurableCopy(
                 output: output,
-                item: durableItem,
-                job: durableJob,
-                source: item.source,
-                destination: item.destinationFolder
+                item: context.durableItem,
+                job: context.durableJob,
+                source: context.item.source,
+                destination: context.item.destinationFolder
             )
-            recordActivity(.copy, output.0.lastPathComponent, at: folder)
-            postFolderContentsChanged(item.destinationFolder)
-            await refreshTab(id: tab.id)
+            recordActivity(.copy, output.0.lastPathComponent, at: context.folder)
+            postFolderContentsChanged(context.item.destinationFolder)
+            await refreshTab(id: context.tabID)
         } catch {
-            if let durableItem, let durableJob {
+            if let item = context.durableItem, let job = context.durableJob {
                 try? await DurableOperationStore.shared.markItemNeedsReview(
-                    jobID: durableJob.id,
-                    itemID: durableItem.id
+                    jobID: job.id,
+                    itemID: item.id
                 )
             }
             throw error

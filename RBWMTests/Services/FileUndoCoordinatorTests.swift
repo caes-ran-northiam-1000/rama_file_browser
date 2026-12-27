@@ -110,4 +110,10 @@ final class FileUndoCoordinatorTests: XCTestCase {
         XCTAssertNotNil(FileUndoCoordinator.shared.lastError)
         XCTAssertTrue(manager.canUndo, "A failed undo should retain a retry path.")
     }
+
+    func testApplicationUndoManagerIsSharedForAllBrowserWindows() {
+        let firstWindowManager = FileUndoCoordinator.shared.applicationUndoManager
+        let secondWindowManager = FileUndoCoordinator.shared.applicationUndoManager
+        XCTAssertTrue(firstWindowManager === secondWindowManager)
+    }
 }

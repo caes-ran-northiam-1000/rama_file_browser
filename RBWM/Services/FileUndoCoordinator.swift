@@ -33,6 +33,9 @@ private final class UndoOutcomeBox: @unchecked Sendable {
 @MainActor
 final class FileUndoCoordinator: NSObject {
     static let shared = FileUndoCoordinator()
+
+    /// Injected into every browser window so undo and redo work across window boundaries.
+    let applicationUndoManager = UndoManager()
     private(set) var lastError: String?
     private var isExecuting = false
 

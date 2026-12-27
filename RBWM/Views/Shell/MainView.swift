@@ -48,7 +48,7 @@ struct MainView: View {
     @State var commentCounts: [String: Int] = [:]
     @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
-    @State var fileOperationCenter = FileOperationCenter()
+    @State var fileOperationCenter = FileOperationCenter.shared
     @State var isBatchRenamePresented = false
     @State var batchRenameURLs: [URL] = []
     @State var batchRenameTabID: UUID?

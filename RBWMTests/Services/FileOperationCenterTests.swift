@@ -170,4 +170,44 @@ final class FileOperationCenterTests: XCTestCase {
         center.dismiss()
         XCTAssertNil(center.progress)
     }
+
+    func testApplicationQueueSerializesOperationsSubmittedFromDifferentWindows() async {
+        let firstWindowCenter = FileOperationCenter.shared
+        let secondWindowCenter = FileOperationCenter.shared
+        XCTAssertTrue(firstWindowCenter === secondWindowCenter)
+
+        var firstStarted = false
+        var secondStarted = false
+        var releaseFirst: CheckedContinuation<Void, Never>?
+
+        let first = Task {
+            await firstWindowCenter.runBatch(
+                title: "Window A operation",
+                items: [URL(fileURLWithPath: "/tmp/rbwm-window-a")]
+            ) { _ in
+                firstStarted = true
+                await withCheckedContinuation { releaseFirst = $0 }
+            }
+        }
+
+        while !firstStarted { await Task.yield() }
+
+        let second = Task {
+            await secondWindowCenter.runBatch(
+                title: "Window B operation",
+                items: [URL(fileURLWithPath: "/tmp/rbwm-window-b")]
+            ) { _ in
+                secondStarted = true
+            }
+        }
+
+        while secondWindowCenter.queuedCount == 0 { await Task.yield() }
+        XCTAssertFalse(secondStarted, "A second window must not start work beside the active application job.")
+
+        releaseFirst?.resume()
+        _ = await first.value
+        _ = await second.value
+        XCTAssertTrue(secondStarted)
+        XCTAssertEqual(secondWindowCenter.queuedCount, 0)
+    }
 }

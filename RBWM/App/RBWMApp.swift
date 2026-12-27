@@ -99,6 +99,7 @@ private struct MainWindowRoot: View {
         Group {
             if let windowModel {
                 MainView(window: windowModel)
+                    .environment(\.undoManager, FileUndoCoordinator.shared.applicationUndoManager)
             } else {
                 ProgressView()
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
@@ -126,6 +127,7 @@ private struct FolderWindowRoot: View {
         Group {
             if let windowModel {
                 MainView(window: windowModel)
+                    .environment(\.undoManager, FileUndoCoordinator.shared.applicationUndoManager)
             } else {
                 ProgressView()
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)
@@ -151,6 +153,7 @@ private struct DetachedTabWindowRoot: View {
         Group {
             if let windowModel {
                 MainView(window: windowModel)
+                    .environment(\.undoManager, FileUndoCoordinator.shared.applicationUndoManager)
             } else {
                 ProgressView()
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)

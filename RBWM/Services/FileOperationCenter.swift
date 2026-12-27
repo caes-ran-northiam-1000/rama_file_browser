@@ -40,11 +40,12 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Serializes file-operation batches per window. New requests join the queue rather than
-/// being rejected while a previous batch is active. Pause/cancel checkpoints occur only
-/// between complete filesystem items, never inside an atomic primitive.
+/// Serializes file-operation batches across the entire application. Every browser window
+/// observes the same active job and submits work to the same FIFO queue. Pause/cancel
+/// checkpoints occur between complete filesystem items, never inside an atomic primitive.
 @MainActor @Observable
 final class FileOperationCenter {
+    static let shared = FileOperationCenter()
     private struct PendingBatch {
         let title: String
         let items: [URL]

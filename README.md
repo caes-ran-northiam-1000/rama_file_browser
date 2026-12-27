@@ -4,7 +4,7 @@ RBWM is a native, local-first macOS file browser built with SwiftUI. **The minim
 
 ## Features
 
-- Multi-tab browser with back/forward/up navigation, per-tab view/sort/filter state, session restoration and up to 20 named workspaces that save and restore tab collections.
+- Multi-tab and dual-pane browser with independent navigation, selection and view state per pane; back/forward/up navigation; session restoration; and up to 20 named workspaces that save and restore tab collections and both pane snapshots.
 - Sidebar navigation for mounted volumes, built-in folders, custom favorites and Recents, with contextual actions, reorderable favorites and folder drop destinations.
 - Grid, List, Columns and Gallery views; folders-first sorting; drag-marquee multi-selection in Grid; multi-item in-app drag/drop into folders across views; card size/corner presets; adjustable text scaling; hidden-file controls. Subtle selection, navigation, panel and preview transitions respect the system Reduce Motion preference.
 - Persistent app-local folder color labels, available from file and sidebar context menus.
@@ -56,7 +56,7 @@ After changing `scripts/build-diff-highlighter.js`, run `npm ci && npm run build
 
 
 
-The GitHub Actions workflow runs the same build and test on Xcode 27 on macOS 27 Apple Silicon for pushes to `main`, `further_development`, `alfa` and `1000`, and pull requests to `main`. CI uses a pinned Node.js toolchain and disables code signing on hosted runners; local builds retain the configured development signing identity. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
+The GitHub Actions workflow runs the same build and test on Xcode 27 on macOS 27 Apple Silicon for pushes to `main`, `further_development`, `alfa` and `1000`, and pull requests targeting `main` or `1000`. CI uses a pinned Node.js toolchain and disables code signing on hosted runners; local builds retain the configured development signing identity. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -95,7 +95,7 @@ The toolbar and folder context-menu Terminal actions open Terminal.app at the ac
 
 RBWM supports Finder-style shortcuts for windows and tabs, file actions, navigation, and the available browser views. `⌘W` closes the active tab, or the window when it is the last tab; `⌥⌘W` closes all visible windows. `⌘Y` and Space open Quick Look for the selected item. `⌘1` through `⌘4` switch between Grid, List, Columns and Gallery.
 
-Other supported shortcuts include `⌘N` new window, `⌘T` new tab, `⌘,` settings, `⌘O` open selection, `⌘I` Get Info, `⌘P` print, `⌘F` search, `⌘C`/`⌘X`/`⌘V` copy/cut/paste, `⌥⌘V` move clipboard items here, `⌘D` duplicate, `⌘⌫` move to Bin, `⇧⌘⌫` empty Trash after confirmation, `⇧⌘N` new folder, `⌃⌘N` create a folder containing the selected items, Return rename, `⌘A` select all, and `⇧⌘.` toggle hidden files. Navigation includes `⌘↑` parent, `⌘↓` open selection, `⌘[`/`⌘]` back/forward, `⇧⌘G` Go to Folder, `⌘K` Connect to Server, `⇧⌘H` Home, and Finder's Desktop, Downloads, Documents, Applications, Utilities, iCloud Drive, Recents, Network and Computer shortcuts. `⌘R` shows the original of a selected macOS alias. View controls include `⌥⌘S` sidebar, `⌥⌘P` path bar, `⌘/` status bar, `⌘J` view options and `⌥⌘T` toolbar.
+Other supported shortcuts include `⌘N` new window, `⌘T` new tab, `⌘,` settings, `⌘O` open selection, `⌘I` Get Info, `⌘P` print, `⌘F` search, `⌘C`/`⌘X`/`⌘V` copy/cut/paste, `⌥⌘V` move clipboard items here, `⌘D` duplicate, `⌘⌫` move to Bin, `⇧⌘⌫` empty Trash after confirmation, `⇧⌘N` new folder, `⌃⌘N` create a folder containing the selected items, Return rename, `⌘A` select all, and `⇧⌘.` toggle hidden files. Navigation includes `⌘↑` parent, `⌘↓` open selection, `⌘[`/`⌘]` back/forward, `⇧⌘G` Go to Folder, `⌘K` Connect to Server, `⇧⌘H` Home, and Finder's Desktop, Downloads, Documents, Applications, Utilities, iCloud Drive, Recents, Network and Computer shortcuts. `⌘R` shows the original of a selected macOS alias. View controls include `⌥⌘S` sidebar, `⌥⌘P` path bar, `⌘/` status bar, `⌘J` view options and `⌥⌘T` toolbar. Dual-pane controls are `⌃⌥D` toggle, `⌃⌥1` focus Primary and `⌃⌥2` focus Secondary.
 
 The app retains Finder's native Undo/Redo commands. Finder color tags are not currently supported.
 

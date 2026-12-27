@@ -109,6 +109,7 @@ private struct MainWindowRoot: View {
         .task {
             guard windowModel == nil else { return }
             try? await OperationHistoryStore.shared.markInterruptedJobs()
+            try? await DurableOperationStore.shared.markInterruptedJobs()
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
             windowModel = WindowModel(initialTab: initialTab, sessionID: effectiveSessionID)
         }
@@ -138,6 +139,7 @@ private struct FolderWindowRoot: View {
         .task {
             guard windowModel == nil else { return }
             try? await OperationHistoryStore.shared.markInterruptedJobs()
+            try? await DurableOperationStore.shared.markInterruptedJobs()
             let startLocation = Location.folder(folderWindow.url)
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
             windowModel = WindowModel(initialTab: initialTab, sessionID: sessionID)
@@ -165,6 +167,7 @@ private struct DetachedTabWindowRoot: View {
         .task {
             guard windowModel == nil else { return }
             try? await OperationHistoryStore.shared.markInterruptedJobs()
+            try? await DurableOperationStore.shared.markInterruptedJobs()
             let tab = TabModel(snapshot: detachedWindow.snapshot)
             windowModel = WindowModel(initialTab: tab, sessionID: detachedWindow.id.uuidString)
         }

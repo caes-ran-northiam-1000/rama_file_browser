@@ -489,9 +489,24 @@ extension MainView {
     }
 
     private func attachDialogs<V: View>(to view: V) -> some View {
-        attachConflictReviewDialog(to: attachViewOptionsPopover(to: attachBatchRenameDialog(to: attachErrorDialog(
-            to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
-        ))))
+        attachDurableRecoveryDialog(to: attachConflictReviewDialog(to: attachViewOptionsPopover(
+            to: attachBatchRenameDialog(to: attachErrorDialog(
+                to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
+            ))
+        )))
+    }
+
+    private func attachDurableRecoveryDialog<V: View>(to view: V) -> some View {
+        view.sheet(isPresented: $isDurableRecoveryPresented) {
+            FileOperationRecoverySheet(
+                jobs: durableRecoveryJobs,
+                undoEntries: durableUndoEntries,
+                onResume: resumeDurableCopyJob,
+                onDismissJob: dismissDurableCopyJob,
+                onApplyUndo: applyPersistentUndoEntry,
+                onClose: closeDurableRecovery
+            )
+        }
     }
 
     private func attachConflictReviewDialog<V: View>(to view: V) -> some View {

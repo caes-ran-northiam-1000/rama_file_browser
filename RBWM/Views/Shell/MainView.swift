@@ -49,6 +49,9 @@ struct MainView: View {
     @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
     @State var fileOperationCenter = FileOperationCenter.shared
+    @State var durableRecoveryJobs: [DurableCopyJob] = []
+    @State var durableUndoEntries: [DurableUndoEntry] = []
+    @State var isDurableRecoveryPresented = false
     @State var isConflictReviewPresented = false
     @State var conflictReviewPlan: FileConflictPlan?
     @State var pendingConflictSources: [URL] = []
@@ -92,6 +95,9 @@ struct MainView: View {
             .background {
                 WindowTitleAccessor(title: "Rama File Browser")
                     .frame(width: 0, height: 0)
+            }
+            .task {
+                await loadDurableOperationRecovery(showPrompt: true)
             }
     }
 }

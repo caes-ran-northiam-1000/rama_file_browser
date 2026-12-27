@@ -171,9 +171,14 @@ extension MainView {
 
     func duplicate(_ item: FileItem, in tab: TabModel) {
         Task {
-            let result = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
+            let estimates = await FileTransferEstimator.estimateBytes(for: [item.url])
+            let result = await fileOperationCenter.runBatchWithByteProgress(
+                title: "Duplicating item",
+                items: [item.url],
+                bytesTotal: estimates[item.url] ?? 0
+            ) { url, reportBytes in
                 let (duplicateURL, undoOperation) = try await Task.detached {
-                    try FileOperations().duplicateUndoable(url)
+                    try FileOperations().duplicateUndoable(url, onBytesCopied: reportBytes)
                 }.value
                 let colorCopies = [FolderColorPathMove(source: url, destination: duplicateURL)]
                 FolderColorStore.shared.copySubtrees(colorCopies)
@@ -615,12 +620,19 @@ extension MainView {
         Task {
             var copied: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let result = await fileOperationCenter.runBatch(
+            let estimates = await FileTransferEstimator.estimateBytes(for: unique)
+            let bytesTotal = estimates.values.reduce(Int64(0)) { total, value in
+                total > Int64.max - value ? Int64.max : total + value
+            }
+            let result = await fileOperationCenter.runBatchWithByteProgress(
                 title: "Copying items to \(destinationFolder.lastPathComponent)",
-                items: unique
-            ) { url in
+                items: unique,
+                bytesTotal: bytesTotal
+            ) { url, reportBytes in
                 let (destination, undoOperation) = try await Task.detached {
-                    try FileOperations().transferUndoable(url, into: destinationFolder, copy: true)
+                    try FileOperations().transferUndoable(
+                        url, into: destinationFolder, copy: true, onBytesCopied: reportBytes
+                    )
                 }.value
                 copied.append(destination)
                 undoOperations.append(undoOperation)
@@ -660,8 +672,17 @@ extension MainView {
         Task {
             var moved: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let result = await fileOperationCenter.runBatch(title: "Moving items", items: urlsToMove) { url in
-                let undoOperation = try await transferOneItem(url, into: folder)
+            let estimates = await FileTransferEstimator.estimateBytes(for: urlsToMove)
+            let bytesTotal = urlsToMove.reduce(Int64(0)) { total, url in
+                let sameVolume = (try? FileOperations.isSameVolume(url, folder)) ?? false
+                guard !sameVolume else { return total }
+                let estimate = estimates[url] ?? 0
+                return total > Int64.max - estimate ? Int64.max : total + estimate
+            }
+            let result = await fileOperationCenter.runBatchWithByteProgress(
+                title: "Moving items", items: urlsToMove, bytesTotal: bytesTotal
+            ) { url, reportBytes in
+                let undoOperation = try await transferOneItem(url, into: folder, onBytesCopied: reportBytes)
                 undoOperations.append(undoOperation)
                 moved.append(url)
             }
@@ -681,10 +702,16 @@ extension MainView {
         }
     }
 
-    private func transferOneItem(_ url: URL, into folder: URL) async throws -> UndoableOperation {
+    private func transferOneItem(
+        _ url: URL,
+        into folder: URL,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) async throws -> UndoableOperation {
         let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
         let (destination, fileUndo) = try await Task.detached {
-            try FileOperations().transferUndoable(url, into: folder, copy: false)
+            try FileOperations().transferUndoable(
+                url, into: folder, copy: false, onBytesCopied: onBytesCopied
+            )
         }.value
         let fileAndCommentsUndo = try await folderMoveUndo(
             fileUndo,

@@ -16,7 +16,7 @@ enum FileTransferEstimator {
         }.value
     }
 
-    private static func logicalBytes(at root: URL) -> Int64 {
+    static func logicalBytes(at root: URL) -> Int64 {
         var rootInfo = stat()
         guard root.path.withCString({ lstat($0, &rootInfo) }) == 0 else { return 0 }
         let kind = rootInfo.st_mode & S_IFMT

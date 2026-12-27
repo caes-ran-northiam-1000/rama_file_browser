@@ -26,6 +26,9 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
 
     var fractionCompleted: Double {
         if state == .preparing { return 0 }
+        if bytesTotal > 0 {
+            return min(1, Double(max(0, bytesProcessed)) / Double(bytesTotal))
+        }
         guard total > 0 else { return 1 }
         return Double(processed) / Double(total)
     }

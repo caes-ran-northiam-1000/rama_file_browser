@@ -28,6 +28,12 @@ struct FileOperationBanner: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(Color.textSecondary)
                 }
+                if let currentItem = progress.currentItem {
+                    Text("Processing \(currentItem)…")
+                        .font(.caption2)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                }
                 ProgressView(value: progress.fractionCompleted)
                 if queuedCount > 0 {
                     Text("\(queuedCount) more operations queued")

@@ -14,6 +14,8 @@ struct FileConflict: Identifiable, Equatable, Sendable {
     let destinationIsDirectory: Bool
     let sourceSize: Int64?
     let destinationSize: Int64?
+    let sourceIdentity: FileIdentity?
+    let destinationIdentity: FileIdentity?
     var id: String { destination.standardizedFileURL.path }
 }
 
@@ -61,7 +63,9 @@ enum FileConflictPlanner {
                 sourceIsDirectory: sourceIsDirectory.boolValue,
                 destinationIsDirectory: destinationIsDirectory.boolValue,
                 sourceSize: size(at: source),
-                destinationSize: size(at: destination)
+                destinationSize: size(at: destination),
+                sourceIdentity: FileOperations.identity(of: source),
+                destinationIdentity: FileOperations.identity(of: destination)
             )
             let allowedResolution = defaultResolution == .mergeDirectories
                 && (!sourceIsDirectory || !destinationIsDirectory)
@@ -84,6 +88,25 @@ enum FileConflictPlanner {
             )
         }
         return FileConflictPlan(destinationFolder: destinationFolder, decisions: decisions)
+    }
+
+    /// Rechecks the identities captured during planning before any replace or merge runs.
+    /// A file replaced, edited or removed after review invalidates the complete plan.
+    static func isCurrent(_ plan: FileConflictPlan) -> Bool {
+        plan.decisions.allSatisfy { decision in
+            guard let sourceIdentity = decision.conflict.sourceIdentity,
+                  let destinationIdentity = decision.conflict.destinationIdentity else { return false }
+            return FileOperations.identity(of: decision.conflict.source) == sourceIdentity
+                && FileOperations.identity(of: decision.conflict.destination) == destinationIdentity
+        }
+    }
+
+    /// Only ordinary directories can be merged. Packages and symbolic links remain atomic items.
+    static func isMergeableDirectory(_ url: URL) -> Bool {
+        var metadata = stat()
+        guard url.path.withCString({ lstat($0, &metadata) }) == 0,
+              metadata.st_mode & S_IFMT == S_IFDIR else { return false }
+        return (try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) != true
     }
 
     static func uniqueSibling(for source: URL, in folder: URL) -> URL {

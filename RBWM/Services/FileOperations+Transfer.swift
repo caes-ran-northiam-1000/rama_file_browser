@@ -276,7 +276,13 @@ extension FileOperations {
         copyIdentity: FileIdentity?,
         destinationFolder: URL
     ) -> UndoableOperation {
-        UndoableOperation(label: "Move") {
+        let durableDescriptor = DurableUndoDescriptor.crossVolumeMove(
+            originalURL: originalURL,
+            originalBinURL: originalBinURL,
+            destinationURL: destinationURL,
+            destinationFolder: destinationFolder
+        )
+        return UndoableOperation(label: "Move", durableDescriptor: durableDescriptor) {
             let destinationBinURL = try Self.trashIfUnchangedReturningBinURL(
                 destinationURL,
                 expected: copyIdentity

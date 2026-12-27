@@ -54,6 +54,10 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertEqual(recovered[0].needsReviewCount, 1)
         XCTAssertEqual(recovered[0].items.first(where: { $0.id == job.items[0].id })?.state, .pending)
         XCTAssertEqual(recovered[0].items.first(where: { $0.id == job.items[1].id })?.state, .needsReview)
+        XCTAssertEqual(
+            recovered[0].items.first(where: { $0.id == job.items[1].id })?.reviewReason,
+            .interrupted
+        )
         XCTAssertNotNil(job.items[0].sourceSnapshot)
     }
 
@@ -232,6 +236,26 @@ final class DurableOperationStoreTests: XCTestCase {
         let entries = try await store.allUndoEntries()
         XCTAssertEqual(entries.first?.effectiveExecutionState, .applying)
         XCTAssertTrue(FileManager.default.fileExists(atPath: item.path))
+    }
+
+    func testPerItemReviewReasonPersistsAcrossStoreReconstruction() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try write("source.txt", in: directory, contents: "payload")
+        let destination = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let first = DurableOperationStore(store: PersistenceStore(directory: directory))
+        let job = try await first.createCopyJob(items: [(source: source, destinationFolder: destination)])
+        try await first.markItemNeedsReview(
+            jobID: job.id,
+            itemID: job.items[0].id,
+            reason: .destinationChanged
+        )
+
+        let reopened = DurableOperationStore(store: PersistenceStore(directory: directory))
+        let recovered = try await reopened.recoverableCopyJobs()
+        XCTAssertEqual(recovered.first?.items.first?.reviewReason, .destinationChanged)
+        XCTAssertEqual(recovered.first?.items.first?.displayName, "source.txt")
     }
 
     func testUndoJournalRetentionNeverDropsNeedsReviewEntries() async throws {

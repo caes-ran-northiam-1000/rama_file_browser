@@ -50,4 +50,24 @@ final class FileConflictPlannerTests: XCTestCase {
         XCTAssertTrue(FileConflictPlanner.isMergeableDirectory(folder))
         XCTAssertFalse(FileConflictPlanner.isMergeableDirectory(file))
     }
+
+    func testPlanDetectsNestedFileChangesInDirectoryConflicts() throws {
+        let sourceFolder = root.appendingPathComponent("source-folder", isDirectory: true)
+        let destinationFolder = root.appendingPathComponent("destination-folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let source = sourceFolder.appendingPathComponent("Bundle", isDirectory: true)
+        let destination = destinationFolder.appendingPathComponent("Bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        _ = try write("child.txt", in: source, contents: "incoming")
+        let existingChild = try write("child.txt", in: destination, contents: "existing")
+
+        let plan = try FileConflictPlanner.plan(sources: [source], into: destinationFolder)
+        XCTAssertTrue(FileConflictPlanner.isCurrent(plan))
+
+        try "nested edit".write(to: existingChild, atomically: true, encoding: .utf8)
+        XCTAssertFalse(FileConflictPlanner.isCurrent(plan))
+    }
+
 }

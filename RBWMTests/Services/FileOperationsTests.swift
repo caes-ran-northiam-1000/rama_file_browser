@@ -453,4 +453,33 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertNotNil(finalRedo.label)
     }
 
+
+    func testReplacementRefusesDestinationChangedAfterReview() throws {
+        let source = try makeFile("guarded.txt", content: "incoming")
+        let destinationFolder = root.appendingPathComponent("guarded-dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let destination = try makeFile("guarded.txt", in: destinationFolder, content: "reviewed version")
+
+        let sourceIdentity = try XCTUnwrap(FileOperations.identity(of: source))
+        let destinationIdentity = try XCTUnwrap(FileOperations.identity(of: destination))
+        let sourceSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: source))
+        let destinationSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: destination))
+
+        try "changed after review".write(to: destination, atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(
+            try operations.transferReplacingUndoable(
+                source,
+                into: destinationFolder,
+                copy: true,
+                expectedSourceIdentity: sourceIdentity,
+                expectedDestinationIdentity: destinationIdentity,
+                expectedSourceSnapshot: sourceSnapshot,
+                expectedDestinationSnapshot: destinationSnapshot
+            )
+        )
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "changed after review")
+        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "incoming")
+    }
+
 }

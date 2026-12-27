@@ -87,3 +87,8 @@ The current verification boundary remains unchanged: the follow-up CI is pending
 ## alfa operation-queue refinement (2026-12-27)
 
 The per-window FIFO operation scheduler now returns the immutable terminal progress snapshot for the exact batch a caller awaited. Duplicate, compress, copy, trash and move workflows consume that result instead of reading shared live banner state after queue hand-off; this prevents a subsequently started batch from masking the preceding batch's completion or errors. Cancellation-with-errors and ordinary partial failures are exposed consistently to the initiating action. Queue hand-off regression coverage deliberately suspends the next batch after it becomes active while checking the previous batch's result. This source change awaits the next complete macOS CI run.
+
+
+## alfa search and queue-consumer hardening (2026-12-27)
+
+The Finder-tag multi-selection workflow now consumes the exact immutable result returned by its queued batch, including partial failures, instead of reading a later operation's shared banner state. All seven UI batch consumers use the per-batch result. Search streaming now treats zero and negative result limits as an immediate empty stream, with regression coverage, rather than doing filesystem/Spotlight work and returning a result despite a zero cap. macOS CI is required to verify this follow-up.

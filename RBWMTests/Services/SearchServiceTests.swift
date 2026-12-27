@@ -149,6 +149,17 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertTrue(results.isEmpty)
     }
 
+    func testNonPositiveResultLimitsFinishWithoutEmittingMatches() async throws {
+        let query = SearchQuery(text: "readme", scope: .recursive, root: root, naturalLanguage: false)
+        for limit in [0, -1] {
+            var emittedEvents = 0
+            for try await _ in service.stream(query, limit: limit) {
+                emittedEvents += 1
+            }
+            XCTAssertEqual(emittedEvents, 0, "A non-positive result limit must not emit events.")
+        }
+    }
+
     func testSuccessfulEmptySpotlightQueryDoesNotTriggerRecursiveFallback() throws {
         var fallbackWasCalled = false
 

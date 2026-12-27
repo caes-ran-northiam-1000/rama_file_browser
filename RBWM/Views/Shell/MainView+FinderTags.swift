@@ -46,7 +46,7 @@ extension MainView {
 
         Task {
             var changedURLs: [URL] = []
-            let didStart = await fileOperationCenter.runBatch(title: title, items: items.map(\.url)) { url in
+            let result = await fileOperationCenter.runBatch(title: title, items: items.map(\.url)) { url in
                 let didChange: Bool
                 if let tagName, let present {
                     didChange = try FinderTagService.set(tagName, present: present, on: url)
@@ -54,10 +54,6 @@ extension MainView {
                     didChange = try FinderTagService.clear(on: url)
                 }
                 if didChange { changedURLs.append(url) }
-            }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
             }
             if !changedURLs.isEmpty {
                 let parentFolders = Set(changedURLs.map { $0.deletingLastPathComponent().standardizedFileURL })
@@ -70,7 +66,7 @@ extension MainView {
                 )
                 await refreshTab(id: tab.id)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
         }

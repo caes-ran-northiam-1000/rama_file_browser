@@ -1,5 +1,10 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Complete queued-operation migration and search limits
+
+- Migrated the Finder-tag multi-selection workflow to the immutable per-batch result, removing the last stale Boolean queue contract and shared-progress race.
+- Made zero or negative `SearchService.stream` limits finish immediately without enumerating or launching Spotlight; added tests for both boundaries.
+
 ## 2026-12-27 — Batch-scoped file-operation outcomes
 
 - Changed the FIFO operation queue to return an immutable terminal snapshot for each awaited batch, independent of the shared live progress banner.

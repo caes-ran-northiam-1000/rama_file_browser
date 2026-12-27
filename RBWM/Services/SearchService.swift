@@ -42,7 +42,7 @@ struct SearchService: Sendable {
                 continuation.finish(throwing: error)
                 return
             }
-            guard !matcher.isEmpty else {
+            guard !matcher.isEmpty, limit > 0 else {
                 continuation.finish()
                 return
             }

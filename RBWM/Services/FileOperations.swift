@@ -509,7 +509,10 @@ struct FileOperations: Sendable {
         to alternateURL: URL,
         expectedIdentity: FileIdentity?
     ) -> UndoableOperation {
-        UndoableOperation(label: label) {
+        let durableDescriptor = DurableUndoDescriptor.move(
+            item: currentURL, to: alternateURL, expectedIdentity: expectedIdentity
+        )
+        return UndoableOperation(label: label, durableDescriptor: durableDescriptor) {
             guard let expectedIdentity, identity(of: currentURL) == expectedIdentity else {
                 throw FileOperationError.failed(
                     "\(currentURL.lastPathComponent) changed after it was moved, so undo was skipped."
@@ -536,7 +539,10 @@ struct FileOperations: Sendable {
         to targetName: String,
         expectedIdentity: FileIdentity?
     ) -> UndoableOperation {
-        UndoableOperation(label: "Rename") {
+        let durableDescriptor = DurableUndoDescriptor.rename(
+            item: currentURL, targetName: targetName, expectedIdentity: expectedIdentity
+        )
+        return UndoableOperation(label: "Rename", durableDescriptor: durableDescriptor) {
             guard let expectedIdentity, identity(of: currentURL) == expectedIdentity else {
                 throw FileOperationError.failed(
                     "\(currentURL.lastPathComponent) changed after it was renamed, so undo was skipped."
@@ -773,12 +779,23 @@ struct FileOperations: Sendable {
         guard let snapshot = Self.operationSnapshot(of: destination) else {
             throw FileOperationError.failed("The copy was created, but its contents could not be safely indexed for Undo. Both copies were kept.")
         }
-        let operation = Self.createdItemUndoCommand(
-            label: "Copy",
-            url: destination,
-            snapshot: snapshot,
-            redo: { try FileOperations().transfer(url, into: folder, copy: true) }
+        let durableDescriptor = DurableUndoDescriptor.copyCreated(
+            output: destination,
+            source: url,
+            destinationFolder: folder,
+            snapshot: snapshot
         )
+        let operation: UndoableOperation
+        if let durableDescriptor {
+            operation = durableDescriptor.makeUndoableOperation(label: "Copy")
+        } else {
+            operation = Self.createdItemUndoCommand(
+                label: "Copy",
+                url: destination,
+                snapshot: snapshot,
+                redo: { try FileOperations().transfer(url, into: folder, copy: true) }
+            )
+        }
         return (destination, operation)
     }
 

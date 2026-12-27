@@ -39,8 +39,26 @@ final class FileUndoCoordinator: NSObject {
     private(set) var lastError: String?
     private var isExecuting = false
 
-    func register(_ operation: UndoableOperation, with manager: UndoManager?) {
+    func register(
+        _ operation: UndoableOperation,
+        with manager: UndoManager?,
+        durableDirection: DurableUndoDirection = .undo
+    ) {
         guard let manager else { return }
+        let journalID = operation.durableJournalID ?? UUID()
+        let registeredOperation = operation.withDurableJournalID(journalID)
+        Task {
+            if let descriptor = registeredOperation.durableDescriptor {
+                try? await DurableOperationStore.shared.upsertUndoEntry(
+                    id: journalID,
+                    label: registeredOperation.label,
+                    descriptor: descriptor,
+                    direction: durableDirection
+                )
+            } else {
+                try? await DurableOperationStore.shared.removeUndoEntry(journalID)
+            }
+        }
         manager.registerUndo(withTarget: self) { target in
             guard !target.isExecuting else { return }
             target.isExecuting = true
@@ -51,7 +69,7 @@ final class FileUndoCoordinator: NSObject {
             Task.detached(priority: .userInitiated) {
                 defer { semaphore.signal() }
                 do {
-                    outcome.set(.success(try await operation.undo()))
+                    outcome.set(.success(try await registeredOperation.undo()))
                 } catch {
                     outcome.set(.failure(error.localizedDescription))
                 }
@@ -61,19 +79,31 @@ final class FileUndoCoordinator: NSObject {
             switch outcome.get() {
             case .success(let inverse):
                 target.lastError = nil
-                target.register(inverse, with: manager)
+                target.register(
+                    inverse.withDurableJournalID(journalID),
+                    with: manager,
+                    durableDirection: durableDirection.toggled
+                )
                 NotificationCenter.default.post(name: .rbwmUndoCompleted, object: nil)
             case .failure(let message):
                 target.lastError = message
                 NSLog("RBWM undo/redo failed: %@", message)
                 NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
                 // Preserve a retry path when an item is temporarily unavailable.
-                target.register(operation, with: manager)
+                target.register(
+                    registeredOperation,
+                    with: manager,
+                    durableDirection: durableDirection
+                )
             case .none:
                 let message = "The undo operation ended without returning a result."
                 target.lastError = message
                 NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-                target.register(operation, with: manager)
+                target.register(
+                    registeredOperation,
+                    with: manager,
+                    durableDirection: durableDirection
+                )
             }
         }
         manager.setActionName(operation.label)

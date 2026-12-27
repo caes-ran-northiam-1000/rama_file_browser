@@ -129,9 +129,37 @@ struct FileIdentity: Equatable, Sendable {
 struct UndoableOperation: Sendable {
     let label: String
     let undo: @Sendable () async throws -> UndoableOperation
+    let durableDescriptor: DurableUndoDescriptor?
+    let durableJournalID: UUID?
+
+    init(
+        label: String,
+        durableDescriptor: DurableUndoDescriptor? = nil,
+        durableJournalID: UUID? = nil,
+        undo: @escaping @Sendable () async throws -> UndoableOperation
+    ) {
+        self.label = label
+        self.undo = undo
+        self.durableDescriptor = durableDescriptor
+        self.durableJournalID = durableJournalID
+    }
+
+    func withDurableJournalID(_ id: UUID) -> UndoableOperation {
+        UndoableOperation(
+            label: label,
+            durableDescriptor: durableDescriptor,
+            durableJournalID: id
+        ) {
+            try await self.undo().withDurableJournalID(id)
+        }
+    }
 
     static func grouped(label: String, operations: [UndoableOperation]) -> UndoableOperation {
-        UndoableOperation(label: label) {
+        let descriptors = operations.compactMap(\\.durableDescriptor)
+        let durableDescriptor: DurableUndoDescriptor? = descriptors.count == operations.count
+            ? .grouped(descriptors)
+            : nil
+        return UndoableOperation(label: label, durableDescriptor: durableDescriptor) {
             var inverses: [UndoableOperation] = []
             do {
                 for operation in operations {

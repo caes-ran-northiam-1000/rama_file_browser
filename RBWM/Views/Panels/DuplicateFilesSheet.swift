@@ -74,39 +74,7 @@ struct DuplicateFilesSheet: View {
                         description: Text("Files are compared by size and SHA-256 content, not by name.")
                     )
                 } else {
-                    List {
-                        ForEach(result.groups) { group in
-                            Section {
-                                ForEach(group.files) { file in
-                                    HStack(spacing: 10) {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(file.name).font(.callout.weight(.medium)).lineLimit(1)
-                                            Text(file.url.deletingLastPathComponent().path)
-                                                .font(.caption2)
-                                                .foregroundStyle(Color.textSecondary)
-                                                .lineLimit(1)
-                                        }
-                                        Spacer(minLength: 4)
-                                        Text(ByteFormat.string(from: file.size))
-                                            .font(.caption.monospacedDigit())
-                                        Button("Reveal") {
-                                            NSWorkspace.shared.activateFileViewerSelecting([file.url])
-                                        }
-                                        .buttonStyle(.borderless)
-                                    }
-                                    .padding(.vertical, 2)
-                                }
-                            } header: {
-                                HStack {
-                                    Text("\(group.files.count) identical files")
-                                    Spacer()
-                                    Text("\(ByteFormat.string(from: group.sizePerFile)) each")
-                                    Text("· \(ByteFormat.string(from: group.duplicateLogicalBytes)) additional logical bytes")
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.inset)
+                    duplicateGroupsList(result.groups)
                 }
             }
             Spacer(minLength: 0)
@@ -154,5 +122,72 @@ struct DuplicateFilesSheet: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+
+private struct DuplicateGroupsList: View {
+    let groups: [DuplicateFileGroup]
+
+    var body: some View {
+        List {
+            ForEach(groups) { group in
+                DuplicateFileGroupSection(group: group)
+            }
+        }
+        .listStyle(.inset)
+    }
+}
+
+private struct DuplicateFileGroupSection: View {
+    let group: DuplicateFileGroup
+
+    var body: some View {
+        Section {
+            ForEach(group.files) { file in
+                DuplicateFileRow(file: file)
+            }
+        } header: {
+            DuplicateFileGroupHeader(group: group)
+        }
+    }
+}
+
+private struct DuplicateFileGroupHeader: View {
+    let group: DuplicateFileGroup
+
+    var body: some View {
+        HStack {
+            Text("\(group.files.count) identical files")
+            Spacer()
+            Text("\(ByteFormat.string(from: group.sizePerFile)) each")
+            Text("· \(ByteFormat.string(from: group.duplicateLogicalBytes)) additional logical bytes")
+        }
+    }
+}
+
+private struct DuplicateFileRow: View {
+    let file: DuplicateFileCandidate
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name)
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                Text(file.url.deletingLastPathComponent().path)
+                    .font(.caption2)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(ByteFormat.string(from: file.size))
+                .font(.caption.monospacedDigit())
+            Button("Reveal") {
+                NSWorkspace.shared.activateFileViewerSelecting([file.url])
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 2)
     }
 }

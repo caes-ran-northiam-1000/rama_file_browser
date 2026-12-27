@@ -2,17 +2,29 @@ import Foundation
 import XCTest
 
 /// Accessibility-facing controls must expose stable labels and identifiers to assistive technology.
+@MainActor
 final class AccessibilityTests: XCTestCase {
+    private func expectTrue(
+        _ actual: Bool,
+        _ message: String = "",
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(actual, message, file: file, line: line)
+    }
+
     private var temporaryFolder: URL?
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
+        try await super.setUp()
         continueAfterFailure = false
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         if let temporaryFolder {
             try? FileManager.default.removeItem(at: temporaryFolder)
         }
+        try await super.tearDown()
     }
 
     private func launchInTemporaryFolder(_ app: XCUIApplication) throws {
@@ -28,17 +40,17 @@ final class AccessibilityTests: XCTestCase {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
 
-        XCTAssertTrue(app.buttons["Toggle sidebar"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Get Info"].exists)
-        XCTAssertTrue(app.buttons["Quick Actions"].exists)
-        XCTAssertTrue(app.buttons["Search files"].exists)
-        XCTAssertTrue(app.buttons["Open folder in Terminal"].exists)
+        expectTrue(app.buttons["Toggle sidebar"].waitForExistence(timeout: 10))
+        expectTrue(app.buttons["Get Info"].exists)
+        expectTrue(app.buttons["Quick Actions"].exists)
+        expectTrue(app.buttons["Search files"].exists)
+        expectTrue(app.buttons["Open folder in Terminal"].exists)
     }
 
     func testTerminalFolderButtonHasExplicitAccessibleName() throws {
         let app = XCUIApplication()
         try launchInTemporaryFolder(app)
-        XCTAssertTrue(app.buttons["Open folder in Terminal"].waitForExistence(timeout: 10))
+        expectTrue(app.buttons["Open folder in Terminal"].waitForExistence(timeout: 10))
     }
 
     func testInspectorAndActivityHistoryHaveStableIdentifiers() throws {
@@ -46,16 +58,16 @@ final class AccessibilityTests: XCTestCase {
         try launchInTemporaryFolder(app)
 
         app.buttons["Get Info"].click()
-        XCTAssertTrue(app.descendants(matching: .any)["inspector.details"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["inspector.metadata.heading"].waitForExistence(timeout: 10))
+        expectTrue(app.descendants(matching: .any)["inspector.details"].waitForExistence(timeout: 5))
+        expectTrue(app.staticTexts["inspector.metadata.heading"].waitForExistence(timeout: 10))
 
         app.buttons["Quick Actions"].click()
         let viewAll = app.buttons["activity.openHistory"]
-        XCTAssertTrue(viewAll.waitForExistence(timeout: 5))
+        expectTrue(viewAll.waitForExistence(timeout: 5))
         viewAll.click()
 
-        XCTAssertTrue(app.staticTexts["Activity History"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["activity.search"].exists)
-        XCTAssertTrue(app.buttons["activity.export"].exists)
+        expectTrue(app.staticTexts["Activity History"].waitForExistence(timeout: 5))
+        expectTrue(app.textFields["activity.search"].exists)
+        expectTrue(app.buttons["activity.export"].exists)
     }
 }

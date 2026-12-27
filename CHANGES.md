@@ -1,5 +1,10 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Duplicate-sheet type checking and accessibility-test isolation
+
+- Decomposed the nested duplicate-results SwiftUI list into group, header and file-row views to make type checking tractable while preserving presentation and actions.
+- Main-actor isolated the accessibility UI-test class, migrated it to async XCTest setup/teardown and replaced XCUI assertion autoclosures with eager-value assertions.
+
 ## 2026-12-27 — Undo identity and search bounds
 
 - Added filesystem change time to file identity and recursive undo snapshots, with coverage for same-size edits that restore their original modification timestamp.

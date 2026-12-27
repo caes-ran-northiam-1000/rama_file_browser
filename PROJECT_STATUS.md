@@ -107,3 +107,8 @@ The full UI smoke-test case is now main-actor isolated and uses XCTest's async s
 ## alfa undo identity and bounded search refinement (2026-12-27)
 
 Undo identity and recursive subtree snapshots now include filesystem change time in addition to device, inode, birth time, modification time and size. A regression test performs a same-size in-place edit, restores the original modification timestamp, and verifies that the change-time identity still rejects the altered item. Current-folder search now walks the shared cancellable directory enumerator and stops as soon as a true extra match is observed instead of materializing every child URL. Recursive and Spotlight search also emit the truncated event only after discovering a match beyond the result cap. Regression coverage distinguishes exactly-at-limit results from genuinely truncated results.
+
+
+## alfa build and UI-test follow-through (2026-12-27)
+
+The duplicate-results SwiftUI list has been decomposed into dedicated group-section, header and file-row views to reduce compiler type-check complexity without changing its layout or actions. The accessibility smoke-test class is now main-actor isolated like the main smoke-test suite, uses async XCTest setup/teardown and evaluates XCUI values before passing them to assertions. These changes address the compiler and strict-concurrency blockers reported by macOS CI; a complete rerun remains required.

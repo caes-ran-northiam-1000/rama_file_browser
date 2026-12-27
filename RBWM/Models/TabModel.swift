@@ -89,6 +89,7 @@ final class TabModel: Identifiable {
     @ObservationIgnored private var directoryPresentationIndex = DirectoryPresentationIndex()
     @ObservationIgnored private var isAppendingBatch = false
     @ObservationIgnored private var isAppendingOnlyBatch = false
+    @ObservationIgnored private var restoredViewProfilePath: String?
     var selection: Set<FileItem.ID> = []
     var scrollAnchor: FileItem.ID?
     var filters = FilterSet()
@@ -127,6 +128,14 @@ final class TabModel: Identifiable {
         items = directoryPresentationIndex.items
         isAppendingBatch = false
         isAppendingOnlyBatch = false
+    }
+
+    func hasRestoredViewProfile(for folder: URL) -> Bool {
+        restoredViewProfilePath == folder.standardizedFileURL.path
+    }
+
+    func markViewProfileRestored(for folder: URL) {
+        restoredViewProfilePath = folder.standardizedFileURL.path
     }
 
     var snapshot: TabSnapshot {

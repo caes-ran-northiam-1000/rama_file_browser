@@ -125,7 +125,6 @@ final class OperationByteProgressTests: XCTestCase {
     }
 }
 
-
 final class SearchRankingAndFacetTests: XCTestCase {
     func testExactNameRanksBeforePrefixAndPartialMatches() throws {
         let root = FileManager.default.temporaryDirectory
@@ -189,7 +188,10 @@ final class DuplicateCleanupPlanTests: XCTestCase {
         let scan = try await DuplicateFileService().scan(root)
         let plan = DuplicateCleanupService.makePlan(from: scan, retaining: .newest)
         XCTAssertEqual(plan.removalCount, 1)
-        XCTAssertTrue(plan.groups.allSatisfy { $0.keepURL != $0.removals.first?.url })
+        guard let group = plan.groups.first, let removal = group.removals.first else {
+            return XCTFail("Expected one reviewed duplicate removal.")
+        }
+        XCTAssertNotEqual(group.keepURL, removal.url)
 
         let unchanged = DuplicateCleanupService.apply(plan, approvedRemovalURLs: [])
         XCTAssertTrue(unchanged.movedToBin.isEmpty)

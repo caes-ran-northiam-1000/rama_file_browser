@@ -183,13 +183,18 @@ extension MainView {
     }
 
     func restoreViewProfile(for tab: TabModel) async {
-        guard case .folder(let folder) = tab.location else { return }
+        guard case .folder(let folder) = tab.location,
+              !tab.hasRestoredViewProfile(for: folder) else { return }
         do {
-            guard let profile = try await ViewProfileStore.shared.profile(for: folder) else { return }
+            guard let profile = try await ViewProfileStore.shared.profile(for: folder) else {
+                tab.markViewProfileRestored(for: folder)
+                return
+            }
             tab.viewMode = profile.viewMode
             tab.sortKey = profile.sortKey
             tab.sortAscending = profile.sortAscending
             tab.filters = profile.filters
+            tab.markViewProfileRestored(for: folder)
         } catch {
             storeNotice = error.localizedDescription
         }

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct DuplicateCleanupPanel: View {
@@ -82,7 +81,7 @@ struct DuplicateCleanupPanel: View {
             isPresented: $confirmCleanup,
             titleVisibility: .visible
         ) {
-            Button("Move (approvedRemovalURLs.count) to Bin", role: .destructive) {
+            Button("Move " + approvedRemovalURLs.count.formatted() + " to Bin", role: .destructive) {
                 Task { await applyCleanup() }
             }
             Button("Cancel", role: .cancel) {}

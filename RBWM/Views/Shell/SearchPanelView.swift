@@ -101,12 +101,12 @@ struct SearchPanelView: View {
                     Menu {
                         ForEach(availableFacets.filter { $0.category == category }) { facet in
                             Toggle(
-                                "(facet.value) ((facet.count))",
+                                facet.value + " (" + facet.count.formatted() + ")",
                                 isOn: facetBinding(category: category, value: facet.value)
                             )
                         }
                         Divider()
-                        Button("Clear (category)") {
+                        Button("Clear " + category) {
                             selectedFacets.removeValue(forKey: category)
                         }
                         .disabled(selectedFacets[category]?.isEmpty != false)
@@ -114,7 +114,7 @@ struct SearchPanelView: View {
                         HStack(spacing: 4) {
                             Text(category)
                             if let selected = selectedFacets[category], !selected.isEmpty {
-                                Text("(selected.count)").monospacedDigit()
+                                Text(selected.count.formatted()).monospacedDigit()
                             }
                             Image(systemName: "chevron.down").font(.caption2)
                         }

@@ -424,8 +424,18 @@ final class FileOperationsTests: XCTestCase {
         try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
         let previous = try makeFile("source.txt", in: destinationFolder, content: "previous contents")
 
+        let sourceIdentity = try XCTUnwrap(FileOperations.identity(of: source))
+        let destinationIdentity = try XCTUnwrap(FileOperations.identity(of: previous))
+        let sourceSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: source))
+        let destinationSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: previous))
         let (destination, undo) = try operations.transferReplacingUndoable(
-            source, into: destinationFolder, copy: true
+            source,
+            into: destinationFolder,
+            copy: true,
+            expectedSourceIdentity: sourceIdentity,
+            expectedDestinationIdentity: destinationIdentity,
+            expectedSourceSnapshot: sourceSnapshot,
+            expectedDestinationSnapshot: destinationSnapshot
         )
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))

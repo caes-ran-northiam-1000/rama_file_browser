@@ -626,14 +626,27 @@ struct FileOperations: Sendable {
         _ source: URL,
         into folder: URL,
         copy: Bool,
+        expectedSourceIdentity: FileIdentity,
+        expectedDestinationIdentity: FileIdentity,
+        expectedSourceSnapshot: FileOperationSnapshot,
+        expectedDestinationSnapshot: FileOperationSnapshot,
         onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
     ) throws -> (URL, UndoableOperation) {
         try Self.validateTransfer(source, into: folder)
         let destination = folder.appendingPathComponent(source.lastPathComponent)
+        guard FileOperations.identity(of: source) == expectedSourceIdentity,
+              FileOperations.identity(of: destination) == expectedDestinationIdentity,
+              FileOperations.operationSnapshot(of: source) == expectedSourceSnapshot,
+              FileOperations.operationSnapshot(of: destination) == expectedDestinationSnapshot else {
+            throw FileOperationError.failed(
+                "A source or destination changed after conflict review. The replacement was not started."
+            )
+        }
         var metadata = stat()
-        let destinationExists = destination.path.withCString { lstat($0, &metadata) } == 0
-        guard destinationExists else {
-            return try transferUndoable(source, into: folder, copy: copy, onBytesCopied: onBytesCopied)
+        guard destination.path.withCString({ lstat($0, &metadata) }) == 0 else {
+            throw FileOperationError.failed(
+                "The existing destination disappeared after conflict review. The replacement was not started."
+            )
         }
         guard let previousBinURL = try trash(destination) else {
             throw FileOperationError.failed("The existing destination could not be preserved in the macOS Bin.")

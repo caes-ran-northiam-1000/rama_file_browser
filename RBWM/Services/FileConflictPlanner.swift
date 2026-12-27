@@ -1,6 +1,6 @@
 import Foundation
 
-enum FileConflictResolution: String, CaseIterable, Codable, Sendable {
+enum FileConflictResolution: String, CaseIterable, Codable, Hashable, Sendable {
     case keepBoth
     case skip
     case replace
@@ -16,6 +16,8 @@ struct FileConflict: Identifiable, Equatable, Sendable {
     let destinationSize: Int64?
     let sourceIdentity: FileIdentity?
     let destinationIdentity: FileIdentity?
+    let sourceSnapshot: FileOperationSnapshot?
+    let destinationSnapshot: FileOperationSnapshot?
     var id: String { destination.standardizedFileURL.path }
 }
 
@@ -65,7 +67,9 @@ enum FileConflictPlanner {
                 sourceSize: size(at: source),
                 destinationSize: size(at: destination),
                 sourceIdentity: FileOperations.identity(of: source),
-                destinationIdentity: FileOperations.identity(of: destination)
+                destinationIdentity: FileOperations.identity(of: destination),
+                sourceSnapshot: FileOperations.operationSnapshot(of: source),
+                destinationSnapshot: FileOperations.operationSnapshot(of: destination)
             )
             let allowedResolution = defaultResolution == .mergeDirectories
                 && (!sourceIsDirectory || !destinationIsDirectory)
@@ -95,9 +99,13 @@ enum FileConflictPlanner {
     static func isCurrent(_ plan: FileConflictPlan) -> Bool {
         plan.decisions.allSatisfy { decision in
             guard let sourceIdentity = decision.conflict.sourceIdentity,
-                  let destinationIdentity = decision.conflict.destinationIdentity else { return false }
+                  let destinationIdentity = decision.conflict.destinationIdentity,
+                  let sourceSnapshot = decision.conflict.sourceSnapshot,
+                  let destinationSnapshot = decision.conflict.destinationSnapshot else { return false }
             return FileOperations.identity(of: decision.conflict.source) == sourceIdentity
                 && FileOperations.identity(of: decision.conflict.destination) == destinationIdentity
+                && FileOperations.operationSnapshot(of: decision.conflict.source) == sourceSnapshot
+                && FileOperations.operationSnapshot(of: decision.conflict.destination) == destinationSnapshot
         }
     }
 

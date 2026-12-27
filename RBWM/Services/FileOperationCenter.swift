@@ -19,11 +19,12 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     let processed: Int
     let total: Int
     let state: FileOperationState
-    let bytesProcessed: Int64 = 0
-    let bytesTotal: Int64 = 0
-    let startedAt: Date = Date()
+    var bytesProcessed: Int64 = 0
+    var bytesTotal: Int64 = 0
+    var startedAt: Date = Date()
 
     var fractionCompleted: Double {
+        if state == .preparing { return 0 }
         guard total > 0 else { return 1 }
         return Double(processed) / Double(total)
     }

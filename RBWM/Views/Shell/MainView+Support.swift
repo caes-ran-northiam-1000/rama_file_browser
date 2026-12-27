@@ -103,7 +103,7 @@ extension MainView {
             return
         }
         do {
-            gitStatus = try await GitService().status(
+            gitStatus = try await GitRepositoryStateBroker.shared.status(
                 for: folder,
                 overridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride")
             )

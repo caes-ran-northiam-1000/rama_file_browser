@@ -159,22 +159,32 @@ final class FileUndoCoordinator: NSObject {
             defer { semaphore.signal() }
             var journalStarted = false
             do {
+                let inverse: UndoableOperation
                 if requiresPersistentJournal {
+                    guard let descriptor = operation.durableDescriptor else {
+                        throw DurableOperationError.unsupportedOperation
+                    }
                     guard try await DurableOperationStore.shared.beginUndoExecution(journalID) != nil else {
                         throw DurableOperationError.undoNeedsReview
                     }
                     journalStarted = true
-                }
-                let inverse = try await operation.undo().withDurableJournalID(journalID)
-                if requiresPersistentJournal {
-                    guard let inverseDescriptor = inverse.durableDescriptor,
-                          try await DurableOperationStore.shared.completeUndoExecution(
-                            journalID,
-                            inverse: inverseDescriptor,
-                            direction: direction.toggled
-                          ) != nil else {
+
+                    // A durable native Undo and a relaunch-recovered Undo execute exactly the
+                    // same allow-listed identity-checked descriptor. The in-memory closure is
+                    // reserved for explicitly session-only operations.
+                    let inverseDescriptor = try DurableUndoExecutor.apply(descriptor)
+                    guard try await DurableOperationStore.shared.completeUndoExecution(
+                        journalID,
+                        inverse: inverseDescriptor,
+                        direction: direction.toggled
+                    ) != nil else {
                         throw DurableOperationError.unsupportedOperation
                     }
+                    inverse = inverseDescriptor
+                        .makeUndoableOperation(label: operation.label)
+                        .withDurableJournalID(journalID)
+                } else {
+                    inverse = try await operation.undo().withDurableJournalID(journalID)
                 }
                 outcome.set(.success(inverse))
             } catch {

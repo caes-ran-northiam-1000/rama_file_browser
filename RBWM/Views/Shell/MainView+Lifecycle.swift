@@ -4,15 +4,20 @@ import SwiftUI
 @MainActor
 extension MainView {
     struct LoadKey: Hashable {
-        let tabID: UUID
-        let location: Location
+        let primaryTabID: UUID
+        let primaryLocation: Location
+        let secondaryTabID: UUID?
+        let secondaryLocation: Location?
         let showHidden: Bool
-        let streamingSearchActive: Bool
+        let primarySearchActive: Bool
+        let secondarySearchActive: Bool
         let workspaceRevision: Int
     }
     struct DirectoryWatchKey: Hashable {
-        let tabID: UUID
-        let path: String?
+        let primaryTabID: UUID
+        let primaryPath: String?
+        let secondaryTabID: UUID?
+        let secondaryPath: String?
     }
 
     struct GitRefreshKey: Hashable {
@@ -36,17 +41,23 @@ extension MainView {
     }
 
     func attachLoadTask<V: View>(to view: V) -> some View {
-        let tab = selectedTab
+        let primary = window.activeTab
+        let secondary = window.secondaryPane
         let key = LoadKey(
-            tabID: tab.id,
-            location: tab.location,
+            primaryTabID: primary.id,
+            primaryLocation: primary.location,
+            secondaryTabID: secondary?.id,
+            secondaryLocation: secondary?.location,
             showHidden: window.showHidden,
-            streamingSearchActive: toolbarSearchModel != nil,
+            primarySearchActive: toolbarSearchModel != nil,
+            secondarySearchActive: secondaryToolbarSearchModel != nil,
             workspaceRevision: window.workspaceRevision
         )
         return view.task(id: key) {
-            guard toolbarSearchModel == nil else { return }
-            await load(tab)
+            if toolbarSearchModel == nil { await load(primary) }
+            if let secondary, secondaryToolbarSearchModel == nil {
+                await load(secondary)
+            }
         }
     }
 
@@ -86,20 +97,38 @@ extension MainView {
     }
 
     func attachDirectoryTask<V: View>(to view: V) -> some View {
-        let tab = selectedTab
-        let key = DirectoryWatchKey(tabID: tab.id, path: folderURL(of: tab)?.standardizedFileURL.path)
+        let primary = window.activeTab
+        let secondary = window.secondaryPane
+        let primaryFolder = folderURL(of: primary)
+        let secondaryFolder = secondary.flatMap(folderURL(of:))
+        let key = DirectoryWatchKey(
+            primaryTabID: primary.id,
+            primaryPath: primaryFolder?.standardizedFileURL.path,
+            secondaryTabID: secondary?.id,
+            secondaryPath: secondaryFolder?.standardizedFileURL.path
+        )
         return view
             .task(id: key) {
-                guard let folder = folderURL(of: tab) else {
+                guard let primaryFolder else {
                     stopDirectoryWatching()
                     return
                 }
-                startDirectoryWatching(folder, tabID: tab.id)
+                startDirectoryWatching(primaryFolder, tabID: primary.id)
+                if let secondary, let secondaryFolder {
+                    startSecondaryDirectoryWatching(secondaryFolder, tabID: secondary.id)
+                } else {
+                    stopSecondaryDirectoryWatching()
+                }
                 let stream = await FileSystemChangeCoordinator.shared.events()
                 for await event in stream {
                     guard !Task.isCancelled else { break }
-                    guard event.directory.standardizedFileURL == folder.standardizedFileURL else { continue }
-                    scheduleDirectoryRefresh(for: folder, tabID: tab.id)
+                    if event.directory.standardizedFileURL == primaryFolder.standardizedFileURL {
+                        scheduleDirectoryRefresh(for: primaryFolder, tabID: primary.id)
+                    }
+                    if let secondary, let secondaryFolder,
+                       event.directory.standardizedFileURL == secondaryFolder.standardizedFileURL {
+                        scheduleDirectoryRefresh(for: secondaryFolder, tabID: secondary.id, isSecondary: true)
+                    }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmFolderContentsChanged)) { notification in
@@ -170,17 +199,64 @@ extension MainView {
         }
     }
 
-    private func scheduleDirectoryRefresh(for folder: URL, tabID: UUID) {
-        directoryRefreshTask?.cancel()
-        directoryRefreshTask = Task { @MainActor in
+
+    private func startSecondaryDirectoryWatching(_ folder: URL, tabID: UUID) {
+        secondaryDirectoryWatcher.start(watching: folder) {
+            Task {
+                await FileSystemChangeCoordinator.shared.publish(folder, source: "secondary-pane watcher")
+            }
+        }
+        secondaryDirectoryPollTask?.cancel()
+        secondaryDirectoryPollTask = Task { @MainActor in
+            let profile = await DirectoryFingerprint.pollingProfile(for: folder)
+            var last = await DirectoryFingerprint.compute(
+                folder,
+                showHidden: window.showHidden,
+                maximumEntries: profile.entryLimit
+            )
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: profile.intervalNanoseconds) } catch { return }
+                let current = await DirectoryFingerprint.compute(
+                    folder,
+                    showHidden: window.showHidden,
+                    maximumEntries: profile.entryLimit
+                )
+                guard !Task.isCancelled else { return }
+                if let current, current != last {
+                    last = current
+                    await FileSystemChangeCoordinator.shared.publish(folder, source: "secondary-pane fingerprint")
+                }
+            }
+        }
+    }
+
+    private func stopSecondaryDirectoryWatching() {
+        secondaryDirectoryRefreshTask?.cancel()
+        secondaryDirectoryRefreshTask = nil
+        secondaryDirectoryPollTask?.cancel()
+        secondaryDirectoryPollTask = nil
+        secondaryDirectoryWatcher.stop()
+    }
+
+    private func scheduleDirectoryRefresh(for folder: URL, tabID: UUID, isSecondary: Bool = false) {
+        let task = Task { @MainActor in
             do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
             guard !Task.isCancelled,
-                  let tab = window.tabs.first(where: { $0.id == tabID }),
+                  let tab = window.tab(withID: tabID),
                   folderURL(of: tab)?.standardizedFileURL == folder.standardizedFileURL else { return }
             await load(tab, recordRecent: false)
             guard !Task.isCancelled else { return }
-            await refreshComments(for: folder)
-            await refreshGitStatus(for: tab)
+            if !isSecondary {
+                await refreshComments(for: folder)
+                await refreshGitStatus(for: tab)
+            }
+        }
+        if isSecondary {
+            secondaryDirectoryRefreshTask?.cancel()
+            secondaryDirectoryRefreshTask = task
+        } else {
+            directoryRefreshTask?.cancel()
+            directoryRefreshTask = task
         }
     }
 
@@ -190,6 +266,7 @@ extension MainView {
         directoryPollTask?.cancel()
         directoryPollTask = nil
         directoryWatcher.stop()
+        stopSecondaryDirectoryWatching()
     }
 
     func handleOpenURLs(_ notification: Notification) {

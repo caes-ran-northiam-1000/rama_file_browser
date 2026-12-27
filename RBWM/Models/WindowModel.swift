@@ -76,7 +76,7 @@ final class WindowModel {
 
     var tabs: [TabModel]
     var selectedTabID: TabModel.ID
-    private(set) var secondaryPane: TabModel?
+    private(set) var secondaryPane: TabModel? = nil
     var activePaneSide: BrowserPaneSide = .primary
     private(set) var recentlyClosed: [ClosedTab] = []
     private(set) var workspaceRevision = 0
@@ -251,8 +251,6 @@ final class WindowModel {
             updatedAt: Date(),
             tabs: tabs.map(\.snapshot),
             selectedTabID: selectedTabID,
-            secondaryPane: secondaryPane?.snapshot,
-            activePaneSide: activePaneSide,
             showSidebar: showSidebar,
             showPathBar: showPathBar,
             showToolbar: showToolbar,

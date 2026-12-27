@@ -146,14 +146,31 @@ extension FileOperations {
         previousBinURL: URL,
         destination: URL
     ) -> UndoableOperation {
-        UndoableOperation(label: "Replace") {
+        let durableDescriptor: DurableUndoDescriptor?
+        if let newDescriptor = newOperation.durableDescriptor,
+           let restoreDescriptor = DurableUndoDescriptor.restoreBinnedItem(
+               binItemURL: previousBinURL,
+               to: destination
+           ) {
+            durableDescriptor = .grouped([newDescriptor, restoreDescriptor])
+        } else {
+            durableDescriptor = nil
+        }
+        return UndoableOperation(label: "Replace", durableDescriptor: durableDescriptor) {
             let redoNewItem = try await newOperation.undo()
             try FileOperations().restoreFromBin(previousBinURL, to: destination)
             guard let restoredIdentity = identity(of: destination) else {
                 throw FileOperationError.failed("The restored destination could not be identified safely.")
             }
 
-            return UndoableOperation(label: "Replace") {
+            let redoDescriptor: DurableUndoDescriptor?
+            if let trashDescriptor = DurableUndoDescriptor.trashItem(destination),
+               let redoNewDescriptor = redoNewItem.durableDescriptor {
+                redoDescriptor = .grouped([trashDescriptor, redoNewDescriptor])
+            } else {
+                redoDescriptor = nil
+            }
+            return UndoableOperation(label: "Replace", durableDescriptor: redoDescriptor) {
                 guard identity(of: destination) == restoredIdentity else {
                     throw FileOperationError.failed(
                         "\(destination.lastPathComponent) changed after undo, so replacement redo was skipped."

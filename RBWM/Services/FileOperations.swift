@@ -587,7 +587,6 @@ struct FileOperations: Sendable {
         }
     }
 
-
     /// Replaces an existing destination without destroying it. The displaced item is moved
     /// to the macOS Bin first, and the returned inverse restores it after undoing the new item.
     func renameUndoable(_ url: URL, to newName: String) throws -> (URL, UndoableOperation) {

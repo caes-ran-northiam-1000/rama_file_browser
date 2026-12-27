@@ -65,10 +65,9 @@ private final class CopyfileProgressContext: @unchecked Sendable {
     }
 }
 
-private let rbwmCopyfileProgressCallback: copyfile_callback_t = { what, stage, state, sourcePath, _,
-                                                                   rawContext in
+private let rbwmCopyfileProgressCallback: copyfile_callback_t = { what, stage, state, src, _, ctx in
 
-    guard let rawContext else { return COPYFILE_QUIT }
+    guard let rawContext = ctx else { return COPYFILE_QUIT }
     let context = Unmanaged<CopyfileProgressContext>
         .fromOpaque(rawContext)
         .takeUnretainedValue()
@@ -87,7 +86,7 @@ private let rbwmCopyfileProgressCallback: copyfile_callback_t = { what, stage, s
         return COPYFILE_CONTINUE
     }
 
-    let path = sourcePath.map { String(cString: $0) } ?? "<unknown-source>"
+    let path = src.map { String(cString: $0) } ?? "<unknown-source>"
     context.report(sourcePath: path, cumulativeBytes: Int64(copied))
     return COPYFILE_CONTINUE
 }

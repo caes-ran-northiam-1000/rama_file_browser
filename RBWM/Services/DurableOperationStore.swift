@@ -517,7 +517,6 @@ actor DurableOperationStore {
     }
 }
 
-
 extension DurableUndoDescriptor {
     func makeUndoableOperation(label: String) -> UndoableOperation {
         UndoableOperation(label: label, durableDescriptor: self) {

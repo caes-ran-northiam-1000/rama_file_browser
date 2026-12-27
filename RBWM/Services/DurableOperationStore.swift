@@ -158,14 +158,53 @@ enum DurableCopyJobState: String, Codable, Equatable, Sendable {
     case dismissed
 }
 
+enum DurableCopyReviewReason: String, Codable, Equatable, Sendable {
+    case sourceChanged
+    case destinationChanged
+    case accessUnavailable
+    case interrupted
+    case ambiguousOutcome
+
+    var explanation: String {
+        switch self {
+        case .sourceChanged:
+            "The source item or one of its contents changed after the batch was saved."
+        case .destinationChanged:
+            "The destination folder is no longer the same folder recorded by the batch."
+        case .accessUnavailable:
+            "The saved location could not be accessed. Re-select it in Finder to grant access."
+        case .interrupted:
+            "The app stopped while this item was being processed. Its publish result is unknown."
+        case .ambiguousOutcome:
+            "The transfer ended without a verifiable completion result. Inspect the destination before retrying."
+        }
+    }
+
+    static func classify(_ error: Error) -> DurableCopyReviewReason {
+        guard let durableError = error as? DurableOperationError else { return .ambiguousOutcome }
+        switch durableError {
+        case .sourceChanged, .itemChanged:
+            .sourceChanged
+        case .destinationChanged, .destinationOccupied:
+            .destinationChanged
+        case .staleBookmark, .accessUnavailable:
+            .accessUnavailable
+        case .unsupportedOperation, .undoNeedsReview:
+            .ambiguousOutcome
+        }
+    }
+}
+
 struct DurableCopyItem: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
+    let displayName: String?
     let sourceBookmark: FileAccessBookmark
     let sourceIdentity: PersistedFileIdentity
     let sourceSnapshot: PersistedFileOperationSnapshot?
     let destinationFolderBookmark: FileAccessBookmark
     let destinationFolderIdentity: PersistedFileIdentity
     var state: DurableCopyItemState
+    var reviewReason: DurableCopyReviewReason?
     var outputBookmark: FileAccessBookmark?
     var outputIdentity: PersistedFileIdentity?
 }
@@ -444,12 +483,14 @@ actor DurableOperationStore {
             }
             durableItems.append(DurableCopyItem(
                 id: UUID(),
+                displayName: item.source.lastPathComponent,
                 sourceBookmark: try FileAccessBookmark.capture(item.source),
                 sourceIdentity: PersistedFileIdentity(sourceIdentity),
                 sourceSnapshot: PersistedFileOperationSnapshot(sourceSnapshot),
                 destinationFolderBookmark: try FileAccessBookmark.capture(item.destinationFolder),
                 destinationFolderIdentity: PersistedFileIdentity(destinationIdentity),
                 state: .pending,
+                reviewReason: nil,
                 outputBookmark: nil,
                 outputIdentity: nil
             ))
@@ -505,13 +546,18 @@ actor DurableOperationStore {
 
     /// An item that was active during a crash or failed after its publish boundary is ambiguous.
     /// It is never eligible for automatic replay.
-    func markItemNeedsReview(jobID: UUID, itemID: UUID) async throws {
+    func markItemNeedsReview(
+        jobID: UUID,
+        itemID: UUID,
+        reason: DurableCopyReviewReason = .ambiguousOutcome
+    ) async throws {
         await acquireJournalAccess()
         defer { releaseJournalAccess() }
         try await load()
         let previousSnapshot = snapshot
         try mutateItem(jobID: jobID, itemID: itemID) { item in
             item.state = .needsReview
+            item.reviewReason = reason
         }
         updateJobState(jobID, to: .interrupted)
         try await saveOrRollback(to: previousSnapshot)
@@ -546,6 +592,7 @@ actor DurableOperationStore {
             guard job.state == .queued || job.state == .running else { continue }
             for itemIndex in job.items.indices where job.items[itemIndex].state == .inProgress {
                 job.items[itemIndex].state = .needsReview
+                job.items[itemIndex].reviewReason = .interrupted
                 changed = true
             }
             if job.items.contains(where: { $0.state == .pending || $0.state == .failed || $0.state == .needsReview }) {

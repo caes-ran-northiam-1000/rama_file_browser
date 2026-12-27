@@ -12,7 +12,7 @@ struct BrowserTabSwitcher: View {
     @State private var hoveredTabID: TabModel.ID?
 
     private var selectedTab: TabModel {
-        window.activeBrowserTab
+        window.activeTab
     }
 
     var body: some View {

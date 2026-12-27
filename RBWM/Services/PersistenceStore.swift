@@ -18,7 +18,7 @@ enum PersistenceError: Error, Equatable, Sendable {
     case blockedByNewerVersion(String)
 }
 
-enum PersistenceDurability: Sendable {
+enum PersistenceDurability: Sendable, Equatable {
     case standard
     case durable
 }

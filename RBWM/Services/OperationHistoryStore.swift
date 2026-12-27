@@ -24,6 +24,7 @@ actor OperationHistoryStore {
     private let store: PersistenceStore
     private var records: [OperationHistoryRecord] = []
     private var hasLoaded = false
+    private var hasReconciledLaunchState = false
 
     init(store: PersistenceStore) {
         self.store = store
@@ -45,6 +46,30 @@ actor OperationHistoryStore {
         return records.sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    /// Marks a previously active job interrupted once per process launch. This never retries
+    /// filesystem mutations: only a serializable operation descriptor with fresh security
+    /// bookmarks can safely support automatic recovery.
+    func markInterruptedJobs() async throws {
+        guard !hasReconciledLaunchState else { return }
+        try await load()
+        hasReconciledLaunchState = true
+
+        let activeStates: Set<String> = ["Preparing", "Queued", "Running", "Paused", "Cancelling"]
+        let now = Date()
+        var changed = false
+        records = records.map { record in
+            guard activeStates.contains(record.state) else { return record }
+            var interrupted = record
+            interrupted.state = "Interrupted"
+            interrupted.updatedAt = now
+            changed = true
+            return interrupted
+        }
+        guard changed else { return }
+        records.sort { $0.updatedAt > $1.updatedAt }
+        try await store.save(records, to: Self.fileName)
+    }
+
     /// Progress writes can arrive from independent UI tasks. A checkpoint never moves backwards.
     func record(_ progress: FileOperationProgress) async throws {
         try await load()
@@ -64,7 +89,10 @@ actor OperationHistoryStore {
         )
 
         if let index = records.firstIndex(where: { $0.id == incoming.id }) {
-            guard incoming.processedItems >= records[index].processedItems else { return }
+            let current = records[index]
+            guard incoming.processedItems >= current.processedItems,
+                  incoming.bytesProcessed >= current.bytesProcessed else { return }
+            if Self.isTerminal(current.state), !Self.isTerminal(incoming.state) { return }
             records[index] = incoming
         } else {
             records.insert(incoming, at: 0)
@@ -74,6 +102,13 @@ actor OperationHistoryStore {
             records.removeLast(records.count - Self.limit)
         }
         try await store.save(records, to: Self.fileName)
+    }
+
+    private static func isTerminal(_ state: String) -> Bool {
+        [
+            "Interrupted", "Completed", "Cancelled",
+            "Cancelled with errors", "Completed with errors"
+        ].contains(state)
     }
 
     private static func stateName(_ state: FileOperationState) -> String {

@@ -24,9 +24,7 @@ enum FileOperationError: Error, Equatable, LocalizedError, Sendable {
 
 /// File operations, including reversible operations for the native UndoManager.
 
-/// Samples an operation-owned staging item while FileManager performs a metadata-preserving copy.
-/// The callback receives monotonic byte deltas, not repeated cumulative totals.
-/// Carries an exact byte delta from Apple's copyfile write callback into the app queue.
+/// Carries exact successful data-write deltas from Apple's native copyfile callback into the app queue.
 private final class CopyfileProgressContext: @unchecked Sendable {
     private let onBytesCopied: @Sendable (Int64) -> Void
     private let lock = NSLock()
@@ -919,7 +917,7 @@ struct FileOperations: Sendable {
         // COPYFILE_ALL preserves macOS data and metadata; RECURSIVE covers directory trees,
         // EXCL prevents an unexpected staging collision from being overwritten, and NOFOLLOW
         // copies a source symbolic link itself rather than traversing its target.
-        let flags = COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_EXCL | COPYFILE_NOFOLLOW_SRC
+        let flags = UInt32(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_EXCL | COPYFILE_NOFOLLOW_SRC)
         let result = source.path.withCString { sourcePath in
             destination.path.withCString { destinationPath in
                 copyfile(sourcePath, destinationPath, state, flags)

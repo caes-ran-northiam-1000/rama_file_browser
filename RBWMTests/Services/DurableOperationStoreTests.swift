@@ -451,6 +451,36 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "original payload")
     }
 
+    func testNativeCrossVolumeUndoReturnsDurableRedoDescriptor() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceFolder = directory.appendingPathComponent("source", isDirectory: true)
+        let destinationFolder = directory.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let original = try write("item.txt", in: sourceFolder, contents: "payload")
+        let originalBin = try XCTUnwrap(FileOperations().trash(original))
+        let destination = try write("item.txt", in: destinationFolder, contents: "payload")
+        let copyIdentity = try XCTUnwrap(FileOperations.identity(of: destination))
+        let operation = FileOperations().crossVolumeMoveUndoCommand(
+            originalURL: original,
+            destinationURL: destination,
+            originalBinURL: originalBin,
+            copyIdentity: copyIdentity,
+            destinationFolder: destinationFolder
+        )
+
+        let redo = try await operation.undo()
+        XCTAssertNotNil(redo.durableDescriptor)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+
+        let undoAgain = try await redo.undo()
+        XCTAssertNotNil(undoAgain.durableDescriptor)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "payload")
+    }
+
     func testDurableMoveRejectsItemMovedToAnotherParent() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

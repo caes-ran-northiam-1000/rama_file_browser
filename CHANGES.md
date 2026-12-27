@@ -1,5 +1,11 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Batch-scoped file-operation outcomes
+
+- Changed the FIFO operation queue to return an immutable terminal snapshot for each awaited batch, independent of the shared live progress banner.
+- Updated duplicate, compress, copy, trash and move workflows to use their own result for refresh decisions and error reporting, including cancellation with earlier per-item failures.
+- Added a deterministic queue-handoff regression test that holds the next batch active while validating the preceding batch's completion result.
+
 ## 2026-12-27 — UI coverage for new integrated workflows
 
 - Added UI regression coverage for named workspace save/restore, Search-window recent query history and Settings diagnostics export entry point.

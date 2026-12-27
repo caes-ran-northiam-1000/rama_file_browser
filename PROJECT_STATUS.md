@@ -82,3 +82,8 @@ The second implementation pass also wired the preserved-session recovery notice 
 Additional hardening includes paged per-file Git history/blame, exact ZIP extracted-tree verification after no-follow archive copying, ignored-file protection before worktree removal, non-empty SSH username validation, and the exact maximum-line boundary in diff policy. The Quick Open tracked-index cache is bounded to 16 repositories with least-recently-used eviction.
 
 The current verification boundary remains unchanged: the follow-up CI is pending, and Instruments, VoiceOver, live SFTP and target-volume watcher measurements require a macOS environment. No performance, accessibility or release-readiness claim is inferred from the code additions.
+
+
+## alfa operation-queue refinement (2026-12-27)
+
+The per-window FIFO operation scheduler now returns the immutable terminal progress snapshot for the exact batch a caller awaited. Duplicate, compress, copy, trash and move workflows consume that result instead of reading shared live banner state after queue hand-off; this prevents a subsequently started batch from masking the preceding batch's completion or errors. Cancellation-with-errors and ordinary partial failures are exposed consistently to the initiating action. Queue hand-off regression coverage deliberately suspends the next batch after it becomes active while checking the previous batch's result. This source change awaits the next complete macOS CI run.

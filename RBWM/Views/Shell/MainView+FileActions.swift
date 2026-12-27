@@ -171,7 +171,7 @@ extension MainView {
 
     func duplicate(_ item: FileItem, in tab: TabModel) {
         Task {
-            let didStart = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
+            let result = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
                 let (duplicateURL, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url)
                 }.value
@@ -184,16 +184,13 @@ extension MainView {
                 )
                 FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
             }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
-            }
-            if (fileOperationCenter.progress?.completed ?? 0) > 0 {
+
+            if result.completed > 0 {
                 postFolderContentsChanged(item.url.deletingLastPathComponent())
                 recordActivity(.duplicate, item.name, at: item.url)
                 await refreshTab(id: tab.id)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
         }
@@ -201,21 +198,18 @@ extension MainView {
 
     private func compress(_ item: FileItem, in tab: TabModel) {
         Task {
-            let didStart = await fileOperationCenter.runBatch(title: "Compressing item", items: [item.url]) { url in
+            let result = await fileOperationCenter.runBatch(title: "Compressing item", items: [item.url]) { url in
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().compressUndoable(url)
                 }.value
                 FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
             }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
-            }
-            if (fileOperationCenter.progress?.completed ?? 0) > 0 {
+
+            if result.completed > 0 {
                 postFolderContentsChanged(item.url.deletingLastPathComponent())
                 await refreshTab(id: tab.id)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
         }
@@ -282,7 +276,7 @@ extension MainView {
         Task {
             var successful: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let didStart = await fileOperationCenter.runBatch(title: "Duplicating items", items: items.map(\.url)) { url in
+            let result = await fileOperationCenter.runBatch(title: "Duplicating items", items: items.map(\.url)) { url in
                 let (duplicateURL, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url)
                 }.value
@@ -296,10 +290,7 @@ extension MainView {
                 undoOperations.append(combinedUndo)
                 successful.append(url)
             }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
-            }
+
             registerUndoBatch(undoOperations, action: "Duplicate")
             for url in successful {
                 postFolderContentsChanged(url.deletingLastPathComponent())
@@ -308,7 +299,7 @@ extension MainView {
             if !successful.isEmpty {
                 await refreshTab(id: tab.id)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
         }
@@ -417,7 +408,7 @@ extension MainView {
         Task {
             var successful: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let didStart = await fileOperationCenter.runBatch(title: "Copying items", items: urls) { url in
+            let result = await fileOperationCenter.runBatch(title: "Copying items", items: urls) { url in
                 let (copiedURL, undoOperation) = try await Task.detached {
                     try FileOperations().transferUndoable(url, into: folder, copy: true)
                 }.value
@@ -431,17 +422,14 @@ extension MainView {
                 undoOperations.append(combinedUndo)
                 successful.append(url)
             }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
-            }
+
             registerUndoBatch(undoOperations, action: "Copy")
             if !successful.isEmpty {
                 postFolderContentsChanged(folder)
                 await refreshTab(id: tab.id)
                 await refreshComments(for: folder)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
         }
@@ -596,22 +584,19 @@ extension MainView {
         Task {
             var trashed: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let didStart = await fileOperationCenter.runBatch(title: "Moving items to Bin", items: items.map(\.url)) { url in
+            let result = await fileOperationCenter.runBatch(title: "Moving items to Bin", items: items.map(\.url)) { url in
                 if let undoOperation = try await Task.detached(operation: { try FileOperations().trashUndoable(url) }).value {
                     undoOperations.append(undoOperation)
                 }
                 trashed.append(url)
             }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
-            }
+
             registerUndoBatch(undoOperations, action: "Move to Bin")
             for url in trashed {
                 postFolderContentsChanged(url.deletingLastPathComponent())
                 recordActivity(.moveToBin, url.lastPathComponent, at: url)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
             await refreshTab(id: targetTabID)
@@ -632,15 +617,12 @@ extension MainView {
         Task {
             var moved: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let didStart = await fileOperationCenter.runBatch(title: "Moving items", items: urlsToMove) { url in
+            let result = await fileOperationCenter.runBatch(title: "Moving items", items: urlsToMove) { url in
                 let undoOperation = try await transferOneItem(url, into: folder)
                 undoOperations.append(undoOperation)
                 moved.append(url)
             }
-            guard didStart else {
-                showErrorMessage(String(localized: "Another file operation is already running in this window."))
-                return
-            }
+
             registerUndoBatch(undoOperations, action: "Move")
             if moved.isEmpty {
                 onSuccess?(alreadyInDestination)
@@ -650,7 +632,7 @@ extension MainView {
                 }
                 await finishTransfer(moved, into: folder, in: tab, onSuccess: completion)
             }
-            if case .completedWithErrors(let message) = fileOperationCenter.progress?.state {
+            if let message = result.errorMessage {
                 showErrorMessage(message)
             }
         }

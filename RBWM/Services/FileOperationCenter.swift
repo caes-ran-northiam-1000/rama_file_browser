@@ -23,6 +23,16 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
         guard total > 0 else { return 1 }
         return Double(processed) / Double(total)
     }
+
+    /// Failure details belong to this batch's immutable completion snapshot, not shared live UI state.
+    var errorMessage: String? {
+        switch state {
+        case .cancelledWithErrors(let message), .completedWithErrors(let message):
+            message
+        default:
+            nil
+        }
+    }
 }
 
 /// Serializes file-operation batches per window. New requests join the queue rather than
@@ -34,7 +44,7 @@ final class FileOperationCenter {
         let title: String
         let items: [URL]
         let operation: @MainActor (URL) async throws -> Void
-        let continuation: CheckedContinuation<Bool, Never>
+        let continuation: CheckedContinuation<FileOperationProgress, Never>
     }
 
     private(set) var progress: FileOperationProgress?
@@ -47,12 +57,12 @@ final class FileOperationCenter {
     @ObservationIgnored private var pauseRequested = false
     @ObservationIgnored private var resumeWaiter: CheckedContinuation<Void, Never>?
 
-    @discardableResult
+    /// Enqueues a batch and returns its own terminal snapshot, even if a later batch starts immediately.
     func runBatch(
         title: String,
         items: [URL],
         operation: @escaping @MainActor (URL) async throws -> Void
-    ) async -> Bool {
+    ) async -> FileOperationProgress {
         await withCheckedContinuation { continuation in
             pending.append(PendingBatch(
                 title: title,
@@ -75,8 +85,8 @@ final class FileOperationCenter {
         while !pending.isEmpty {
             let batch = pending.removeFirst()
             refreshQueuedTitles()
-            await executeBatch(title: batch.title, items: batch.items, operation: batch.operation)
-            batch.continuation.resume(returning: true)
+            let result = await executeBatch(title: batch.title, items: batch.items, operation: batch.operation)
+            batch.continuation.resume(returning: result)
         }
         isDrainingQueue = false
         refreshQueuedTitles()
@@ -86,7 +96,7 @@ final class FileOperationCenter {
         title: String,
         items: [URL],
         operation: @MainActor (URL) async throws -> Void
-    ) async {
+    ) async -> FileOperationProgress {
         let id = UUID()
         var completed = 0
         var processed = 0
@@ -126,9 +136,11 @@ final class FileOperationCenter {
         } else {
             finalState = .completedWithErrors(failures.joined(separator: "\n"))
         }
-        progress = FileOperationProgress(
+        let result = FileOperationProgress(
             id: id, title: title, completed: completed, processed: processed, total: items.count, state: finalState
         )
+        progress = result
+        return result
     }
 
     private func waitUntilResumed() async {

@@ -55,84 +55,94 @@ struct RemoteBrowserPanel: View {
 
     private func browser(_ activeProvider: SFTPReadOnlyProvider) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                TextField("Remote path", text: $remotePath)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await loadDirectory(remotePath, using: activeProvider) } }
-                Button("Go") {
-                    Task { await loadDirectory(remotePath, using: activeProvider) }
-                }
-                .disabled(isLoading)
-                Button("Up", systemImage: "arrow.up") {
-                    Task { await openParent(using: activeProvider) }
-                }
-                .disabled(isLoading || remotePath == "." || remotePath == "/")
-                Button("Refresh", systemImage: "arrow.clockwise") {
-                    Task { await loadDirectory(remotePath, using: activeProvider) }
-                }
-                .disabled(isLoading)
-                Button("Cancel", systemImage: "stop") {
-                    Task { await cancelRequest(using: activeProvider) }
-                }
-                .disabled(!isLoading)
-            }
-            HStack {
-                Text(activeProvider.host)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Color.textSecondary)
-                Spacer()
-                Text(remotePath)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
-            }
+            pathControls(using: activeProvider)
+            connectionSummary(using: activeProvider)
             if isLoading { ProgressView() }
             if let errorMessage {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
             }
-            List(entries) { entry in
-                Button {
-                    Task { await select(entry, using: activeProvider) }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: icon(for: entry.kind))
-                            .foregroundStyle(Color.textSecondary)
-                        Text(entry.name).lineLimit(1)
-                        Spacer()
-                        if let size = entry.size {
-                            Text(ByteFormat.string(from: Int64(min(size, UInt64(Int64.max)))))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(Color.textSecondary)
-                        }
-                        if let permissions = entry.permissions {
-                            Text(permissions)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(Color.textSecondary)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(entry.name + ", " + entry.kind.rawValue)
-            }
-            .listStyle(.inset)
-            if let selectedEntry {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(selectedEntry.name).font(.subheadline.weight(.semibold))
-                    Text(selectedEntry.path).font(.caption).foregroundStyle(Color.textSecondary)
-                    Text(selectedEntry.permissions ?? "Permissions unavailable")
-                        .font(.caption2.monospaced()).foregroundStyle(Color.textSecondary)
-                }
-            }
-            if nextPageToken != nil {
-                Button("Load More") {
-                    Task { await loadMore(using: activeProvider) }
-                }
-                .disabled(isLoading)
-            }
-            Text("This provider is read-only. Upload, download, rename and delete are not available.")
-                .font(.caption2).foregroundStyle(Color.textSecondary)
+            entryList(using: activeProvider)
+            selectedEntryDetails
+            paginationControls(using: activeProvider)
+            readOnlyNotice
         }
+    }
+
+    private func pathControls(using activeProvider: SFTPReadOnlyProvider) -> some View {
+        HStack(spacing: 6) {
+            TextField("Remote path", text: $remotePath)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { Task { await loadDirectory(remotePath, using: activeProvider) } }
+            Button("Go") {
+                Task { await loadDirectory(remotePath, using: activeProvider) }
+            }
+            .disabled(isLoading)
+            Button("Up", systemImage: "arrow.up") {
+                Task { await openParent(using: activeProvider) }
+            }
+            .disabled(isLoading || remotePath == "." || remotePath == "/")
+            Button("Refresh", systemImage: "arrow.clockwise") {
+                Task { await loadDirectory(remotePath, using: activeProvider) }
+            }
+            .disabled(isLoading)
+            Button("Cancel", systemImage: "stop") {
+                Task { await cancelRequest(using: activeProvider) }
+            }
+            .disabled(!isLoading)
+        }
+    }
+
+    private func connectionSummary(using activeProvider: SFTPReadOnlyProvider) -> some View {
+        HStack {
+            Text(activeProvider.host)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.textSecondary)
+            Spacer()
+            Text(remotePath)
+                .font(.caption.monospaced())
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private func entryList(using activeProvider: SFTPReadOnlyProvider) -> some View {
+        List(entries) { entry in
+            Button {
+                Task { await select(entry, using: activeProvider) }
+            } label: {
+                RemoteDirectoryEntryRow(entry: entry)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(entry.name + ", " + entry.kind.rawValue)
+        }
+        .listStyle(.inset)
+    }
+
+    @ViewBuilder
+    private var selectedEntryDetails: some View {
+        if let selectedEntry {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selectedEntry.name).font(.subheadline.weight(.semibold))
+                Text(selectedEntry.path).font(.caption).foregroundStyle(Color.textSecondary)
+                Text(selectedEntry.permissions ?? "Permissions unavailable")
+                    .font(.caption2.monospaced()).foregroundStyle(Color.textSecondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func paginationControls(using activeProvider: SFTPReadOnlyProvider) -> some View {
+        if nextPageToken != nil {
+            Button("Load More") {
+                Task { await loadMore(using: activeProvider) }
+            }
+            .disabled(isLoading)
+        }
+    }
+
+    private var readOnlyNotice: some View {
+        Text("This provider is read-only. Upload, download, rename and delete are not available.")
+            .font(.caption2).foregroundStyle(Color.textSecondary)
     }
 
     @MainActor
@@ -220,6 +230,39 @@ struct RemoteBrowserPanel: View {
 
     private func icon(for kind: RemoteEntryKind) -> String {
         switch kind {
+        case .directory: "folder"
+        case .file: "doc"
+        case .symbolicLink: "link"
+        case .unknown: "questionmark.circle"
+        }
+    }
+}
+
+private struct RemoteDirectoryEntryRow: View {
+    let entry: RemoteDirectoryEntry
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .foregroundStyle(Color.textSecondary)
+            Text(entry.name).lineLimit(1)
+            Spacer()
+            if let size = entry.size {
+                Text(ByteFormat.string(from: Int64(min(size, UInt64(Int64.max)))))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(Color.textSecondary)
+            }
+            if let permissions = entry.permissions {
+                Text(permissions)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var icon: String {
+        switch entry.kind {
         case .directory: "folder"
         case .file: "doc"
         case .symbolicLink: "link"

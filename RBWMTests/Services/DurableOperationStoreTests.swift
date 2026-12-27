@@ -193,4 +193,117 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: renamed, encoding: .utf8), "data")
     }
 
+    func testCorruptDurableJournalIsPreservedInsteadOfReset() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = directory.appendingPathComponent("durable-operation-journal.json")
+        let originalData = Data("{ invalid journal".utf8)
+        try originalData.write(to: journal)
+
+        let store = DurableOperationStore(store: PersistenceStore(directory: directory))
+        do {
+            _ = try await store.recoverableCopyJobs()
+            XCTFail("A corrupt operation journal must not be treated as empty.")
+        } catch {
+            XCTAssertEqual(try Data(contentsOf: journal), originalData)
+        }
+        let backups = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("durable-operation-journal.json.") && $0.pathExtension == "bak" }
+        XCTAssertEqual(backups.count, 1)
+    }
+
+    func testUndoIntentIsMarkedForReviewAfterSimulatedRelaunch() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let renamed = try write("after.txt", in: directory, contents: "data")
+        let identity = try XCTUnwrap(FileOperations.identity(of: renamed))
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.rename(item: renamed, targetName: "before.txt", expectedIdentity: identity)
+        )
+        let id = UUID()
+        let firstStore = DurableOperationStore(store: PersistenceStore(directory: directory))
+        try await firstStore.upsertUndoEntry(
+            id: id,
+            label: "Rename",
+            descriptor: descriptor,
+            direction: .undo
+        )
+
+        let applying = try XCTUnwrap(try await firstStore.beginUndoExecution(id))
+        XCTAssertEqual(applying.effectiveExecutionState, .applying)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
+
+        let nextLaunch = DurableOperationStore(store: PersistenceStore(directory: directory))
+        try await nextLaunch.markInterruptedJobs()
+        let recovered = try XCTUnwrap(try await nextLaunch.allUndoEntries().first)
+        XCTAssertEqual(recovered.effectiveExecutionState, .needsReview)
+        do {
+            _ = try await nextLaunch.beginUndoExecution(id)
+            XCTFail("An interrupted undo must never be applied again automatically.")
+        } catch {
+            XCTAssertEqual(error as? DurableOperationError, .undoNeedsReview)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
+    }
+
+    func testSourceSnapshotDetectsNestedEditsWhileContainerIdentityRemainsStable() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let child = try write("nested.txt", in: source, contents: "before")
+        let containerIdentity = PersistedFileIdentity(try XCTUnwrap(FileOperations.identity(of: source)))
+        let snapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: source))
+
+        try "after".write(to: child, atomically: true, encoding: .utf8)
+
+        XCTAssertFalse(PersistedFileOperationSnapshot(snapshot).matches(source))
+        XCTAssertTrue(containerIdentity.matchesStableContainer(source))
+    }
+
+    func testGroupedReplacementUndoAndRedoRestoresBothItemsInSafeOrder() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try write("target.txt", in: directory, contents: "original")
+        let originalBin = try XCTUnwrap(FileOperations().trash(original))
+        let replacement = try write("target.txt", in: directory, contents: "replacement")
+        let source = try write("source.txt", in: directory, contents: "replacement")
+        let replacementSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: replacement))
+        let replacementUndo = try XCTUnwrap(
+            DurableUndoDescriptor.copyCreated(
+                output: replacement,
+                source: source,
+                destinationFolder: directory,
+                snapshot: replacementSnapshot
+            )
+        )
+        let restoreOriginal = try XCTUnwrap(
+            DurableUndoDescriptor.restoreBinnedItem(binItemURL: originalBin, to: original)
+        )
+        let replacementDescriptor = DurableUndoDescriptor.grouped([replacementUndo, restoreOriginal])
+
+        let redo = try DurableUndoExecutor.apply(replacementDescriptor)
+        XCTAssertEqual(try String(contentsOf: original, encoding: .utf8), "original")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: replacement.path))
+
+        _ = try DurableUndoExecutor.apply(redo)
+        XCTAssertEqual(try String(contentsOf: replacement, encoding: .utf8), "replacement")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+    }
+
+    func testTrashDescriptorSupportsRestartSafeUndoAndRedo() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = try write("binned.txt", in: directory, contents: "payload")
+        let operation = try XCTUnwrap(FileOperations().trashUndoable(file))
+        let descriptor = try XCTUnwrap(operation.durableDescriptor)
+
+        let redo = try DurableUndoExecutor.apply(descriptor)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "payload")
+
+        _ = try DurableUndoExecutor.apply(redo)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+
 }

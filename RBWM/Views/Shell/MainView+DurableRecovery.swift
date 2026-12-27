@@ -208,6 +208,17 @@ extension MainView {
         )
     }
 
+    func dismissDurableUndoEntry(_ id: UUID) {
+        Task {
+            do {
+                try await DurableOperationStore.shared.removeUndoEntry(id)
+                await loadDurableOperationRecovery(showPrompt: false)
+            } catch {
+                showErrorMessage(error.localizedDescription)
+            }
+        }
+    }
+
     func applyPersistentUndoEntry(_ entry: DurableUndoEntry) {
         Task {
             do {

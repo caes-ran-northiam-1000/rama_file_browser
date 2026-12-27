@@ -129,3 +129,10 @@ The duplicate-results sheet now instantiates the extracted `DuplicateGroupsList(
 ## alfa Swift 6 test-target correction (2026-12-27)
 
 macOS CI run #189 passed strict SwiftLint across 197 files and reached Xcode test-target compilation. It then reported two mutating-URL test errors in `FinderTagServiceTests` and one Swift 6 concurrently-captured mutable-variable error in `FolderSizeServiceTests`. The follow-up source change makes the affected URLs mutable and records progress through a lock-protected Sendable test helper. The next complete macOS CI run must confirm compilation and execute the unit/UI suite; no passing result is inferred from this source correction.
+
+
+## Branch 1000 implementation pass (2026-12-27)
+
+The current branch 1000 pass adds an identity-indexed directory presentation store, byte estimates and throughput/ETA in operation progress, a bounded local operation history, reusable conflict planning, saved Smart Folder definitions, ranked collected search results, multi-root folder comparison and copy-only synchronization plans, explicit duplicate-cleanup planning, shared Git status request coalescing, per-folder view profiles, conservative remote-provider capability flags, storage analytics and a Workspace Tools dashboard exposed from the Options panel.
+
+The same pass raises the deployment target and generated `LSMinimumSystemVersion` to macOS 27.0, moves normal and release CI to the Xcode 27 runner, and enables push/pull-request CI for branch `1000`. Source commits are present on branch 1000; do not mark the pass verified until the Xcode 27 runner has completed the full build, lint, unit and UI test job. A macOS 27 / Xcode 27 performance run remains opt-in. Dual-pane navigation, a shared cross-window undo journal, true resumable transfer execution, remote mutations/download transport, complete conflict-dialog wiring, session recovery selection UI and the broader accessibility sweep remain follow-up items rather than complete features.

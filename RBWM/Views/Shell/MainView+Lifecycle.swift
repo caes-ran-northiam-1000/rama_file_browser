@@ -90,7 +90,23 @@ extension MainView {
         let key = DirectoryWatchKey(tabID: tab.id, path: folderURL(of: tab)?.standardizedFileURL.path)
         return view
             .task(id: key) {
-                if let folder = folderURL(of: tab) { startDirectoryWatching(folder, tabID: tab.id) } else { stopDirectoryWatching() }
+                guard let folder = folderURL(of: tab) else {
+                    stopDirectoryWatching()
+                    return
+                }
+                startDirectoryWatching(folder, tabID: tab.id)
+                let stream = await FileSystemChangeCoordinator.shared.events()
+                for await event in stream {
+                    guard !Task.isCancelled else { break }
+                    guard event.directory.standardizedFileURL == folder.standardizedFileURL else { continue }
+                    scheduleDirectoryRefresh(for: folder, tabID: tab.id)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .rbwmFolderContentsChanged)) { notification in
+                guard let folder = notification.object as? URL else { return }
+                Task {
+                    await FileSystemChangeCoordinator.shared.publish(folder, source: "application operation")
+                }
             }
             .onDisappear { stopDirectoryWatching() }
     }
@@ -119,8 +135,10 @@ extension MainView {
     }
 
     private func startDirectoryWatching(_ folder: URL, tabID: UUID) {
-        directoryWatcher.start(watching: folder) { [self] in
-            Task { @MainActor [self] in scheduleDirectoryRefresh(for: folder, tabID: tabID) }
+        directoryWatcher.start(watching: folder) {
+            Task {
+                await FileSystemChangeCoordinator.shared.publish(folder, source: "filesystem watcher")
+            }
         }
         startDirectoryPolling(folder, tabID: tabID)
     }
@@ -146,7 +164,7 @@ extension MainView {
                 guard !Task.isCancelled else { return }
                 if let current, current != last {
                     last = current
-                    scheduleDirectoryRefresh(for: folder, tabID: tabID)
+                    await FileSystemChangeCoordinator.shared.publish(folder, source: "adaptive fingerprint")
                 }
             }
         }

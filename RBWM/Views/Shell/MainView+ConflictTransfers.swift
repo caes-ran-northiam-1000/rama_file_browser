@@ -91,6 +91,22 @@ struct TransferExecutionRequest {
     let onSuccess: (([URL]) -> Void)?
 }
 
+@MainActor
+private final class TransferCompletionState {
+    var completedMoves: [URL] = []
+}
+
+private struct PreparedTransferExecution {
+    let request: TransferExecutionRequest
+    let batch: PreparedConflictTransferBatch
+    let completion: TransferCompletionState
+}
+
+private struct FolderColorUndoState {
+    let roots: [URL]
+    let previousColors: [String: FolderColor]?
+}
+
 private struct ReviewedCopyContext {
     let item: ConflictTransferWorkItem
     let durableItem: DurableCopyItem?
@@ -163,45 +179,73 @@ extension MainView {
             return
         }
 
-        let prepared = await prepareConflictTransferBatch(workItems, isCopy: request.isCopy)
-        var completedMoves: [URL] = []
-        let result = await fileOperationCenter.runBatchWithByteProgress(
-            title: request.isCopy
-                ? "Copying items to \(request.folder.lastPathComponent)"
+        let batch = await prepareConflictTransferBatch(workItems, isCopy: request.isCopy)
+        let context = PreparedTransferExecution(
+            request: request,
+            batch: batch,
+            completion: TransferCompletionState()
+        )
+        let result = await runPreparedTransfer(context)
+        if let message = result.errorMessage { showErrorMessage(message) }
+    }
+
+    private func runPreparedTransfer(_ context: PreparedTransferExecution) async -> FileOperationProgress {
+        await fileOperationCenter.runBatchWithByteProgress(
+            title: context.request.isCopy
+                ? "Copying items to \(context.request.folder.lastPathComponent)"
                 : "Moving items",
-            items: prepared.workItems.map(\.source),
-            bytesTotal: prepared.bytesTotal,
+            items: context.batch.workItems.map(\.source),
+            bytesTotal: context.batch.bytesTotal,
             retryFailedItems: false
         ) { url, reportBytes in
-            guard let item = prepared.itemByPath[url.standardizedFileURL.path] else {
-                throw FileOperationError.failed("The transfer queue lost its planned item.")
-            }
-            if request.isCopy {
-                try await performReviewedCopy(
-                    ReviewedCopyContext(
-                        item: item,
-                        durableItem: prepared.durableCopyItemsByPath[url.standardizedFileURL.path],
-                        durableJob: prepared.durableCopyJob,
-                        tabID: request.tab.id,
-                        folder: request.folder
-                    ),
-                    reportBytes: reportBytes
-                )
-            } else {
-                let undo = try await transferOneItem(
-                    item.source,
-                    into: item.destinationFolder,
-                    resolution: item.resolution,
-                    conflict: item.conflict,
-                    onBytesCopied: reportBytes
-                )
-                await registerUndoBatch([undo], action: "Move")
-                completedMoves.append(item.source)
-                await finishTransfer([item.source], into: request.folder, in: request.tab, onSuccess: nil)
-                request.onSuccess?(completedMoves + request.alreadyInDestination)
-            }
+            try await self.performPreparedTransferItem(
+                url,
+                context: context,
+                reportBytes: reportBytes
+            )
         }
-        if let message = result.errorMessage { showErrorMessage(message) }
+    }
+
+    private func performPreparedTransferItem(
+        _ url: URL,
+        context: PreparedTransferExecution,
+        reportBytes: @escaping @Sendable (Int64) -> Void
+    ) async throws {
+        guard let item = context.batch.itemByPath[url.standardizedFileURL.path] else {
+            throw FileOperationError.failed("The transfer queue lost its planned item.")
+        }
+        if context.request.isCopy {
+            try await performReviewedCopy(
+                ReviewedCopyContext(
+                    item: item,
+                    durableItem: context.batch.durableCopyItemsByPath[url.standardizedFileURL.path],
+                    durableJob: context.batch.durableCopyJob,
+                    tabID: context.request.tab.id,
+                    folder: context.request.folder
+                ),
+                reportBytes: reportBytes
+            )
+            return
+        }
+
+        let undo = try await transferOneItem(
+            item.source,
+            into: item.destinationFolder,
+            resolution: item.resolution,
+            conflict: item.conflict,
+            onBytesCopied: reportBytes
+        )
+        await registerUndoBatch([undo], action: "Move")
+        context.completion.completedMoves.append(item.source)
+        await finishTransfer(
+            [item.source],
+            into: context.request.folder,
+            in: context.request.tab,
+            onSuccess: nil
+        )
+        context.request.onSuccess?(
+            context.completion.completedMoves + context.request.alreadyInDestination
+        )
     }
 
     private func prepareConflictTransferBatch(
@@ -360,12 +404,48 @@ extension MainView {
         onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
     ) async throws -> UndoableOperation {
         let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
-        let replacedDestination = folder.appendingPathComponent(url.lastPathComponent)
-        let colorRoots = resolution == .replace ? [url, replacedDestination] : []
-        let previousColors = resolution == .replace
-            ? FolderColorStore.shared.snapshotSubtrees(at: colorRoots)
+        let colorState = makeFolderColorUndoState(for: url, into: folder, resolution: resolution)
+        let (destination, fileUndo) = try await executeFileTransfer(
+            url,
+            into: folder,
+            resolution: resolution,
+            conflict: conflict,
+            onBytesCopied: onBytesCopied
+        )
+        let fileAndCommentsUndo = try await folderMoveUndo(
+            fileUndo,
+            sourceCommentsURL: sourceCommentsURL,
+            destination: destination
+        )
+        return finishFolderMoveUndo(
+            fileAndCommentsUndo,
+            source: url,
+            destination: destination,
+            colorState: colorState
+        )
+    }
+
+    private func makeFolderColorUndoState(
+        for source: URL,
+        into folder: URL,
+        resolution: FileConflictResolution
+    ) -> FolderColorUndoState {
+        let replacedDestination = folder.appendingPathComponent(source.lastPathComponent)
+        let roots = resolution == .replace ? [source, replacedDestination] : []
+        let colors = resolution == .replace
+            ? FolderColorStore.shared.snapshotSubtrees(at: roots)
             : nil
-        let (destination, fileUndo) = try await Task.detached {
+        return FolderColorUndoState(roots: roots, previousColors: colors)
+    }
+
+    private func executeFileTransfer(
+        _ url: URL,
+        into folder: URL,
+        resolution: FileConflictResolution,
+        conflict: FileConflict?,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void
+    ) async throws -> (URL, UndoableOperation) {
+        try await Task.detached {
             if resolution == .replace {
                 guard let conflict,
                       let sourceIdentity = conflict.sourceIdentity,
@@ -388,23 +468,30 @@ extension MainView {
                 )
             }
             return try FileOperations().transferUndoable(
-                url, into: folder, copy: false, onBytesCopied: onBytesCopied
+                url,
+                into: folder,
+                copy: false,
+                onBytesCopied: onBytesCopied
             )
         }.value
-        let fileAndCommentsUndo = try await folderMoveUndo(
-            fileUndo,
-            sourceCommentsURL: sourceCommentsURL,
-            destination: destination
-        )
-        let colorMoves = [FolderColorPathMove(source: url, destination: destination)]
-        FolderColorStore.shared.remapSubtrees(colorMoves)
+    }
+
+    private func finishFolderMoveUndo(
+        _ fileAndCommentsUndo: UndoableOperation,
+        source: URL,
+        destination: URL,
+        colorState: FolderColorUndoState
+    ) -> UndoableOperation {
+        let moves = [FolderColorPathMove(source: source, destination: destination)]
+        FolderColorStore.shared.remapSubtrees(moves)
         let colorUndo: UndoableOperation
-        if let previousColors {
+        if let previousColors = colorState.previousColors {
             colorUndo = FolderColorStore.shared.subtreeRestorationUndoCommand(
-                at: colorRoots, restoring: previousColors
+                at: colorState.roots,
+                restoring: previousColors
             )
         } else {
-            colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
+            colorUndo = FolderColorStore.shared.remapUndoCommand(moves: moves)
         }
         return UndoableOperation.grouped(
             label: fileAndCommentsUndo.label,

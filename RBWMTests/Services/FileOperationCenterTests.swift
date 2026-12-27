@@ -292,4 +292,20 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertEqual(center.retryableFailedItemCount, 0)
     }
 
+
+    func testByteProgressBatchCanDisableAutomaticRetry() async {
+        let center = FileOperationCenter()
+        let item = URL(fileURLWithPath: "/tmp/retry-disabled")
+        _ = await center.runBatchWithByteProgress(
+            title: "Recovery copy",
+            items: [item],
+            bytesTotal: 10,
+            retryFailedItems: false
+        ) { _, _ in
+            throw FileOperationError.failed("ambiguous result")
+        }
+
+        XCTAssertEqual(center.retryableFailedItemCount, 0)
+    }
+
 }

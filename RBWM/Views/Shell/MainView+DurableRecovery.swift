@@ -99,10 +99,21 @@ extension MainView {
         let result = await fileOperationCenter.runBatchWithByteProgress(
             title: "Resuming interrupted copy",
             items: urls,
-            bytesTotal: bytesTotal
+            bytesTotal: bytesTotal,
+            retryFailedItems: false
         ) { url, reportBytes in
             guard let item = byPath[url.standardizedFileURL.path] else {
                 throw DurableOperationError.unsupportedOperation
+            }
+            let identitiesBeforeCopyMatch = await Task.detached(priority: .utility) {
+                item.item.sourceIdentity.matches(item.source.url)
+                    && item.item.destinationFolderIdentity.matches(item.destination.url)
+            }.value
+            guard identitiesBeforeCopyMatch else {
+                try? await DurableOperationStore.shared.markItemNeedsReview(
+                    jobID: job.id, itemID: item.item.id
+                )
+                throw DurableOperationError.sourceChanged
             }
             try await DurableOperationStore.shared.markItemInProgress(jobID: job.id, itemID: item.item.id)
             do {
@@ -127,6 +138,18 @@ extension MainView {
                         itemID: item.item.id
                     )
                     throw DurableOperationError.unsupportedOperation
+                }
+
+                let identitiesAfterCopyMatch = await Task.detached(priority: .utility) {
+                    item.item.sourceIdentity.matches(item.source.url)
+                        && item.item.destinationFolderIdentity.matches(item.destination.url)
+                }.value
+                guard identitiesAfterCopyMatch else {
+                    try? await DurableOperationStore.shared.markItemNeedsReview(
+                        jobID: job.id,
+                        itemID: item.item.id
+                    )
+                    throw DurableOperationError.sourceChanged
                 }
 
                 do {

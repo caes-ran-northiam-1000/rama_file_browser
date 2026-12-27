@@ -875,7 +875,8 @@ extension MainView {
         let result = await fileOperationCenter.runBatchWithByteProgress(
             title: isCopy ? "Copying items to \(folder.lastPathComponent)" : "Moving items",
             items: workItems.map(\.source),
-            bytesTotal: bytesTotal
+            bytesTotal: bytesTotal,
+            retryFailedItems: durableCopyJob == nil
         ) { url, reportBytes in
             guard let item = itemByPath[url.standardizedFileURL.path] else {
                 throw FileOperationError.failed("The transfer queue lost its planned item.")
@@ -937,6 +938,19 @@ extension MainView {
                             )
                         }
                         throw DurableOperationError.unsupportedOperation
+                    }
+
+                    if let durableItem, let durableCopyJob {
+                        let identitiesStillMatch = await Task.detached(priority: .utility) {
+                            durableItem.sourceIdentity.matches(item.source)
+                                && durableItem.destinationFolderIdentity.matches(item.destinationFolder)
+                        }.value
+                        guard identitiesStillMatch else {
+                            try? await DurableOperationStore.shared.markItemNeedsReview(
+                                jobID: durableCopyJob.id, itemID: durableItem.id
+                            )
+                            throw DurableOperationError.sourceChanged
+                        }
                     }
 
                     if let durableItem, let durableCopyJob {

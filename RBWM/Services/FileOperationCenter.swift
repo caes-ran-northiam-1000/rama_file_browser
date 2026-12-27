@@ -27,6 +27,8 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
 
     var fractionCompleted: Double {
         if state == .preparing { return 0 }
+        if state == .completed { return 1 }
+        if case .completedWithErrors = state { return 1 }
         if bytesTotal > 0 {
             return min(1, Double(max(0, bytesProcessed)) / Double(bytesTotal))
         }
@@ -70,6 +72,7 @@ final class FileOperationCenter {
     @ObservationIgnored private var pauseRequested = false
     @ObservationIgnored private var resumeWaiter: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var retryBatch: RetryBatch?
+    @ObservationIgnored private var lastHistoryCheckpointAt = Date.distantPast
 
     var retryableFailedItemCount: Int { retryBatch?.items.count ?? 0 }
 
@@ -217,6 +220,7 @@ final class FileOperationCenter {
     ) async -> FileOperationProgress {
         let id = UUID()
         let startedAt = Date()
+        if !title.hasPrefix("Retrying ") { retryBatch = nil }
         cancellationRequested = false
         pauseRequested = false
         resumeWaiter = nil
@@ -257,8 +261,11 @@ final class FileOperationCenter {
         if outcome.failedItems.isEmpty {
             if title.hasPrefix("Retrying ") { retryBatch = nil }
         } else if let byteOperation {
+            let retryTitle = title.hasPrefix("Retrying ")
+                ? String(title.dropFirst("Retrying ".count))
+                : title
             retryBatch = RetryBatch(
-                title: title,
+                title: retryTitle,
                 items: outcome.failedItems,
                 operation: operation,
                 byteOperation: byteOperation
@@ -471,6 +478,16 @@ final class FileOperationCenter {
 
     private func persistProgress() {
         guard let progress else { return }
+        let isTerminal: Bool
+        switch progress.state {
+        case .completed, .cancelled, .cancelledWithErrors, .completedWithErrors:
+            isTerminal = true
+        default:
+            isTerminal = false
+        }
+        let now = Date()
+        guard isTerminal || now.timeIntervalSince(lastHistoryCheckpointAt) >= 0.5 else { return }
+        lastHistoryCheckpointAt = now
         Task {
             try? await OperationHistoryStore.shared.record(progress)
         }

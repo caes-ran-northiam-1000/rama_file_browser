@@ -29,7 +29,12 @@ private final class CopyfileProgressContext: @unchecked Sendable {
     private let onBytesCopied: @Sendable (Int64) -> Void
     private let lock = NSLock()
     private var copiedBySource: [String: Int64] = [:]
+    private var pendingBytes: Int64 = 0
+    private var lastEmission = DispatchTime.now().uptimeNanoseconds
     private var callbackErrorCode: Int32?
+
+    private let emissionThreshold: Int64 = 1_048_576
+    private let emissionIntervalNanoseconds: UInt64 = 100_000_000
 
     init(onBytesCopied: @escaping @Sendable (Int64) -> Void) {
         self.onBytesCopied = onBytesCopied
@@ -43,8 +48,31 @@ private final class CopyfileProgressContext: @unchecked Sendable {
             ? cumulativeBytes - previous
             : cumulativeBytes
         copiedBySource[sourcePath] = cumulativeBytes
+        pendingBytes = pendingBytes > Int64.max - delta
+            ? Int64.max
+            : pendingBytes + delta
+
+        let now = DispatchTime.now().uptimeNanoseconds
+        let shouldEmit = pendingBytes >= emissionThreshold
+            || now - lastEmission >= emissionIntervalNanoseconds
+        let emitted = shouldEmit ? pendingBytes : 0
+        if shouldEmit {
+            pendingBytes = 0
+            lastEmission = now
+        }
         lock.unlock()
-        if delta > 0 { onBytesCopied(delta) }
+
+        if emitted > 0 { onBytesCopied(emitted) }
+    }
+
+    /// Flushes the final partial chunk so the reported count never loses buffered bytes.
+    func flush() {
+        lock.lock()
+        let emitted = pendingBytes
+        pendingBytes = 0
+        lastEmission = DispatchTime.now().uptimeNanoseconds
+        lock.unlock()
+        if emitted > 0 { onBytesCopied(emitted) }
     }
 
     func recordCallbackError(_ code: Int32) {
@@ -923,6 +951,7 @@ struct FileOperations: Sendable {
                 copyfile(sourcePath, destinationPath, state, flags)
             }
         }
+        context.flush()
         guard result == 0 else {
             let systemError = errno
             let code = systemError == ECANCELED

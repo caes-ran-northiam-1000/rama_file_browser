@@ -1,0 +1,153 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+@MainActor
+extension MainView {
+    func loadDurableOperationRecovery(showPrompt: Bool) async {
+        do {
+            let jobs = try await DurableOperationStore.shared.recoverableCopyJobs()
+            let undoEntries = try await DurableOperationStore.shared.allUndoEntries()
+            durableRecoveryJobs = jobs
+            durableUndoEntries = undoEntries
+            guard showPrompt, !jobs.isEmpty || !undoEntries.isEmpty else { return }
+            if await DurableOperationStore.shared.claimRecoveryPresentation() {
+                isDurableRecoveryPresented = true
+            }
+        } catch {
+            showErrorMessage("Saved operation recovery data could not be loaded: \(error.localizedDescription)")
+        }
+    }
+
+    func closeDurableRecovery() {
+        isDurableRecoveryPresented = false
+    }
+
+    func dismissDurableCopyJob(_ id: UUID) {
+        Task {
+            do {
+                try await DurableOperationStore.shared.dismissCopyJob(id)
+                await loadDurableOperationRecovery(showPrompt: false)
+            } catch {
+                showErrorMessage(error.localizedDescription)
+            }
+        }
+    }
+
+    func resumeDurableCopyJob(_ job: DurableCopyJob) {
+        isDurableRecoveryPresented = false
+        Task {
+            await performDurableCopyResume(job)
+        }
+    }
+
+    private func performDurableCopyResume(_ job: DurableCopyJob) async {
+        let resumableItems = job.items.filter { $0.state == .pending }
+        guard !resumableItems.isEmpty else {
+            await loadDurableOperationRecovery(showPrompt: false)
+            return
+        }
+
+        let prepared: [(item: DurableCopyItem, source: ResolvedFileAccess, destination: ResolvedFileAccess)]
+        do {
+            prepared = try await Task.detached(priority: .userInitiated) {
+                var values: [(DurableCopyItem, ResolvedFileAccess, ResolvedFileAccess)] = []
+                for item in resumableItems {
+                    let source = try item.sourceBookmark.resolve()
+                    let destination = try item.destinationFolderBookmark.resolve()
+                    guard item.sourceIdentity.matches(source.url) else {
+                        throw DurableOperationError.sourceChanged
+                    }
+                    guard item.destinationFolderIdentity.matches(destination.url) else {
+                        throw DurableOperationError.destinationChanged
+                    }
+                    values.append((item, source, destination))
+                }
+                return values
+            }.value
+        } catch {
+            showErrorMessage("The saved copy cannot be resumed safely: \(error.localizedDescription)")
+            await loadDurableOperationRecovery(showPrompt: false)
+            return
+        }
+
+        let urls = prepared.map { $0.source.url }
+        let estimates = await FileTransferEstimator.estimateBytes(for: urls)
+        let bytesTotal = estimates.values.reduce(Int64(0)) { total, value in
+            total > Int64.max - value ? Int64.max : total + value
+        }
+        let byPath = Dictionary(
+            uniqueKeysWithValues: prepared.map { ($0.source.url.standardizedFileURL.path, $0) }
+        )
+
+        let result = await fileOperationCenter.runBatchWithByteProgress(
+            title: "Resuming interrupted copy",
+            items: urls,
+            bytesTotal: bytesTotal
+        ) { url, reportBytes in
+            guard let item = byPath[url.standardizedFileURL.path] else {
+                throw DurableOperationError.unsupportedOperation
+            }
+            try await DurableOperationStore.shared.markItemInProgress(jobID: job.id, itemID: item.item.id)
+            do {
+                let (outputURL, undoOperation) = try await Task.detached(priority: .userInitiated) {
+                    try FileOperations().transferUndoable(
+                        item.source.url,
+                        into: item.destination.url,
+                        copy: true,
+                        onBytesCopied: reportBytes
+                    )
+                }.value
+                do {
+                    try await DurableOperationStore.shared.markItemCompleted(
+                        jobID: job.id,
+                        itemID: item.item.id,
+                        outputURL: outputURL
+                    )
+                } catch {
+                    // Publication succeeded but its durable completion checkpoint did not.
+                    // Preserve the output and require review instead of replaying it.
+                    try? await DurableOperationStore.shared.markItemNeedsReview(
+                        jobID: job.id,
+                        itemID: item.item.id
+                    )
+                    throw error
+                }
+                FileUndoCoordinator.shared.register(
+                    undoOperation,
+                    with: FileUndoCoordinator.shared.applicationUndoManager
+                )
+                NotificationCenter.default.post(
+                    name: .rbwmFolderContentsChanged,
+                    object: item.destination.url
+                )
+            } catch {
+                try? await DurableOperationStore.shared.markItemNeedsReview(
+                    jobID: job.id,
+                    itemID: item.item.id
+                )
+                throw error
+            }
+        }
+
+        if let message = result.errorMessage {
+            showErrorMessage(message)
+        }
+        await loadDurableOperationRecovery(showPrompt: false)
+        if !durableRecoveryJobs.isEmpty || !durableUndoEntries.isEmpty {
+            isDurableRecoveryPresented = true
+        }
+    }
+
+    func applyPersistentUndoEntry(_ entry: DurableUndoEntry) {
+        Task {
+            do {
+                try await DurableOperationStore.shared.applyPersistentUndo(entry.id)
+                await loadDurableOperationRecovery(showPrompt: false)
+            } catch {
+                showErrorMessage("The saved \(entry.direction == .undo ? "undo" : "redo") could not be applied: \(error.localizedDescription)")
+                await loadDurableOperationRecovery(showPrompt: false)
+            }
+        }
+    }
+}

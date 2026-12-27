@@ -106,26 +106,11 @@ struct FolderComparisonService: Sendable {
                 root: right, includeContentHashes: includeContentHashes, entryLimit: entryLimit
             )
             let paths = Set(leftManifest.entries.keys).union(rightManifest.entries.keys).sorted()
-            let entries = paths.compactMap { path -> FolderComparisonEntry? in
-                let leftEntry = leftManifest.entries[path]
-                let rightEntry = rightManifest.entries[path]
-                let status: FolderComparisonStatus
-                if leftEntry == nil {
-                    status = .rightOnly
-                } else if rightEntry == nil {
-                    status = .leftOnly
-                } else if Self.equivalent(leftEntry!, rightEntry!) {
-                    status = .identical
-                } else {
-                    status = .different
-                }
-                return FolderComparisonEntry(
-                    relativePath: path,
-                    status: status,
-                    leftURL: leftEntry?.url,
-                    rightURL: rightEntry?.url,
-                    leftSize: leftEntry?.size,
-                    rightSize: rightEntry?.size
+            let entries = paths.compactMap { path in
+                Self.comparisonEntry(
+                    path: path,
+                    left: leftManifest.entries[path],
+                    right: rightManifest.entries[path]
                 )
             }
             return FolderComparisonResult(
@@ -142,68 +127,109 @@ struct FolderComparisonService: Sendable {
         }
     }
 
+    private static func comparisonEntry(
+        path: String,
+        left: ManifestEntry?,
+        right: ManifestEntry?
+    ) -> FolderComparisonEntry? {
+        let status: FolderComparisonStatus
+        switch (left, right) {
+        case (.none, .none):
+            return nil
+        case (.none, .some):
+            status = .rightOnly
+        case (.some, .none):
+            status = .leftOnly
+        case (.some(let leftValue), .some(let rightValue)):
+            status = equivalent(leftValue, rightValue) ? .identical : .different
+        }
+        return FolderComparisonEntry(
+            relativePath: path,
+            status: status,
+            leftURL: left?.url,
+            rightURL: right?.url,
+            leftSize: left?.size,
+            rightSize: right?.size
+        )
+    }
+
     static func synchronizationPlan(
         from comparison: FolderComparisonResult,
         direction: FolderComparisonDirection
     ) -> FolderSynchronizationPlan {
         var actions: [FolderSyncAction] = []
         var conflicts: [FolderSyncConflict] = []
-
         for entry in comparison.entries {
-            switch entry.status {
-            case .identical:
-                continue
-            case .different:
-                if let leftURL = entry.leftURL, let rightURL = entry.rightURL {
-                    conflicts.append(FolderSyncConflict(
-                        relativePath: entry.relativePath, leftURL: leftURL, rightURL: rightURL
-                    ))
-                }
-            case .leftOnly:
-                if direction == .leftToRight || direction == .twoWay,
-                   let source = entry.leftURL {
-                    actions.append(FolderSyncAction(
-                        relativePath: entry.relativePath,
-                        source: source,
-                        destination: comparison.rightRoot.appendingPathComponent(entry.relativePath),
-                        byteEstimate: entry.leftSize ?? 0
-                    ))
-                }
-            case .rightOnly:
-                if direction == .rightToLeft || direction == .twoWay,
-                   let source = entry.rightURL {
-                    actions.append(FolderSyncAction(
-                        relativePath: entry.relativePath,
-                        source: source,
-                        destination: comparison.leftRoot.appendingPathComponent(entry.relativePath),
-                        byteEstimate: entry.rightSize ?? 0
-                    ))
-                }
-            }
+            appendPlanEntry(
+                entry,
+                comparison: comparison,
+                direction: direction,
+                actions: &actions,
+                conflicts: &conflicts
+            )
         }
-
-        // Copy a missing directory once as a complete subtree; do not enqueue its descendants again.
-        actions.sort {
-            let leftDepth = $0.relativePath.split(separator: "/").count
-            let rightDepth = $1.relativePath.split(separator: "/").count
-            return leftDepth == rightDepth
-                ? $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending
-                : leftDepth < rightDepth
-        }
-        var roots: [FolderSyncAction] = []
-        for action in actions {
-            let covered = roots.contains {
-                action.relativePath.hasPrefix($0.relativePath + "/")
-            }
-            if !covered { roots.append(action) }
-        }
-
         return FolderSynchronizationPlan(
             direction: direction,
-            actions: roots,
+            actions: collapseCoveredDirectories(actions),
             conflicts: conflicts,
             destructiveChanges: []
         )
+    }
+
+    private static func appendPlanEntry(
+        _ entry: FolderComparisonEntry,
+        comparison: FolderComparisonResult,
+        direction: FolderComparisonDirection,
+        actions: inout [FolderSyncAction],
+        conflicts: inout [FolderSyncConflict]
+    ) {
+        switch entry.status {
+        case .identical:
+            break
+        case .different:
+            if let leftURL = entry.leftURL, let rightURL = entry.rightURL {
+                conflicts.append(FolderSyncConflict(
+                    relativePath: entry.relativePath,
+                    leftURL: leftURL,
+                    rightURL: rightURL
+                ))
+            }
+        case .leftOnly:
+            guard direction == .leftToRight || direction == .twoWay,
+                  let source = entry.leftURL else { return }
+            actions.append(FolderSyncAction(
+                relativePath: entry.relativePath,
+                source: source,
+                destination: comparison.rightRoot.appendingPathComponent(entry.relativePath),
+                byteEstimate: entry.leftSize ?? 0
+            ))
+        case .rightOnly:
+            guard direction == .rightToLeft || direction == .twoWay,
+                  let source = entry.rightURL else { return }
+            actions.append(FolderSyncAction(
+                relativePath: entry.relativePath,
+                source: source,
+                destination: comparison.leftRoot.appendingPathComponent(entry.relativePath),
+                byteEstimate: entry.rightSize ?? 0
+            ))
+        }
+    }
+
+    private static func collapseCoveredDirectories(_ actions: [FolderSyncAction]) -> [FolderSyncAction] {
+        let ordered = actions.sorted {
+            let leftDepth = $0.relativePath.split(separator: "/").count
+            let rightDepth = $1.relativePath.split(separator: "/").count
+            if leftDepth != rightDepth { return leftDepth < rightDepth }
+            return $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending
+        }
+        var roots: [FolderSyncAction] = []
+        for action in ordered {
+            let isCovered = roots.contains {
+                action.relativePath.hasPrefix($0.relativePath + "/")
+            }
+            if !isCovered { roots.append(action) }
+        }
+        return roots
     }
 
     func apply(_ plan: FolderSynchronizationPlan) throws -> [URL] {
@@ -236,11 +262,7 @@ struct FolderComparisonService: Sendable {
         includeContentHashes: Bool,
         entryLimit: Int
     ) throws -> Manifest {
-        var rootInfo = stat()
-        guard root.path.withCString({ lstat($0, &rootInfo) }) == 0,
-              rootInfo.st_mode & S_IFMT == S_IFDIR else {
-            throw FolderComparisonError.invalidRoot(root)
-        }
+        try validateRoot(root)
         var enumerationError = false
         guard let enumerator = FileManager.default.enumerator(
             at: root,
@@ -256,36 +278,67 @@ struct FolderComparisonService: Sendable {
         var truncated = false
         while let url = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
-            var info = stat()
-            guard url.path.withCString({ lstat($0, &info) }) == 0 else { continue }
-            let kind = info.st_mode & S_IFMT
-            let isDirectory = kind == S_IFDIR
-            let isSymlink = kind == S_IFLNK
-            guard isDirectory || isSymlink || kind == S_IFREG else { continue }
-            if isSymlink { enumerator.skipDescendants() }
-            let fullPath = url.standardizedFileURL.path
-            guard fullPath.hasPrefix(rootPath == "/" ? "/" : rootPath + "/") else { continue }
-            let relative = String(fullPath.dropFirst(rootPath == "/" ? 1 : rootPath.count + 1))
-            guard !relative.isEmpty else { continue }
+            guard let value = manifestEntry(
+                at: url,
+                rootPath: rootPath,
+                includeContentHashes: includeContentHashes,
+                enumerator: enumerator
+            ) else { continue }
             if entries.count >= max(1, entryLimit) {
                 truncated = true
                 break
             }
-            let modified = Date(
-                timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
-                    + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
-            )
-            let size = isDirectory ? 0 : max(0, Int64(info.st_size))
-            let digest = includeContentHashes && kind == S_IFREG ? hashFile(url) : nil
-            entries[relative] = ManifestEntry(
-                url: url, isDirectory: isDirectory, isSymlink: isSymlink,
-                size: size, modified: modified, digest: digest
-            )
+            entries[value.relativePath] = value.entry
         }
         guard !enumerationError || !entries.isEmpty else {
             throw FolderComparisonError.unavailable(root)
         }
         return Manifest(entries: entries, truncated: truncated)
+    }
+
+    private static func validateRoot(_ root: URL) throws {
+        var rootInfo = stat()
+        guard root.path.withCString({ lstat($0, &rootInfo) }) == 0,
+              rootInfo.st_mode & S_IFMT == S_IFDIR else {
+            throw FolderComparisonError.invalidRoot(root)
+        }
+    }
+
+    private static func manifestEntry(
+        at url: URL,
+        rootPath: String,
+        includeContentHashes: Bool,
+        enumerator: FileManager.DirectoryEnumerator
+    ) -> (relativePath: String, entry: ManifestEntry)? {
+        var info = stat()
+        guard url.path.withCString({ lstat($0, &info) }) == 0 else { return nil }
+        let kind = info.st_mode & S_IFMT
+        let isDirectory = kind == S_IFDIR
+        let isSymlink = kind == S_IFLNK
+        guard isDirectory || isSymlink || kind == S_IFREG else { return nil }
+        if isSymlink { enumerator.skipDescendants() }
+
+        let fullPath = url.standardizedFileURL.path
+        let rootPrefix = rootPath == "/" ? "/" : rootPath + "/"
+        guard fullPath.hasPrefix(rootPrefix) else { return nil }
+        let relative = String(fullPath.dropFirst(rootPrefix.count))
+        guard !relative.isEmpty else { return nil }
+
+        let modified = Date(
+            timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
+                + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
+        )
+        let size = isDirectory ? 0 : max(0, Int64(info.st_size))
+        let digest = includeContentHashes && kind == S_IFREG ? hashFile(url) : nil
+        let entry = ManifestEntry(
+            url: url,
+            isDirectory: isDirectory,
+            isSymlink: isSymlink,
+            size: size,
+            modified: modified,
+            digest: digest
+        )
+        return (relative, entry)
     }
 
     private static func equivalent(_ lhs: ManifestEntry, _ rhs: ManifestEntry) -> Bool {

@@ -238,8 +238,8 @@ final class WindowModelTests: XCTestCase {
 
 
     func testDualPaneRestoresBothLocationsAndActivePane() throws {
-        let sessionID = "dual-pane-\\(UUID().uuidString)"
-        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+        let sessionID = "dual-pane-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
 
         let window = makeWindow(sessionID: sessionID)
         let primary = window.activeTab
@@ -265,8 +265,8 @@ final class WindowModelTests: XCTestCase {
     }
 
     func testDisablingDualPaneReturnsFocusToPrimary() {
-        let sessionID = "dual-pane-disable-\\(UUID().uuidString)"
-        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+        let sessionID = "dual-pane-disable-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
 
         let window = makeWindow(sessionID: sessionID)
         window.setDualPaneEnabled(true)
@@ -280,8 +280,8 @@ final class WindowModelTests: XCTestCase {
     }
 
     func testWorkspaceSnapshotPreservesBothPaneLocations() throws {
-        let sessionID = "dual-workspace-\\(UUID().uuidString)"
-        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\\(sessionID)") }
+        let sessionID = "dual-workspace-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
 
         let window = makeWindow(sessionID: sessionID)
         window.activeTab.navigate(to: .folder(URL(fileURLWithPath: "/tmp/a")))
@@ -291,7 +291,7 @@ final class WindowModelTests: XCTestCase {
         window.focusPane(.secondary)
 
         let workspace = window.makeWorkspaceSnapshot(named: "Two folders")
-        let fresh = makeWindow(sessionID: "fresh-\\(UUID().uuidString)")
+        let fresh = makeWindow(sessionID: "fresh-\(UUID().uuidString)")
         fresh.restoreWorkspace(workspace)
 
         XCTAssertTrue(fresh.isDualPaneEnabled)

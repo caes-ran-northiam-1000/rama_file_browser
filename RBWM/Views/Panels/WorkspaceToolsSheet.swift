@@ -382,11 +382,17 @@ struct WorkspaceToolsSheet: View {
 
     @MainActor
     private func refreshSavedData() async {
-        do { smartFolders = try await SmartFolderStore.shared.all() }
-        catch { smartFolderError = error.localizedDescription }
+        do {
+            smartFolders = try await SmartFolderStore.shared.all()
+        } catch {
+            smartFolderError = error.localizedDescription
+        }
         await refreshHistory()
-        do { profile = try await ViewProfileStore.shared.profile(for: rootURL) }
-        catch { profileMessage = error.localizedDescription }
+        do {
+            profile = try await ViewProfileStore.shared.profile(for: rootURL)
+        } catch {
+            profileMessage = error.localizedDescription
+        }
     }
 
     @MainActor
@@ -494,8 +500,11 @@ struct WorkspaceToolsSheet: View {
 
     @MainActor
     private func refreshHistory() async {
-        do { history = try await OperationHistoryStore.shared.recentRecords() }
-        catch { historyError = error.localizedDescription }
+        do {
+            history = try await OperationHistoryStore.shared.recentRecords()
+        } catch {
+            historyError = error.localizedDescription
+        }
     }
 
     @MainActor

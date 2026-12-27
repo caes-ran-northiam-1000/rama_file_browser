@@ -97,6 +97,11 @@ final class FileOperationCenter {
         refreshQueuedTitles()
     }
 
+    private struct BatchPreparation {
+        let byteEstimates: [URL: Int64]
+        let bytesTotal: Int64
+    }
+
     private func executeBatch(
         title: String,
         items: [URL],
@@ -111,63 +116,131 @@ final class FileOperationCenter {
         cancellationRequested = false
         pauseRequested = false
         resumeWaiter = nil
-        progress = FileOperationProgress(
-            id: id, title: title, completed: 0, processed: 0, total: items.count,
-            state: .preparing, startedAt: startedAt
-        )
-        persistProgress()
 
-        // Directory sizing runs away from the main actor and does not follow symlinks.
-        let byteEstimates = await FileTransferEstimator.estimateBytes(for: items)
-        let bytesTotal = byteEstimates.values.reduce(Int64(0)) { total, value in
-            let (sum, overflow) = total.addingReportingOverflow(value)
-            return overflow ? Int64.max : sum
-        }
-        progress = FileOperationProgress(
-            id: id, title: title, completed: 0, processed: 0, total: items.count,
-            state: .running, bytesProcessed: 0, bytesTotal: bytesTotal, startedAt: startedAt
+        let preparation = await prepareBatch(
+            id: id,
+            title: title,
+            items: items,
+            startedAt: startedAt
         )
-        persistProgress()
-
         for item in items {
             await waitUntilResumed()
             if cancellationRequested { break }
             do {
                 try await operation(item)
                 completed += 1
-                let (nextBytes, overflow) = bytesProcessed.addingReportingOverflow(byteEstimates[item] ?? 0)
-                bytesProcessed = overflow ? Int64.max : nextBytes
+                bytesProcessed = saturatedAdd(bytesProcessed, preparation.byteEstimates[item] ?? 0)
             } catch {
                 failures.append("\(item.lastPathComponent): \(error.localizedDescription)")
             }
             processed += 1
-            let currentState: FileOperationState = cancellationRequested
-                ? .cancelling
-                : pauseRequested ? .paused : .running
-            progress = FileOperationProgress(
-                id: id, title: title, completed: completed, processed: processed, total: items.count,
-                state: currentState, bytesProcessed: bytesProcessed, bytesTotal: bytesTotal, startedAt: startedAt
+            publishProgress(
+                id: id,
+                title: title,
+                completed: completed,
+                processed: processed,
+                total: items.count,
+                state: currentOperationState,
+                bytesProcessed: bytesProcessed,
+                bytesTotal: preparation.bytesTotal,
+                startedAt: startedAt
             )
-            persistProgress()
         }
 
-        let finalState: FileOperationState
-        if cancellationRequested && processed < items.count {
-            finalState = failures.isEmpty
-                ? .cancelled
-                : .cancelledWithErrors(failures.joined(separator: "\n"))
-        } else if failures.isEmpty {
-            finalState = .completed
-        } else {
-            finalState = .completedWithErrors(failures.joined(separator: "\n"))
-        }
         let result = FileOperationProgress(
-            id: id, title: title, completed: completed, processed: processed, total: items.count,
-            state: finalState, bytesProcessed: bytesProcessed, bytesTotal: bytesTotal, startedAt: startedAt
+            id: id,
+            title: title,
+            completed: completed,
+            processed: processed,
+            total: items.count,
+            state: completionState(processed: processed, total: items.count, failures: failures),
+            bytesProcessed: bytesProcessed,
+            bytesTotal: preparation.bytesTotal,
+            startedAt: startedAt
         )
         progress = result
         persistProgress()
         return result
+    }
+
+    private var currentOperationState: FileOperationState {
+        if cancellationRequested { return .cancelling }
+        return pauseRequested ? .paused : .running
+    }
+
+    private func prepareBatch(
+        id: UUID,
+        title: String,
+        items: [URL],
+        startedAt: Date
+    ) async -> BatchPreparation {
+        publishProgress(
+            id: id,
+            title: title,
+            completed: 0,
+            processed: 0,
+            total: items.count,
+            state: .preparing,
+            bytesProcessed: 0,
+            bytesTotal: 0,
+            startedAt: startedAt
+        )
+        // Directory sizing runs away from the main actor and does not follow symlinks.
+        let estimates = await FileTransferEstimator.estimateBytes(for: items)
+        let total = estimates.values.reduce(Int64(0)) { saturatedAdd($0, $1) }
+        publishProgress(
+            id: id,
+            title: title,
+            completed: 0,
+            processed: 0,
+            total: items.count,
+            state: .running,
+            bytesProcessed: 0,
+            bytesTotal: total,
+            startedAt: startedAt
+        )
+        return BatchPreparation(byteEstimates: estimates, bytesTotal: total)
+    }
+
+    private func publishProgress(
+        id: UUID,
+        title: String,
+        completed: Int,
+        processed: Int,
+        total: Int,
+        state: FileOperationState,
+        bytesProcessed: Int64,
+        bytesTotal: Int64,
+        startedAt: Date
+    ) {
+        progress = FileOperationProgress(
+            id: id,
+            title: title,
+            completed: completed,
+            processed: processed,
+            total: total,
+            state: state,
+            bytesProcessed: bytesProcessed,
+            bytesTotal: bytesTotal,
+            startedAt: startedAt
+        )
+        persistProgress()
+    }
+
+    private func completionState(processed: Int, total: Int, failures: [String]) -> FileOperationState {
+        if cancellationRequested && processed < total {
+            return failures.isEmpty
+                ? .cancelled
+                : .cancelledWithErrors(failures.joined(separator: "\n"))
+        }
+        return failures.isEmpty
+            ? .completed
+            : .completedWithErrors(failures.joined(separator: "\n"))
+    }
+
+    private func saturatedAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+        let (sum, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? Int64.max : sum
     }
 
     private func waitUntilResumed() async {

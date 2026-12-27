@@ -605,6 +605,7 @@ extension MainView {
 
 
     func copyItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
+        guard sourceTab.id != destinationTab.id else { return }
         guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
             showErrorMessage("Choose a local folder in the destination pane first.")
             return
@@ -630,7 +631,7 @@ extension MainView {
                 if let message = result.errorMessage { showErrorMessage(message) }
                 return
             }
-            recordActivity(.copy, copied.map(\\.lastPathComponent).joined(separator: ", "), at: destinationFolder)
+            recordActivity(.copy, copied.map(\.lastPathComponent).joined(separator: ", "), at: destinationFolder)
             postFolderContentsChanged(destinationFolder)
             await refreshTab(id: destinationTab.id)
             if let message = result.errorMessage { showErrorMessage(message) }
@@ -638,6 +639,7 @@ extension MainView {
     }
 
     func moveItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
+        guard sourceTab.id != destinationTab.id else { return }
         guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
             showErrorMessage("Choose a local folder in the destination pane first.")
             return

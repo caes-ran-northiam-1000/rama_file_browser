@@ -60,11 +60,10 @@ enum DuplicateCleanupService {
                 }
             }
             guard let keep = ordered.first else { return nil }
-            let removals = ordered.dropFirst().compactMap { candidate -> DuplicateCleanupRemoval? in
-                guard let identity = FileOperations.identity(of: candidate.url) else { return nil }
-                return DuplicateCleanupRemoval(
+            let removals = ordered.dropFirst().map { candidate in
+                DuplicateCleanupRemoval(
                     url: candidate.url,
-                    expectedIdentity: identity,
+                    expectedIdentity: candidate.identity,
                     expectedDigest: group.digest,
                     expectedSize: candidate.size
                 )

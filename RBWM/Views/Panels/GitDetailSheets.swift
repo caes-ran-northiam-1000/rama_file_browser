@@ -62,12 +62,17 @@ struct GitFileDiffSheet: View {
             } else if let diff {
                 if diff.isEmpty {
                     ContentUnavailableView("No unstaged diff", systemImage: "doc.text", description: Text("The file may have changed since the diff was requested."))
-                } else if diffLayout == .sideBySide {
-                    GitSideBySideDiffView(diff: diff)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
                 } else {
-                    GitHighlightedDiffView(diff: diff, filePath: entry.path, colorScheme: colorScheme)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    let assessment = GitDiffPolicy.assess(diff)
+                    if let notice = assessment.notice {
+                        ContentUnavailableView("Diff unavailable", systemImage: "doc.text.magnifyingglass", description: Text(notice))
+                    } else if diffLayout == .sideBySide {
+                        GitSideBySideDiffView(diff: diff)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        GitHighlightedDiffView(diff: diff, filePath: entry.path, colorScheme: colorScheme)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
                 }
             } else {
                 ProgressView("Loading diff…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -141,7 +146,6 @@ struct GitCommitDetailsSheet: View {
         }
     }
 }
-
 
 /// Compact embedded diff used when the Git viewer is configured for inline presentation.
 struct GitInlineDiffPanel: View {

@@ -8,6 +8,14 @@ private enum UndoOperationOutcome {
     case stale
 }
 
+private struct UndoOutcomeContext {
+    let operation: UndoableOperation
+    let manager: UndoManager
+    let journalID: UUID
+    let direction: DurableUndoDirection
+    let requiresPersistentJournal: Bool
+}
+
 private final class UndoOutcomeBox: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: UndoOperationOutcome?
@@ -140,11 +148,13 @@ final class FileUndoCoordinator: NSObject {
         )
         handleUndoOutcome(
             outcome,
-            operation: operation,
-            manager: manager,
-            journalID: journalID,
-            direction: direction,
-            requiresPersistentJournal: requiresPersistentJournal
+            context: UndoOutcomeContext(
+                operation: operation,
+                manager: manager,
+                journalID: journalID,
+                direction: direction,
+                requiresPersistentJournal: requiresPersistentJournal
+            )
         )
     }
 
@@ -209,12 +219,13 @@ final class FileUndoCoordinator: NSObject {
 
     private func handleUndoOutcome(
         _ outcome: UndoOperationOutcome?,
-        operation: UndoableOperation,
-        manager: UndoManager,
-        journalID: UUID,
-        direction: DurableUndoDirection,
-        requiresPersistentJournal: Bool
+        context: UndoOutcomeContext
     ) {
+        let operation = context.operation
+        let manager = context.manager
+        let journalID = context.journalID
+        let direction = context.direction
+        let requiresPersistentJournal = context.requiresPersistentJournal
         switch outcome {
         case .success(let inverse):
             lastError = nil

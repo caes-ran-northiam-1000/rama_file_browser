@@ -103,26 +103,7 @@ extension MainView {
             )
             .accessibilityIdentifier("store.notice.banner")
             browserMainArea(for: current)
-            if let progress = fileOperationCenter.progress {
-                FileOperationBanner(
-                    progress: progress,
-                    queuedCount: fileOperationCenter.queuedCount,
-                    retryableFailedItemCount: fileOperationCenter.retryableFailedItemCount,
-                    onTogglePause: {
-                        if progress.state == .paused {
-                            fileOperationCenter.resumeCurrent()
-                        } else {
-                            fileOperationCenter.pauseCurrent()
-                        }
-                    },
-                    onCancel: { fileOperationCenter.cancelCurrent() },
-                    onRetry: { fileOperationCenter.retryFailedItems() },
-                    onDismiss: { fileOperationCenter.dismiss() }
-                )
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            operationProgressBanner
         }
         .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
         .onChange(of: current.selection) { _, selection in
@@ -141,6 +122,30 @@ extension MainView {
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
             secondaryToolbarSearchModel = nil
+        }
+    }
+
+    @ViewBuilder
+    private var operationProgressBanner: some View {
+        if let progress = fileOperationCenter.progress {
+            FileOperationBanner(
+                progress: progress,
+                queuedCount: fileOperationCenter.queuedCount,
+                retryableFailedItemCount: fileOperationCenter.retryableFailedItemCount,
+                onTogglePause: {
+                    if progress.state == .paused {
+                        fileOperationCenter.resumeCurrent()
+                    } else {
+                        fileOperationCenter.pauseCurrent()
+                    }
+                },
+                onCancel: { fileOperationCenter.cancelCurrent() },
+                onRetry: { fileOperationCenter.retryFailedItems() },
+                onDismiss: { fileOperationCenter.dismiss() }
+            )
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 

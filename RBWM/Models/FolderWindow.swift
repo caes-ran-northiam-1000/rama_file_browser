@@ -26,7 +26,6 @@ struct DetachedTabWindow: Codable, Hashable, Identifiable {
     }
 }
 
-
 /// A separately managed Git diff window. A fresh identity permits multiple files to stay open.
 struct GitDiffWindow: Codable, Hashable, Identifiable {
     let id: UUID

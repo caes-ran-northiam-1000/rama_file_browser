@@ -34,7 +34,6 @@ enum GitDiffPolicy {
     }
 }
 
-
 enum GitDiffPresentation: String, CaseIterable, Hashable, Sendable {
     case inline
     case window

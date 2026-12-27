@@ -38,10 +38,15 @@ struct OptionsPanel: View {
     }
 
     /// Standard row: runs the action, then closes the panel.
-    private func row(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func row(
+        _ icon: String,
+        _ title: String,
+        closesPanel: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             action()
-            isShowing = false
+            if closesPanel { isShowing = false }
         } label: {
             PanelRowLabel(icon: icon, title: title)
         }
@@ -110,7 +115,9 @@ struct OptionsPanel: View {
                                 window.setDualPaneEnabled(!window.isDualPaneEnabled)
                             }
                             row("folder.badge.plus", "New Folder", action: onNewFolder)
-                            row("square.grid.2x2", "Workspace Tools") { isWorkspaceToolsPresented = true; isShowing = false }
+                            row("square.grid.2x2", "Workspace Tools", closesPanel: false) {
+                                isWorkspaceToolsPresented = true
+                            }
                             workspaceMenu
                         }
                     }
@@ -223,7 +230,6 @@ struct OptionsPanel: View {
             Button("Save Current Workspace…") {
                 workspaceName = "Workspace"
                 isSaveWorkspacePresented = true
-                isShowing = false
             }
             Divider()
             if savedWorkspaces.isEmpty {

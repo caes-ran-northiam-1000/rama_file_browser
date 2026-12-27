@@ -534,5 +534,4 @@ final class DurableOperationStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
-
 }

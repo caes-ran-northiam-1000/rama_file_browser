@@ -6,7 +6,7 @@ struct BrowserTabSwitcher: View {
     let onClose: (TabModel.ID) -> Void
     let onReopen: () -> Void
     let onNewTab: () -> Void
-    var onDetach: ((TabModel.ID) -> Void)? = nil
+    var onDetach: ((TabModel.ID) -> Void)?
 
     @State private var isPresented = false
     @State private var hoveredTabID: TabModel.ID?
@@ -74,8 +74,8 @@ struct BrowserTabSwitcher: View {
 
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 9)], spacing: 9) {
-                    ForEach(window.tabs.indices, id: \.self) { index in
-                        let tab = window.tabs[index]
+                    ForEach(window.tabs) { tab in
+                        let index = window.tabs.firstIndex(where: { $0.id == tab.id }) ?? 0
                         tabCard(tab, index: index)
                     }
                 }
@@ -123,6 +123,13 @@ struct BrowserTabSwitcher: View {
     }
 
     private func tabCard(_ tab: TabModel, index: Int) -> some View {
+        tabCardContent(tab, index: index)
+            .contextMenu {
+                tabCardMenu(tab, index: index)
+            }
+    }
+
+    private func tabCardContent(_ tab: TabModel, index: Int) -> some View {
         let selected = tab.id == window.selectedTabID
         let hovered = hoveredTabID == tab.id
         let parentPath: String = {
@@ -221,7 +228,10 @@ struct BrowserTabSwitcher: View {
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { hoveredTabID = $0 ? tab.id : (hoveredTabID == tab.id ? nil : hoveredTabID) }
         .rbwmAnimate(selected, using: RBWMMotion.selection)
-        .contextMenu {
+    }
+
+    @ViewBuilder
+    private func tabCardMenu(_ tab: TabModel, index: Int) -> some View {
             Button("Activate Tab") {
                 window.selectTab(tab.id)
                 isPresented = false
@@ -250,7 +260,6 @@ struct BrowserTabSwitcher: View {
             .disabled(index >= window.tabs.count - 1)
             Button("Close Tab", role: .destructive) { onClose(tab.id) }
                 .disabled(window.tabs.count <= 1)
-        }
     }
 
     private func symbol(for location: Location) -> String {

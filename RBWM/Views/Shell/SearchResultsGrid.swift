@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Reusable card-grid presentation for the standalone and embedded Search surfaces.
 @MainActor
+@MainActor
 struct SearchResultsGrid<MenuContent: View>: View {
     let results: [FileItem]
     @Binding var selection: Set<FileItem.ID>
@@ -51,6 +52,7 @@ struct SearchResultsGrid<MenuContent: View>: View {
     }
 }
 
+@MainActor
 @MainActor
 private struct SearchResultCard<MenuContent: View>: View {
     let item: FileItem

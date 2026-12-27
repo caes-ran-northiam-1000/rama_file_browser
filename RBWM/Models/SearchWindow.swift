@@ -51,7 +51,6 @@ struct SearchWindow: Hashable, Codable {
     }
 }
 
-
 enum SearchResultLayout: String, CaseIterable, Hashable, Sendable {
     case list
     case grid

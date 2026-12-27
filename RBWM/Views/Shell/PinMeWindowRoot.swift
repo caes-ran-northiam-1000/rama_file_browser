@@ -46,6 +46,35 @@ struct PinMeDashboardHeader: View {
         return PinMeStats(total: tab.items.count, folders: folders, files: files, bytes: bytes)
     }
 
+    private var totalStatTitle: String {
+        switch tab.location {
+        case .pinned: "Pinned"
+        case .search: "Results"
+        case .folder, .recents: "Items"
+        }
+    }
+
+    private var overviewDescription: String {
+        switch tab.location {
+        case .pinned:
+            "Your pinned places, ready to explore."
+        case .search(let query):
+            "Search results for “\(query.text)”. Open folders to keep exploring here."
+        case .folder:
+            "Browse and manage this folder with the full Rama toolset."
+        case .recents:
+            "Explore your recently opened files and folders."
+        }
+    }
+
+    private var openInRamaTitle: String {
+        switch tab.location {
+        case .pinned, .recents: "Open Home in Rama"
+        case .search: "Open Search Root in Rama"
+        case .folder: "Open in Rama"
+        }
+    }
+
     private var currentFolderURL: URL {
         switch tab.location {
         case .folder(let url):
@@ -69,9 +98,7 @@ struct PinMeDashboardHeader: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Pin Me")
                         .font(.system(size: 19, weight: .semibold))
-                    Text(tab.location == .pinned
-                         ? "Your pinned places, ready to explore."
-                         : "Browsing \(tab.location.displayName) from your pinned workspace.")
+                    Text(overviewDescription)
                         .font(.system(size: 11))
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
@@ -92,7 +119,7 @@ struct PinMeDashboardHeader: View {
                 Button {
                     openWindow(value: FolderWindow(url: currentFolderURL))
                 } label: {
-                    Label("Open in Rama", systemImage: "macwindow")
+                    Label(openInRamaTitle, systemImage: "macwindow")
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -100,11 +127,27 @@ struct PinMeDashboardHeader: View {
                 .help("Open this folder in a regular Rama browser window")
             }
 
-            HStack(spacing: 8) {
-                statCard(title: "Pinned", value: stats.total.formatted(), symbol: "pin.fill")
-                statCard(title: "Folders", value: stats.folders.formatted(), symbol: "folder.fill")
-                statCard(title: "Files", value: stats.files.formatted(), symbol: "doc.fill")
-                statCard(title: "File size", value: ByteCountFormatter.string(fromByteCount: stats.bytes, countStyle: .file), symbol: "externaldrive")
+            if case .search = tab.location {
+                HStack(spacing: 8) {
+                    Label("Search results", systemImage: "magnifyingglass")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.textSecondary)
+                    Spacer()
+                    Text("Open a folder below to continue browsing in Pin Me.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 11)
+                .frame(height: 34)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            } else {
+                HStack(spacing: 8) {
+                    statCard(title: totalStatTitle, value: stats.total.formatted(), symbol: tab.location == .pinned ? "pin.fill" : "square.grid.2x2")
+                    statCard(title: "Folders", value: stats.folders.formatted(), symbol: "folder.fill")
+                    statCard(title: "Files", value: stats.files.formatted(), symbol: "doc.fill")
+                    statCard(title: "File size", value: ByteCountFormatter.string(fromByteCount: stats.bytes, countStyle: .file), symbol: "externaldrive")
+                }
             }
 
             HStack(spacing: 9) {
@@ -197,11 +240,7 @@ struct PinMeDashboardHeader: View {
     private func performGlobalSearch() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
-        openWindow(value: SearchWindow(
-            root: FileManager.default.homeDirectoryForCurrentUser,
-            query: query,
-            scope: .global
-        ))
+        tab.navigate(to: .search(SearchQuery(text: query, scope: .global)))
     }
 }
 

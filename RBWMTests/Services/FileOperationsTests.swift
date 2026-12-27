@@ -183,6 +183,42 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: result), try Data(contentsOf: source))
     }
 
+    func testDuplicateAvoidsCaseInsensitiveCopyNameCollisions() throws {
+        let source = try makeFile("report.pdf")
+        _ = try makeFile("Report copy.pdf")
+        let lowerCandidate = root.appendingPathComponent("report copy.pdf")
+        let caseInsensitiveCollision = FileManager.default.fileExists(atPath: lowerCandidate.path)
+
+        let duplicate = try operations.duplicate(source)
+
+        XCTAssertEqual(
+            duplicate.lastPathComponent,
+            caseInsensitiveCollision ? "report copy 2.pdf" : "report copy.pdf"
+        )
+        XCTAssertEqual(try Data(contentsOf: duplicate), try Data(contentsOf: source))
+    }
+
+    func testTransferSkipsDanglingSymlinkWhenAllocatingDestinationName() throws {
+        let source = try makeFile("source.txt")
+        let destinationFolder = root.appendingPathComponent("dangling-dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        _ = try makeFile("source.txt", in: destinationFolder)
+        let danglingLink = destinationFolder.appendingPathComponent("source copy.txt")
+        let missingTarget = destinationFolder.appendingPathComponent("missing-target")
+        try FileManager.default.createSymbolicLink(
+            atPath: danglingLink.path,
+            withDestinationPath: missingTarget.path
+        )
+
+        let result = try operations.transfer(source, into: destinationFolder, copy: true)
+
+        XCTAssertEqual(result.lastPathComponent, "source copy 2.txt")
+        XCTAssertEqual(
+            try FileManager.default.destinationOfSymbolicLink(atPath: danglingLink.path),
+            missingTarget.path
+        )
+    }
+
     func testUniqueNameKeepsExtensionAndCountsCopies() {
         XCTAssertEqual(uniqueName("notes.pdf", existing: []), "notes.pdf")
         XCTAssertEqual(uniqueName("notes.pdf", existing: ["notes.pdf"]), "notes copy.pdf")
@@ -216,6 +252,21 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+    }
+
+    func testCompressAvoidsCaseInsensitiveArchiveNameCollisions() throws {
+        let source = try makeFile("report.txt")
+        _ = try makeFile("Report.zip")
+        let lowerCandidate = root.appendingPathComponent("report.zip")
+        let caseInsensitiveCollision = FileManager.default.fileExists(atPath: lowerCandidate.path)
+
+        let archive = try operations.compress(source)
+
+        XCTAssertEqual(
+            archive.lastPathComponent,
+            caseInsensitiveCollision ? "report copy.zip" : "report.zip"
+        )
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
     }
 
     func testCreateAndRenameRejectNamesLongerThanFilesystemComponentLimit() throws {

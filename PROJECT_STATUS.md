@@ -112,3 +112,8 @@ Undo identity and recursive subtree snapshots now include filesystem change time
 ## alfa build and UI-test follow-through (2026-12-27)
 
 The duplicate-results SwiftUI list has been decomposed into dedicated group-section, header and file-row views to reduce compiler type-check complexity without changing its layout or actions. The accessibility smoke-test class is now main-actor isolated like the main smoke-test suite, uses async XCTest setup/teardown and evaluates XCUI values before passing them to assertions. These changes address the compiler and strict-concurrency blockers reported by macOS CI; a complete rerun remains required.
+
+
+## alfa bounded collision-safe name allocation (2026-12-27)
+
+Generated destinations for duplicate, compress, copy/move and new text-file operations now use filesystem point lookups rather than reading every sibling name into a Set. The lookup uses `lstat`, so it sees dangling symbolic links and honors the destination volume's actual case-sensitivity behavior. All publishing actions retain atomic no-replace operations and bounded retry when another process creates a name between lookup and publication. Duplicate file candidates expose their display name explicitly, fixing the duplicate-sheet model binding. Regression tests cover case-variant duplicate/archive names and dangling-symlink collisions.

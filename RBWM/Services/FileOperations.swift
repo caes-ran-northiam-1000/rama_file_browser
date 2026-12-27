@@ -220,35 +220,44 @@ struct FileOperations: Sendable {
 
     func duplicate(_ url: URL) throws -> URL {
         let parent = url.deletingLastPathComponent()
-        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: parent.path))
-        let baseName = url.deletingPathExtension().lastPathComponent
-        let extensionName = url.pathExtension
-        let proposed = extensionName.isEmpty ? "\(baseName) copy" : "\(baseName) copy.\(extensionName)"
-        let name = uniqueName(proposed, existing: existing)
-        let destination = parent.appendingPathComponent(name)
-        try Self.copyItemSafely(url, to: destination)
-        return destination
+        var collisionRetries = 0
+        while true {
+            let destination = try Self.uniqueDestination(for: url, in: parent)
+            do {
+                try Self.copyItemSafely(url, to: destination)
+                return destination
+            } catch FileOperationError.nameInUse(let name) {
+                guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
+                collisionRetries += 1
+            }
+        }
     }
 
     func compress(_ url: URL) throws -> URL {
         let parent = url.deletingLastPathComponent()
-        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: parent.path))
         let isDirectory = try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
         let baseName = isDirectory ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
-        let destination = parent.appendingPathComponent(uniqueName("\(baseName).zip", existing: existing))
+        let proposedName = "\(baseName).zip"
         let stagingDirectory = try Self.makeStagingDirectory(in: parent, prefix: ".rbwm-archive-stage-")
         defer { Self.discard(stagingDirectory) }
 
         let staging = stagingDirectory.appendingPathComponent("archive.zip")
         try Self.createArchive(from: url, at: staging, keepParent: isDirectory)
-        do {
-            try Self.moveWithoutReplacing(staging, to: destination)
-        } catch {
-            throw FileOperationError.failed(
-                "The archive was created, but could not be safely placed: \(error.localizedDescription)"
-            )
+        var collisionRetries = 0
+        while true {
+            let destination = try Self.uniqueDestination(named: proposedName, in: parent)
+            do {
+                try Self.moveWithoutReplacing(staging, to: destination)
+                return destination
+            } catch FileOperationError.nameInUse(let name) {
+                guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
+                collisionRetries += 1
+            } catch {
+                throw FileOperationError.failed(
+                    "The archive was created, but could not be safely placed: \(error.localizedDescription)"
+                )
+            }
         }
-        return destination
     }
 
     func trash(_ url: URL) throws -> URL? {
@@ -501,9 +510,16 @@ struct FileOperations: Sendable {
     }
 
     func createTextFileUndoable(in parent: URL) throws -> (URL, UndoableOperation) {
-        let existing = Set(try FileManager.default.contentsOfDirectory(atPath: parent.path))
-        let name = uniqueName("Untitled.txt", existing: existing)
-        return try createFileUndoable(named: name, in: parent)
+        var collisionRetries = 0
+        while true {
+            let destination = try Self.uniqueDestination(named: "Untitled.txt", in: parent)
+            do {
+                return try createFileUndoable(named: destination.lastPathComponent, in: parent)
+            } catch FileOperationError.nameInUse(let name) {
+                guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
+                collisionRetries += 1
+            }
+        }
     }
 
     func duplicateUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
@@ -646,14 +662,45 @@ struct FileOperations: Sendable {
     }
 
     private static func uniqueDestination(for url: URL, in folder: URL) throws -> URL {
-        var existing = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
-        var name = uniqueName(url.lastPathComponent, existing: existing)
-        while FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
-            existing.insert(name)
-            name = uniqueName(url.lastPathComponent, existing: existing)
-        }
-        return folder.appendingPathComponent(name)
+        try uniqueDestination(named: url.lastPathComponent, in: folder)
     }
+
+    /// Uses lstat point-lookups instead of materializing a whole directory listing.
+    /// lstat also sees dangling symlinks and follows the volume's case-sensitivity rules.
+    private static func uniqueDestination(named name: String, in folder: URL) throws -> URL {
+        let extensionName = (name as NSString).pathExtension
+        let baseName = (name as NSString).deletingPathExtension
+        var copyIndex = 0
+
+        while true {
+            let candidateName: String
+            if copyIndex == 0 {
+                candidateName = name
+            } else {
+                let suffix = copyIndex == 1 ? " copy" : " copy \(copyIndex)"
+                candidateName = extensionName.isEmpty
+                    ? baseName + suffix
+                    : baseName + suffix + "." + extensionName
+            }
+
+            let candidate = folder.appendingPathComponent(candidateName)
+            var metadata = stat()
+            let status = candidate.path.withCString { lstat($0, &metadata) }
+            if status == 0 {
+                copyIndex += 1
+                continue
+            }
+
+            let errorCode = errno
+            guard errorCode == ENOENT else {
+                throw FileOperationError.failed(
+                    "Could not check the destination name \(candidateName): \(String(cString: strerror(errorCode)))"
+                )
+            }
+            return candidate
+        }
+    }
+
 
     /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
     /// A destination created by another process is never removed when publication loses a race.

@@ -8,6 +8,7 @@ struct DuplicateFileCandidate: Identifiable, Equatable, Sendable {
     let modified: Date?
 
     var id: URL { url }
+    var name: String { url.lastPathComponent }
 }
 
 struct DuplicateFileGroup: Identifiable, Equatable, Sendable {

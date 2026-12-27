@@ -1,5 +1,12 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Bounded collision-safe name allocation
+
+- Replaced full destination-directory name sets with lstat point-lookups for duplicate, archive, transfer and new text-file naming.
+- Preserved atomic no-replace publication and added bounded retries for races where another process claims a destination.
+- Covered case-variant collisions on case-insensitive volumes and dangling-symlink names.
+- Added an explicit display name to duplicate-file candidates so the duplicate-results UI binds to a defined model property.
+
 ## 2026-12-27 — Duplicate-sheet type checking and accessibility-test isolation
 
 - Decomposed the nested duplicate-results SwiftUI list into group, header and file-row views to make type checking tractable while preserving presentation and actions.

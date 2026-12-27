@@ -320,10 +320,21 @@ These are acceptance targets, not test results. The macOS 27 / Xcode 27 CI gate,
 - [ ] Change a pending source, replace its destination folder, or revoke bookmark access before relaunch; Resume must reject that item and preserve existing data.
 - [ ] Resume a batch containing both valid pending items and stale/changed items; valid items may proceed while invalid items remain Needs review.
 - [ ] Verify completed items are never included in the pending resume set.
-- [ ] Rename, move and copy a file; relaunch; apply the persistent Undo and then Redo from Tools → Operation Recovery. Verify filesystem identity, parent-folder identity and no-overwrite checks.
+- [ ] Rename, move and copy a file; relaunch; apply persistent Undo and then Redo from Tools → Operation Recovery. Verify item identity, stable parent-directory identity and no-overwrite checks.
+- [ ] Move an item to the macOS Bin; relaunch; apply Undo and Redo. Verify that the exact binned object is restored and that a replacement path is never overwritten.
+- [ ] Replace an existing file; relaunch; apply Undo and Redo. Verify both the displaced item and replacement return to the correct state and that the Bin copy is preserved.
 - [ ] Replace a parent directory at the same path or create a conflicting destination before applying a persistent inverse; the action must fail closed.
-- [ ] Verify an unsupported composite operation is absent from the persistent undo journal but remains available through native Undo/Redo in the current session.
-- [ ] Verify the recovery sheet remains reachable from Tools after dismissing the one-time launch notice.
+- [ ] Modify a nested child in a pending source directory without replacing the root directory. Resume must reject the changed source tree and must not copy a mixed snapshot.
+- [ ] Modify a child in the destination directory between operations. Stable container identity must still permit the transaction when the directory object is unchanged; replacing the destination directory must fail.
+- [ ] Terminate after a persistent undo intent is saved but before the filesystem inverse finishes. On relaunch the entry must be Needs review and its action must be disabled, never silently replayed.
+- [ ] Cause a persistent undo to fail due to a changed item or occupied destination. Verify that the record becomes Needs review and can only be dismissed after manual inspection.
+- [ ] Open a second browser window while a persistent undo is applying. It must not rerun launch reconciliation or mark the live operation interrupted.
+- [ ] Corrupt the durable operation journal. Verify that it is backed up, remains byte-for-byte unchanged, recovery reports an error, and a subsequent store write does not replace it with an empty journal.
+- [ ] Place a newer-schema durable journal on disk. Verify that the current build refuses to overwrite it.
+- [ ] Create more than the nominal copy-job history limit while all jobs remain pending. Verify that no active/recoverable job is evicted.
+- [ ] Verify an unsupported recursive folder merge or non-serializable comment/color composite is absent from the persistent undo journal but remains available through native Undo/Redo in the current session.
+- [ ] Verify the recovery sheet remains reachable from Tools after dismissing the one-time launch notice and that a Needs review record can be dismissed without changing filesystem contents.
 - [ ] Verify operation bookmarks are stored only in owner-private Application Support data and stale security-scoped bookmarks request re-selection instead of guessing access.
+- [ ] Run the complete macOS 27 / Xcode 27 build, strict lint, unit tests and UI tests. Record the exact workflow run, commit SHA, Xcode version, test counts and result bundle; do not infer a pass from source changes.
 
-These checks require macOS execution and are not considered passed from source inspection alone.
+The source-level regression tests now cover corrupt-journal preservation, interrupted undo intent, one-time launch reconciliation, stable directory identity, nested source changes, active-job retention, Trash undo/redo and grouped replacement undo/redo. All manual and CI checks above remain acceptance targets until a macOS run produces evidence.

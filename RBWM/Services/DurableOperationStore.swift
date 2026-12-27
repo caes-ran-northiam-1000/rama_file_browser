@@ -1,0 +1,594 @@
+import Foundation
+
+/// Bookmark bytes are kept in the owner-only Application Support store. A security-scoped
+/// bookmark is preferred; an ordinary bookmark is recorded explicitly for this unsandboxed build.
+struct FileAccessBookmark: Codable, Equatable, Sendable {
+    let data: Data
+    let hasSecurityScope: Bool
+
+    static func capture(_ url: URL) throws -> FileAccessBookmark {
+        do {
+            let bookmark = try url.bookmarkData(
+                options: [.withSecurityScope],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+            return FileAccessBookmark(data: bookmark, hasSecurityScope: true)
+        } catch {
+            let bookmark = try url.bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+            return FileAccessBookmark(data: bookmark, hasSecurityScope: false)
+        }
+    }
+
+    func resolve() throws -> ResolvedFileAccess {
+        var isStale = false
+        let options: URL.BookmarkResolutionOptions = hasSecurityScope ? [.withSecurityScope] : []
+        let url = try URL(
+            resolvingBookmarkData: data,
+            options: options,
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        )
+        guard !isStale else {
+            throw DurableOperationError.staleBookmark
+        }
+        let didStart = url.startAccessingSecurityScopedResource()
+        guard !hasSecurityScope || didStart else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return ResolvedFileAccess(url: url, didStartAccessing: didStart)
+    }
+}
+
+/// Holds a security scope for as long as the resolved URL is in use.
+final class ResolvedFileAccess: @unchecked Sendable {
+    let url: URL
+    private let didStartAccessing: Bool
+
+    init(url: URL, didStartAccessing: Bool) {
+        self.url = url
+        self.didStartAccessing = didStartAccessing
+    }
+
+    deinit {
+        if didStartAccessing {
+            url.stopAccessingSecurityScopedResource()
+        }
+    }
+}
+
+enum DurableOperationError: Error, LocalizedError, Equatable {
+    case staleBookmark
+    case accessUnavailable
+    case sourceChanged
+    case destinationChanged
+    case itemChanged
+    case destinationOccupied
+    case unsupportedOperation
+
+    var errorDescription: String? {
+        switch self {
+        case .staleBookmark:
+            "A saved file-access bookmark is stale. Re-select the item to grant access again."
+        case .accessUnavailable:
+            "macOS did not grant access to the saved location. Re-select it in Finder."
+        case .sourceChanged:
+            "The source changed after this operation was saved. It was not copied."
+        case .destinationChanged:
+            "The destination folder changed after this operation was saved. The operation was not resumed."
+        case .itemChanged:
+            "The item changed after the original operation. Undo was not applied."
+        case .destinationOccupied:
+            "The original destination is occupied. No existing item was overwritten."
+        case .unsupportedOperation:
+            "This operation does not have a safe restart-persistent inverse."
+        }
+    }
+}
+
+/// Codable form of the filesystem identity used by the normal in-session safety checks.
+struct PersistedFileIdentity: Codable, Equatable, Sendable {
+    let device: Int64
+    let inode: UInt64
+    let birthNanoseconds: Int64
+    let modificationNanoseconds: Int64
+    let changeNanoseconds: Int64
+    let size: Int64
+
+    init(_ identity: FileIdentity) {
+        device = Int64(identity.device)
+        inode = UInt64(identity.inode)
+        birthNanoseconds = identity.birthNanoseconds
+        modificationNanoseconds = identity.modificationNanoseconds
+        changeNanoseconds = identity.changeNanoseconds
+        size = Int64(identity.size)
+    }
+
+    func matches(_ url: URL) -> Bool {
+        guard let current = FileOperations.identity(of: url) else { return false }
+        return self == PersistedFileIdentity(current)
+    }
+}
+
+struct PersistedFileOperationSnapshot: Codable, Equatable, Sendable {
+    let rootIdentity: PersistedFileIdentity
+    let digest: Data
+
+    init(_ snapshot: FileOperationSnapshot) {
+        rootIdentity = PersistedFileIdentity(snapshot.rootIdentity)
+        digest = snapshot.digest
+    }
+
+    func matches(_ url: URL) -> Bool {
+        guard let current = FileOperations.operationSnapshot(of: url) else { return false }
+        return self == PersistedFileOperationSnapshot(current)
+    }
+}
+
+enum DurableCopyItemState: String, Codable, Sendable {
+    case pending
+    case inProgress
+    case completed
+    case failed
+    case needsReview
+}
+
+enum DurableCopyJobState: String, Codable, Sendable {
+    case queued
+    case running
+    case interrupted
+    case completed
+    case dismissed
+}
+
+struct DurableCopyItem: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let sourceBookmark: FileAccessBookmark
+    let sourceIdentity: PersistedFileIdentity
+    let destinationFolderBookmark: FileAccessBookmark
+    let destinationFolderIdentity: PersistedFileIdentity
+    var state: DurableCopyItemState
+    var outputBookmark: FileAccessBookmark?
+    var outputIdentity: PersistedFileIdentity?
+}
+
+struct DurableCopyJob: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let createdAt: Date
+    var updatedAt: Date
+    var state: DurableCopyJobState
+    var items: [DurableCopyItem]
+
+    var pendingCount: Int {
+        items.filter { $0.state == .pending || $0.state == .failed }.count
+    }
+
+    var needsReviewCount: Int {
+        items.filter { $0.state == .needsReview }.count
+    }
+
+    var completedCount: Int {
+        items.filter { $0.state == .completed }.count
+    }
+}
+
+enum DurableUndoDirection: String, Codable, Sendable {
+    case undo
+    case redo
+
+    var toggled: DurableUndoDirection { self == .undo ? .redo : .undo }
+}
+
+/// Only these known operations can be reconstructed after relaunch.
+/// Arbitrary Swift closures are never serialized or executed from disk.
+enum DurableUndoDescriptor: Codable, Equatable, Sendable {
+    case rename(
+        item: FileAccessBookmark,
+        targetName: String,
+        expectedIdentity: PersistedFileIdentity
+    )
+    case move(
+        item: FileAccessBookmark,
+        targetParent: FileAccessBookmark,
+        targetName: String,
+        expectedIdentity: PersistedFileIdentity
+    )
+    case copyCreated(
+        output: FileAccessBookmark,
+        source: FileAccessBookmark,
+        destinationFolder: FileAccessBookmark,
+        outputName: String,
+        expectedSnapshot: PersistedFileOperationSnapshot
+    )
+    case restoreBinnedCopy(
+        binItem: FileAccessBookmark,
+        destinationFolder: FileAccessBookmark,
+        outputName: String,
+        expectedIdentity: PersistedFileIdentity
+    )
+    case grouped([DurableUndoDescriptor])
+
+    static func rename(item url: URL, targetName: String, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
+        guard let expectedIdentity, let bookmark = try? FileAccessBookmark.capture(url) else { return nil }
+        return .rename(
+            item: bookmark,
+            targetName: targetName,
+            expectedIdentity: PersistedFileIdentity(expectedIdentity)
+        )
+    }
+
+    static func move(item url: URL, to alternateURL: URL, expectedIdentity: FileIdentity?) -> DurableUndoDescriptor? {
+        guard let expectedIdentity,
+              let itemBookmark = try? FileAccessBookmark.capture(url),
+              let parentBookmark = try? FileAccessBookmark.capture(alternateURL.deletingLastPathComponent()) else {
+            return nil
+        }
+        return .move(
+            item: itemBookmark,
+            targetParent: parentBookmark,
+            targetName: alternateURL.lastPathComponent,
+            expectedIdentity: PersistedFileIdentity(expectedIdentity)
+        )
+    }
+
+    static func copyCreated(
+        output: URL,
+        source: URL,
+        destinationFolder: URL,
+        snapshot: FileOperationSnapshot?
+    ) -> DurableUndoDescriptor? {
+        guard let snapshot,
+              let outputBookmark = try? FileAccessBookmark.capture(output),
+              let sourceBookmark = try? FileAccessBookmark.capture(source),
+              let destinationBookmark = try? FileAccessBookmark.capture(destinationFolder) else {
+            return nil
+        }
+        return .copyCreated(
+            output: outputBookmark,
+            source: sourceBookmark,
+            destinationFolder: destinationBookmark,
+            outputName: output.lastPathComponent,
+            expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
+        )
+    }
+}
+
+struct DurableUndoEntry: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let label: String
+    var direction: DurableUndoDirection
+    var descriptor: DurableUndoDescriptor
+    let createdAt: Date
+    var updatedAt: Date
+}
+
+private struct DurableOperationStoreSnapshot: Codable, Sendable {
+    var copyJobs: [DurableCopyJob] = []
+    var undoEntries: [DurableUndoEntry] = []
+}
+
+/// Durable, allow-listed filesystem recovery state. No shell commands or arbitrary closures are stored.
+actor DurableOperationStore {
+    static let shared = DurableOperationStore(store: PersistenceStore.shared)
+    static let maximumCopyJobs = 30
+    static let maximumUndoEntries = 200
+    private static let fileName = "durable-operation-journal.json"
+
+    private let store: PersistenceStore
+    private var snapshot = DurableOperationStoreSnapshot()
+    private var hasLoaded = false
+    private var didClaimPresentation = false
+
+    init(store: PersistenceStore) {
+        self.store = store
+    }
+
+    func createCopyJob(items: [(source: URL, destinationFolder: URL)]) async throws -> DurableCopyJob {
+        try await load()
+        guard !items.isEmpty else { throw DurableOperationError.unsupportedOperation }
+        var durableItems: [DurableCopyItem] = []
+        durableItems.reserveCapacity(items.count)
+        for item in items {
+            guard let sourceIdentity = FileOperations.identity(of: item.source),
+                  let destinationIdentity = FileOperations.identity(of: item.destinationFolder) else {
+                throw DurableOperationError.accessUnavailable
+            }
+            durableItems.append(DurableCopyItem(
+                id: UUID(),
+                sourceBookmark: try FileAccessBookmark.capture(item.source),
+                sourceIdentity: PersistedFileIdentity(sourceIdentity),
+                destinationFolderBookmark: try FileAccessBookmark.capture(item.destinationFolder),
+                destinationFolderIdentity: PersistedFileIdentity(destinationIdentity),
+                state: .pending,
+                outputBookmark: nil,
+                outputIdentity: nil
+            ))
+        }
+        let now = Date()
+        let job = DurableCopyJob(
+            id: UUID(),
+            createdAt: now,
+            updatedAt: now,
+            state: .queued,
+            items: durableItems
+        )
+        snapshot.copyJobs.insert(job, at: 0)
+        if snapshot.copyJobs.count > Self.maximumCopyJobs {
+            snapshot.copyJobs = Array(snapshot.copyJobs.prefix(Self.maximumCopyJobs))
+        }
+        try await save()
+        return job
+    }
+
+    func markItemInProgress(jobID: UUID, itemID: UUID) async throws {
+        try await mutateItem(jobID: jobID, itemID: itemID) { item in
+            item.state = .inProgress
+        }
+        updateJobState(jobID, to: .running)
+        try await save()
+    }
+
+    func markItemCompleted(jobID: UUID, itemID: UUID, outputURL: URL) async throws {
+        let outputBookmark = try? FileAccessBookmark.capture(outputURL)
+        let outputIdentity = FileOperations.identity(of: outputURL).map(PersistedFileIdentity.init)
+        try await mutateItem(jobID: jobID, itemID: itemID) { item in
+            item.state = .completed
+            item.outputBookmark = outputBookmark
+            item.outputIdentity = outputIdentity
+        }
+        updateJobCompletion(jobID)
+        try await save()
+    }
+
+    func markItemFailed(jobID: UUID, itemID: UUID) async throws {
+        try await mutateItem(jobID: jobID, itemID: itemID) { item in
+            item.state = .failed
+        }
+        updateJobState(jobID, to: .interrupted)
+        try await save()
+    }
+
+    func markInterruptedJobs() async throws {
+        try await load()
+        var changed = false
+        for jobIndex in snapshot.copyJobs.indices {
+            var job = snapshot.copyJobs[jobIndex]
+            guard job.state == .queued || job.state == .running else { continue }
+            for itemIndex in job.items.indices where job.items[itemIndex].state == .inProgress {
+                job.items[itemIndex].state = .needsReview
+                changed = true
+            }
+            if job.items.contains(where: { $0.state == .pending || $0.state == .failed || $0.state == .needsReview }) {
+                job.state = .interrupted
+            } else {
+                job.state = .completed
+            }
+            job.updatedAt = Date()
+            snapshot.copyJobs[jobIndex] = job
+            changed = true
+        }
+        if changed { try await save() }
+    }
+
+    func recoverableCopyJobs() async throws -> [DurableCopyJob] {
+        try await load()
+        return snapshot.copyJobs.filter {
+            $0.state != .dismissed && ($0.pendingCount > 0 || $0.needsReviewCount > 0)
+        }
+    }
+
+    func allUndoEntries() async throws -> [DurableUndoEntry] {
+        try await load()
+        return snapshot.undoEntries.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    func claimRecoveryPresentation() -> Bool {
+        guard !didClaimPresentation else { return false }
+        didClaimPresentation = true
+        return true
+    }
+
+    func dismissCopyJob(_ id: UUID) async throws {
+        try await load()
+        guard let index = snapshot.copyJobs.firstIndex(where: { $0.id == id }) else { return }
+        snapshot.copyJobs[index].state = .dismissed
+        snapshot.copyJobs[index].updatedAt = Date()
+        try await save()
+    }
+
+    func upsertUndoEntry(
+        id: UUID,
+        label: String,
+        descriptor: DurableUndoDescriptor,
+        direction: DurableUndoDirection
+    ) async throws {
+        try await load()
+        let now = Date()
+        if let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) {
+            snapshot.undoEntries[index].label = String(label.prefix(80))
+            snapshot.undoEntries[index].descriptor = descriptor
+            snapshot.undoEntries[index].direction = direction
+            snapshot.undoEntries[index].updatedAt = now
+        } else {
+            snapshot.undoEntries.insert(DurableUndoEntry(
+                id: id,
+                label: String(label.prefix(80)),
+                direction: direction,
+                descriptor: descriptor,
+                createdAt: now,
+                updatedAt: now
+            ), at: 0)
+        }
+        if snapshot.undoEntries.count > Self.maximumUndoEntries {
+            snapshot.undoEntries = Array(snapshot.undoEntries.prefix(Self.maximumUndoEntries))
+        }
+        try await save()
+    }
+
+    func removeUndoEntry(_ id: UUID) async throws {
+        try await load()
+        snapshot.undoEntries.removeAll { $0.id == id }
+        try await save()
+    }
+
+    func applyPersistentUndo(_ id: UUID) async throws {
+        try await load()
+        guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return }
+        let entry = snapshot.undoEntries[index]
+        let inverse = try DurableUndoExecutor.apply(entry.descriptor)
+        snapshot.undoEntries[index].descriptor = inverse
+        snapshot.undoEntries[index].direction = entry.direction.toggled
+        snapshot.undoEntries[index].updatedAt = Date()
+        try await save()
+    }
+
+    private func mutateItem(
+        jobID: UUID,
+        itemID: UUID,
+        change: (inout DurableCopyItem) -> Void
+    ) throws {
+        guard let jobIndex = snapshot.copyJobs.firstIndex(where: { $0.id == jobID }),
+              let itemIndex = snapshot.copyJobs[jobIndex].items.firstIndex(where: { $0.id == itemID }) else {
+            throw DurableOperationError.unsupportedOperation
+        }
+        change(&snapshot.copyJobs[jobIndex].items[itemIndex])
+        snapshot.copyJobs[jobIndex].updatedAt = Date()
+    }
+
+    private func updateJobState(_ id: UUID, to state: DurableCopyJobState) {
+        guard let index = snapshot.copyJobs.firstIndex(where: { $0.id == id }) else { return }
+        snapshot.copyJobs[index].state = state
+        snapshot.copyJobs[index].updatedAt = Date()
+    }
+
+    private func updateJobCompletion(_ id: UUID) {
+        guard let index = snapshot.copyJobs.firstIndex(where: { $0.id == id }) else { return }
+        let items = snapshot.copyJobs[index].items
+        if items.allSatisfy({ $0.state == .completed }) {
+            snapshot.copyJobs[index].state = .completed
+        } else {
+            snapshot.copyJobs[index].state = .running
+        }
+        snapshot.copyJobs[index].updatedAt = Date()
+    }
+
+    private func load() async throws {
+        guard !hasLoaded else { return }
+        let result = try await store.loadOrDefault(
+            DurableOperationStoreSnapshot.self,
+            from: Self.fileName,
+            default: DurableOperationStoreSnapshot()
+        )
+        snapshot = result.value
+        hasLoaded = true
+    }
+
+    private func save() async throws {
+        try await store.save(snapshot, to: Self.fileName)
+    }
+}
+
+enum DurableUndoExecutor {
+    static func apply(_ descriptor: DurableUndoDescriptor) throws -> DurableUndoDescriptor {
+        switch descriptor {
+        case .rename(let bookmark, let targetName, let expectedIdentity):
+            let access = try bookmark.resolve()
+            guard expectedIdentity.matches(access.url) else { throw DurableOperationError.itemChanged }
+            let oldName = access.url.lastPathComponent
+            let renamed = try FileOperations().rename(access.url, to: targetName)
+            guard let newIdentity = FileOperations.identity(of: renamed),
+                  let newBookmark = try? FileAccessBookmark.capture(renamed) else {
+                throw DurableOperationError.accessUnavailable
+            }
+            return .rename(
+                item: newBookmark,
+                targetName: oldName,
+                expectedIdentity: PersistedFileIdentity(newIdentity)
+            )
+
+        case .move(let itemBookmark, let parentBookmark, let targetName, let expectedIdentity):
+            let itemAccess = try itemBookmark.resolve()
+            let parentAccess = try parentBookmark.resolve()
+            guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
+            let oldParentBookmark = try FileAccessBookmark.capture(itemAccess.url.deletingLastPathComponent())
+            let oldName = itemAccess.url.lastPathComponent
+            let destination = parentAccess.url.appendingPathComponent(targetName)
+            guard !FileManager.default.fileExists(atPath: destination.path) else {
+                throw DurableOperationError.destinationOccupied
+            }
+            try FileOperations.moveWithoutReplacing(itemAccess.url, to: destination)
+            guard let newIdentity = FileOperations.identity(of: destination),
+                  let newBookmark = try? FileAccessBookmark.capture(destination) else {
+                throw DurableOperationError.accessUnavailable
+            }
+            return .move(
+                item: newBookmark,
+                targetParent: oldParentBookmark,
+                targetName: oldName,
+                expectedIdentity: PersistedFileIdentity(newIdentity)
+            )
+
+        case .copyCreated(let outputBookmark, let sourceBookmark, let destinationFolderBookmark, let outputName, let expectedSnapshot):
+            let outputAccess = try outputBookmark.resolve()
+            let sourceAccess = try sourceBookmark.resolve()
+            let folderAccess = try destinationFolderBookmark.resolve()
+            guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
+            guard FileOperations.identity(of: sourceAccess.url) != nil,
+                  FileOperations.identity(of: folderAccess.url) != nil else {
+                throw DurableOperationError.accessUnavailable
+            }
+            guard let binURL = try FileOperations().trash(outputAccess.url),
+                  let binBookmark = try? FileAccessBookmark.capture(binURL),
+                  let binIdentity = FileOperations.identity(of: binURL) else {
+                throw DurableOperationError.accessUnavailable
+            }
+            return .restoreBinnedCopy(
+                binItem: binBookmark,
+                destinationFolder: destinationFolderBookmark,
+                outputName: outputName,
+                expectedIdentity: PersistedFileIdentity(binIdentity)
+            )
+
+        case .restoreBinnedCopy(let binBookmark, let destinationFolderBookmark, let outputName, let expectedIdentity):
+            let binAccess = try binBookmark.resolve()
+            let folderAccess = try destinationFolderBookmark.resolve()
+            guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
+            let destination = folderAccess.url.appendingPathComponent(outputName)
+            guard !FileManager.default.fileExists(atPath: destination.path) else {
+                throw DurableOperationError.destinationOccupied
+            }
+            try FileOperations().restoreFromBin(binAccess.url, to: destination)
+            guard let snapshot = FileOperations.operationSnapshot(of: destination),
+                  let source = try? FileAccessBookmark.capture(destination) else {
+                throw DurableOperationError.accessUnavailable
+            }
+            // After restoring from the Bin, the source operand for a later redo is the item itself.
+            let sourceBookmark = source
+            return .copyCreated(
+                output: source,
+                source: sourceBookmark,
+                destinationFolder: destinationFolderBookmark,
+                outputName: outputName,
+                expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
+            )
+
+        case .grouped(let descriptors):
+            var inverses: [DurableUndoDescriptor] = []
+            do {
+                for child in descriptors {
+                    inverses.append(try apply(child))
+                }
+            } catch {
+                for inverse in inverses.reversed() {
+                    _ = try? apply(inverse)
+                }
+                throw error
+            }
+            return .grouped(inverses)
+        }
+    }
+}

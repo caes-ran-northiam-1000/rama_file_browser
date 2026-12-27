@@ -450,6 +450,7 @@ actor DurableOperationStore {
                 outputIdentity: nil
             ))
         }
+        let previousSnapshot = snapshot
         let now = Date()
         let job = DurableCopyJob(
             id: UUID(),
@@ -460,19 +461,23 @@ actor DurableOperationStore {
         )
         snapshot.copyJobs.insert(job, at: 0)
         pruneTerminalCopyJobs()
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
         return job
     }
 
     func markItemInProgress(jobID: UUID, itemID: UUID) async throws {
-        try await mutateItem(jobID: jobID, itemID: itemID) { item in
+        try await load()
+        let previousSnapshot = snapshot
+        try mutateItem(jobID: jobID, itemID: itemID) { item in
             item.state = .inProgress
         }
         updateJobState(jobID, to: .running)
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func markItemCompleted(jobID: UUID, itemID: UUID, outputURL: URL) async throws {
+        try await load()
+        let previousSnapshot = snapshot
         guard let outputIdentity = FileOperations.identity(of: outputURL) else {
             throw DurableOperationError.accessUnavailable
         }
@@ -483,7 +488,7 @@ actor DurableOperationStore {
             item.outputIdentity = PersistedFileIdentity(outputIdentity)
         }
         updateJobCompletion(jobID)
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func markItemFailed(jobID: UUID, itemID: UUID) async throws {
@@ -493,11 +498,13 @@ actor DurableOperationStore {
     /// An item that was active during a crash or failed after its publish boundary is ambiguous.
     /// It is never eligible for automatic replay.
     func markItemNeedsReview(jobID: UUID, itemID: UUID) async throws {
-        try await mutateItem(jobID: jobID, itemID: itemID) { item in
+        try await load()
+        let previousSnapshot = snapshot
+        try mutateItem(jobID: jobID, itemID: itemID) { item in
             item.state = .needsReview
         }
         updateJobState(jobID, to: .interrupted)
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func markInterruptedJobs() async throws {
@@ -520,6 +527,7 @@ actor DurableOperationStore {
 
     private func reconcileInterruptedJobs() async throws {
         try await load()
+        let previousSnapshot = snapshot
         var changed = false
         for jobIndex in snapshot.copyJobs.indices {
             var job = snapshot.copyJobs[jobIndex]
@@ -542,7 +550,7 @@ actor DurableOperationStore {
             snapshot.undoEntries[index].updatedAt = Date()
             changed = true
         }
-        if changed { try await save() }
+        if changed { try await saveOrRollback(to: previousSnapshot) }
     }
 
     func recoverableCopyJobs() async throws -> [DurableCopyJob] {
@@ -565,10 +573,11 @@ actor DurableOperationStore {
 
     func dismissCopyJob(_ id: UUID) async throws {
         try await load()
+        let previousSnapshot = snapshot
         guard let index = snapshot.copyJobs.firstIndex(where: { $0.id == id }) else { return }
         snapshot.copyJobs[index].state = .dismissed
         snapshot.copyJobs[index].updatedAt = Date()
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func upsertUndoEntry(
@@ -578,6 +587,7 @@ actor DurableOperationStore {
         direction: DurableUndoDirection
     ) async throws {
         try await load()
+        let previousSnapshot = snapshot
         let now = Date()
         if let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) {
             snapshot.undoEntries[index].label = String(label.prefix(80))
@@ -596,24 +606,26 @@ actor DurableOperationStore {
             ), at: 0)
         }
         pruneUndoEntries()
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func removeUndoEntry(_ id: UUID) async throws {
         try await load()
+        let previousSnapshot = snapshot
         snapshot.undoEntries.removeAll { $0.id == id }
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func beginUndoExecution(_ id: UUID) async throws -> DurableUndoEntry? {
         try await load()
+        let previousSnapshot = snapshot
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return nil }
         guard snapshot.undoEntries[index].effectiveExecutionState == .ready else {
             throw DurableOperationError.undoNeedsReview
         }
         snapshot.undoEntries[index].executionState = .applying
         snapshot.undoEntries[index].updatedAt = Date()
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
         return snapshot.undoEntries[index]
     }
 
@@ -623,6 +635,7 @@ actor DurableOperationStore {
         direction: DurableUndoDirection
     ) async throws -> DurableUndoEntry? {
         try await load()
+        let previousSnapshot = snapshot
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }),
               snapshot.undoEntries[index].effectiveExecutionState == .applying else {
             throw DurableOperationError.undoNeedsReview
@@ -631,16 +644,17 @@ actor DurableOperationStore {
         snapshot.undoEntries[index].direction = direction
         snapshot.undoEntries[index].executionState = .ready
         snapshot.undoEntries[index].updatedAt = Date()
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
         return snapshot.undoEntries[index]
     }
 
     func markUndoNeedsReview(_ id: UUID) async throws {
         try await load()
+        let previousSnapshot = snapshot
         guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return }
         snapshot.undoEntries[index].executionState = .needsReview
         snapshot.undoEntries[index].updatedAt = Date()
-        try await save()
+        try await saveOrRollback(to: previousSnapshot)
     }
 
     func applyPersistentUndo(_ id: UUID) async throws -> DurableUndoEntry? {
@@ -717,8 +731,13 @@ actor DurableOperationStore {
         }
     }
 
-    private func save() async throws {
-        try await store.save(snapshot, to: Self.fileName)
+    private func saveOrRollback(to previousSnapshot: DurableOperationStoreSnapshot) async throws {
+        do {
+            try await store.save(snapshot, to: Self.fileName)
+        } catch {
+            snapshot = previousSnapshot
+            throw error
+        }
     }
 }
 

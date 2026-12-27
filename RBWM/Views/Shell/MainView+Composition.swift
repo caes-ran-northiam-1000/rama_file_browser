@@ -510,6 +510,7 @@ extension MainView {
                 onResume: resumeDurableCopyJob,
                 onDismissJob: dismissDurableCopyJob,
                 onApplyUndo: applyPersistentUndoEntry,
+                onDismissUndo: dismissDurableUndoEntry,
                 onClose: closeDurableRecovery
             )
         }

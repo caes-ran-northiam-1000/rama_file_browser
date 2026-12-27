@@ -100,4 +100,33 @@ final class OperationHistoryStoreTests: XCTestCase {
         let records = try await store.recentRecords()
         XCTAssertEqual(records.first?.bytesProcessed, 80)
     }
+
+    func testConcurrentLaunchReconciliationSharesOneRecoveryPass() async throws {
+        let directory = try makeStoreDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let firstLaunch = OperationHistoryStore(store: PersistenceStore(directory: directory))
+        let active = FileOperationProgress(
+            id: UUID(),
+            title: "Move",
+            completed: 0,
+            processed: 1,
+            total: 2,
+            state: .paused,
+            bytesProcessed: 12,
+            bytesTotal: 80
+        )
+        try await firstLaunch.record(active)
+
+        let nextLaunch = OperationHistoryStore(store: PersistenceStore(directory: directory))
+        async let first: Void = nextLaunch.markInterruptedJobs()
+        async let second: Void = nextLaunch.markInterruptedJobs()
+        try await first
+        try await second
+
+        let records = try await nextLaunch.recentRecords()
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.state, "Interrupted")
+    }
+
 }

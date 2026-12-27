@@ -25,6 +25,7 @@ actor OperationHistoryStore {
     private var records: [OperationHistoryRecord] = []
     private var hasLoaded = false
     private var hasReconciledLaunchState = false
+    private var launchReconciliationTask: Task<Void, Error>?
 
     init(store: PersistenceStore) {
         self.store = store
@@ -51,9 +52,25 @@ actor OperationHistoryStore {
     /// bookmarks can safely support automatic recovery.
     func markInterruptedJobs() async throws {
         guard !hasReconciledLaunchState else { return }
-        try await load()
-        hasReconciledLaunchState = true
+        if let launchReconciliationTask {
+            try await launchReconciliationTask.value
+            return
+        }
 
+        let task = Task { try await self.reconcileInterruptedJobs() }
+        launchReconciliationTask = task
+        do {
+            try await task.value
+            hasReconciledLaunchState = true
+            launchReconciliationTask = nil
+        } catch {
+            launchReconciliationTask = nil
+            throw error
+        }
+    }
+
+    private func reconcileInterruptedJobs() async throws {
+        try await load()
         let activeStates: Set<String> = ["Preparing", "Queued", "Running", "Paused", "Cancelling"]
         let now = Date()
         var changed = false
@@ -65,9 +82,10 @@ actor OperationHistoryStore {
             changed = true
             return interrupted
         }
-        guard changed else { return }
-        records.sort { $0.updatedAt > $1.updatedAt }
-        try await store.save(records, to: Self.fileName)
+        if changed {
+            records.sort { $0.updatedAt > $1.updatedAt }
+            try await store.save(records, to: Self.fileName)
+        }
     }
 
     /// Progress writes can arrive from independent UI tasks. A checkpoint never moves backwards.

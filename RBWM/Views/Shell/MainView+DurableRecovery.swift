@@ -97,7 +97,8 @@ extension MainView {
                 do {
                     let source = try item.sourceBookmark.resolve()
                     let destination = try item.destinationFolderBookmark.resolve()
-                    guard item.sourceIdentity.matches(source.url) else {
+                    guard item.sourceIdentity.matches(source.url),
+                          item.sourceSnapshot?.matches(source.url) == true else {
                         throw DurableOperationError.sourceChanged
                     }
                     guard item.destinationFolderIdentity.matches(destination.url) else {
@@ -175,6 +176,7 @@ extension MainView {
     private func validateDurableCopyItem(_ preparedItem: PreparedDurableCopyItem) async throws {
         let matches = await Task.detached(priority: .utility) {
             preparedItem.item.sourceIdentity.matches(preparedItem.source.url)
+                && preparedItem.item.sourceSnapshot?.matches(preparedItem.source.url) == true
                 && preparedItem.item.destinationFolderIdentity.matches(preparedItem.destination.url)
         }.value
         guard matches else { throw DurableOperationError.sourceChanged }

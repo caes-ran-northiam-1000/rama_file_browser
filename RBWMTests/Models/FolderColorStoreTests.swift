@@ -86,7 +86,6 @@ final class FolderColorStoreTests: XCTestCase {
         XCTAssertEqual(store.color(for: copiedNested), .yellow)
     }
 
-
     @MainActor
     func testReplacingMoveColorUndoRestoresPreviousDestinationSubtree() async throws {
         let suiteName = "rbwm-folder-colors-replace-\(UUID().uuidString)"

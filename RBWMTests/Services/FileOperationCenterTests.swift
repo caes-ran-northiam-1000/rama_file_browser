@@ -239,7 +239,6 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertEqual(result.fractionCompleted, 1, "A completed sparse/clone copy must not remain visually incomplete.")
     }
 
-
     func testFailedItemsCanBeRetriedWithoutReprocessingSuccessfulItems() async {
         let center = FileOperationCenter()
         let items = (0..<3).map { URL(fileURLWithPath: "/tmp/retry-\($0)") }
@@ -270,7 +269,6 @@ final class FileOperationCenterTests: XCTestCase {
         XCTAssertEqual(center.progress?.state, .completed)
     }
 
-
     func testSuccessfulNewJobClearsPreviousRetryableFailures() async {
         let center = FileOperationCenter()
         let item = URL(fileURLWithPath: "/tmp/retry-old")
@@ -291,7 +289,6 @@ final class FileOperationCenterTests: XCTestCase {
 
         XCTAssertEqual(center.retryableFailedItemCount, 0)
     }
-
 
     func testByteProgressBatchCanDisableAutomaticRetry() async {
         let center = FileOperationCenter()

@@ -417,7 +417,6 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), payload)
     }
 
-
     func testReplacementPreservesPreviousDestinationAndSupportsUndoRedo() async throws {
         let source = try makeFile("source.txt", content: "new contents")
         let destinationFolder = root.appendingPathComponent("replace-dest", isDirectory: true)
@@ -454,7 +453,6 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: previous, encoding: .utf8), "previous contents")
         XCTAssertNotNil(finalRedo.label)
     }
-
 
     func testReplacementRefusesDestinationChangedAfterReview() throws {
         let source = try makeFile("guarded.txt", content: "incoming")

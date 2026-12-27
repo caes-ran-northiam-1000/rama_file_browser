@@ -167,7 +167,7 @@ struct SettingsView: View {
                     .font(.headline)
                 Text("Browse and organize files with Grid, List, Columns and Gallery views, search, filters, favorites and pinned items.")
                 Text("Your files stay in their original locations. Preferences and browser metadata are stored locally; the app does not run background telemetry.")
-                Text("Requires macOS 26 or later.")
+                Text("Requires macOS 27 or later.")
                 Button(action: exportDiagnostics) {
                     Label("Export Diagnostics…", systemImage: "doc.text.magnifyingglass")
                 }

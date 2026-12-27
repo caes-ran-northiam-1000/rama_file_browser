@@ -10,7 +10,7 @@ private struct PreparedDurableCopyItem: Sendable {
 
 private struct DurableCopyReviewItem: Sendable {
     let itemID: UUID
-    let reason: String
+    let reason: DurableCopyReviewReason
 }
 
 private struct DurableCopyPreparation: Sendable {
@@ -68,11 +68,12 @@ extension MainView {
         for reviewItem in preparation.reviewItems {
             try? await DurableOperationStore.shared.markItemNeedsReview(
                 jobID: job.id,
-                itemID: reviewItem.itemID
+                itemID: reviewItem.itemID,
+                reason: reviewItem.reason
             )
         }
         guard !preparation.validItems.isEmpty else {
-            let reason = preparation.reviewItems.first?.reason
+            let reason = preparation.reviewItems.first?.reason.explanation
                 ?? String(localized: "No pending copy items remain safe to resume.")
             showErrorMessage(reason)
             await loadDurableOperationRecovery(showPrompt: false)
@@ -112,7 +113,7 @@ extension MainView {
                 } catch {
                     reviewItems.append(DurableCopyReviewItem(
                         itemID: item.id,
-                        reason: error.localizedDescription
+                        reason: DurableCopyReviewReason.classify(error)
                     ))
                 }
             }
@@ -168,18 +169,25 @@ extension MainView {
             )
             postFolderContentsChanged(preparedItem.destination.url)
         } catch {
-            try? await DurableOperationStore.shared.markItemNeedsReview(jobID: job.id, itemID: item.id)
+            try? await DurableOperationStore.shared.markItemNeedsReview(
+                jobID: job.id,
+                itemID: item.id,
+                reason: DurableCopyReviewReason.classify(error)
+            )
             throw error
         }
     }
 
     private func validateDurableCopyItem(_ preparedItem: PreparedDurableCopyItem) async throws {
-        let matches = await Task.detached(priority: .utility) {
+        let sourceMatches = await Task.detached(priority: .utility) {
             preparedItem.item.sourceIdentity.matches(preparedItem.source.url)
                 && preparedItem.item.sourceSnapshot?.matches(preparedItem.source.url) == true
-                && preparedItem.item.destinationFolderIdentity.matchesStableContainer(preparedItem.destination.url)
         }.value
-        guard matches else { throw DurableOperationError.sourceChanged }
+        guard sourceMatches else { throw DurableOperationError.sourceChanged }
+        let destinationMatches = await Task.detached(priority: .utility) {
+            preparedItem.item.destinationFolderIdentity.matchesStableContainer(preparedItem.destination.url)
+        }.value
+        guard destinationMatches else { throw DurableOperationError.destinationChanged }
     }
 
     private func revalidateDurableCopyItem(_ preparedItem: PreparedDurableCopyItem) async throws {
@@ -206,6 +214,23 @@ extension MainView {
             operation.withDurableJournalID(id),
             with: FileUndoCoordinator.shared.applicationUndoManager
         )
+    }
+
+    func revealDurableCopySource(_ item: DurableCopyItem) {
+        revealDurableBookmark(item.sourceBookmark)
+    }
+
+    func revealDurableCopyDestination(_ item: DurableCopyItem) {
+        revealDurableBookmark(item.destinationFolderBookmark)
+    }
+
+    private func revealDurableBookmark(_ bookmark: FileAccessBookmark) {
+        do {
+            let access = try bookmark.resolve()
+            NSWorkspace.shared.activateFileViewerSelecting([access.url])
+        } catch {
+            showErrorMessage(error.localizedDescription)
+        }
     }
 
     func dismissDurableUndoEntry(_ id: UUID) {

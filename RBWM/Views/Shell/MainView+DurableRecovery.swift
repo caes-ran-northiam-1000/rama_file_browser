@@ -247,12 +247,8 @@ extension MainView {
     func applyPersistentUndoEntry(_ entry: DurableUndoEntry) {
         Task {
             do {
-                if let updatedEntry = try await DurableOperationStore.shared.applyPersistentUndo(entry.id) {
-                    let operation = updatedEntry.descriptor
-                        .makeUndoableOperation(label: updatedEntry.label)
-                        .withDurableJournalID(updatedEntry.id)
-                    // The recovery sheet remains the authoritative stack after relaunch/manual apply.
-                }
+                _ = try await DurableOperationStore.shared.applyPersistentUndo(entry.id)
+                // The recovery sheet remains the authoritative stack after relaunch/manual apply.
                 await loadDurableOperationRecovery(showPrompt: false)
             } catch {
                 showErrorMessage(String(localized: "The saved \(entry.direction == .undo ? "undo" : "redo") could not be applied: \(error.localizedDescription)"))

@@ -285,7 +285,8 @@ final class DurableOperationStoreTests: XCTestCase {
         } catch {
             // Expected: neither the durable file nor the actor's in-memory snapshot is committed.
         }
-        XCTAssertTrue(try await store.allUndoEntries().isEmpty)
+        let remainingEntries = try await store.allUndoEntries()
+        XCTAssertTrue(remainingEntries.isEmpty)
     }
 
     func testActiveCopyJobsAreNotEvictedAtHistoryLimit() async throws {

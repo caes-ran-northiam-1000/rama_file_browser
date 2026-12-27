@@ -121,6 +121,7 @@ private struct PreparedConflictTransferBatch {
     let durableCopyItemsByPath: [String: DurableCopyItem]
     let itemByPath: [String: ConflictTransferWorkItem]
     let bytesTotal: Int64
+    let recoveryWarning: String?
 }
 
 @MainActor
@@ -180,6 +181,9 @@ extension MainView {
         }
 
         let batch = await prepareConflictTransferBatch(workItems, isCopy: request.isCopy)
+        if let warning = batch.recoveryWarning {
+            showErrorMessage(warning)
+        }
         let context = PreparedTransferExecution(
             request: request,
             batch: batch,
@@ -253,10 +257,17 @@ extension MainView {
         isCopy: Bool
     ) async -> PreparedConflictTransferBatch {
         var durableCopyJob: DurableCopyJob?
+        var recoveryWarning: String?
         if isCopy && workItems.allSatisfy({ $0.resolution == .keepBoth }) {
-            durableCopyJob = try? await DurableOperationStore.shared.createCopyJob(
-                items: workItems.map { (source: $0.source, destinationFolder: $0.destinationFolder) }
-            )
+            do {
+                durableCopyJob = try await DurableOperationStore.shared.createCopyJob(
+                    items: workItems.map { (source: $0.source, destinationFolder: $0.destinationFolder) }
+                )
+            } catch {
+                recoveryWarning = "This copy can continue, but restart recovery could not be saved. If the app stops during transfer, inspect the destination before copying again. \(error.localizedDescription)"
+            }
+        } else if isCopy {
+            recoveryWarning = "This copy includes replacement or folder-merge work and cannot currently be resumed after relaunch. Inspect its destination manually if the app stops during transfer."
         }
         var durableItemsByPath: [String: DurableCopyItem] = [:]
         if let durableCopyJob {
@@ -280,7 +291,8 @@ extension MainView {
             durableCopyJob: durableCopyJob,
             durableCopyItemsByPath: durableItemsByPath,
             itemByPath: itemByPath,
-            bytesTotal: bytesTotal
+            bytesTotal: bytesTotal,
+            recoveryWarning: recoveryWarning
         )
     }
 

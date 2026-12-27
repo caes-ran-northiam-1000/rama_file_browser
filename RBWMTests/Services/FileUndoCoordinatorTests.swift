@@ -16,6 +16,39 @@ final class FileUndoCoordinatorTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testDurableNativeUndoUsesTheSameExecutorAndPersistsRedoDirection() async throws {
+        let manager = UndoManager()
+        let original = directory.appendingPathComponent("before.txt")
+        try Data("durable payload".utf8).write(to: original)
+        let renamed = try FileOperations().rename(original, to: "after.txt")
+        let identity = try XCTUnwrap(FileOperations.identity(of: renamed))
+        let descriptor = try XCTUnwrap(
+            DurableUndoDescriptor.rename(item: renamed, targetName: "before.txt", expectedIdentity: identity)
+        )
+        let journalID = UUID()
+        let operation = descriptor
+            .makeUndoableOperation(label: "Rename")
+            .withDurableJournalID(journalID)
+
+        let persisted = await FileUndoCoordinator.shared.registerDurably(operation, with: manager)
+        XCTAssertTrue(persisted)
+        manager.undo()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path))
+        let afterUndo = try await DurableOperationStore.shared.allUndoEntries()
+        XCTAssertEqual(afterUndo.first(where: { $0.id == journalID })?.direction, .redo)
+        XCTAssertEqual(afterUndo.first(where: { $0.id == journalID })?.effectiveExecutionState, .ready)
+
+        manager.redo()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(try String(contentsOf: renamed, encoding: .utf8), "durable payload")
+        let afterRedo = try await DurableOperationStore.shared.allUndoEntries()
+        XCTAssertEqual(afterRedo.first(where: { $0.id == journalID })?.direction, .undo)
+        XCTAssertEqual(afterRedo.first(where: { $0.id == journalID })?.effectiveExecutionState, .ready)
+
+        try await DurableOperationStore.shared.removeUndoEntry(journalID)
+    }
+
     func testNativeUndoAndRedoRegisterOppositeActionBeforeReturning() throws {
         let manager = UndoManager()
         let file = directory.appendingPathComponent("created.txt")

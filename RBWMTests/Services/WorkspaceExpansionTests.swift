@@ -65,6 +65,41 @@ final class DirectoryPresentationIndexTests: XCTestCase {
     }
 }
 
+
+@MainActor
+final class TabModelDirectoryBatchTests: XCTestCase {
+    func testInsertionBatchesAppendAndChangedEntriesUpdateInPlace() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rbwm-tab-batches-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let firstURL = root.appendingPathComponent("first.txt")
+        let secondURL = root.appendingPathComponent("second.txt")
+        try Data("first".utf8).write(to: firstURL)
+        try Data("second".utf8).write(to: secondURL)
+
+        let tab = TabModel(location: .folder(root), viewMode: .list)
+        let first = try FileItem(url: firstURL)
+        tab.appendItems([first])
+        XCTAssertEqual(tab.appendedItemRange, 0..<1)
+
+        let second = try FileItem(url: secondURL)
+        tab.appendItems([second, first])
+        XCTAssertEqual(tab.items.map(\\.name), ["first.txt", "second.txt"])
+        XCTAssertEqual(tab.appendedItemRange, 1..<2)
+
+        try Data("first file updated".utf8).write(to: firstURL)
+        let updatedFirst = try FileItem(url: firstURL)
+        tab.appendItems([updatedFirst])
+
+        XCTAssertEqual(tab.items.count, 2)
+        XCTAssertEqual(tab.items[0].size, 18)
+        XCTAssertEqual(tab.items.map(\\.name), ["first.txt", "second.txt"])
+        XCTAssertNil(tab.appendedItemRange)
+    }
+}
+
 final class FolderComparisonServiceTests: XCTestCase {
     private var left = FileManager.default.temporaryDirectory
         .appendingPathComponent("rbwm-compare-left", isDirectory: true)

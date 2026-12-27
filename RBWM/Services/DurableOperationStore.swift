@@ -531,128 +531,193 @@ enum DurableUndoExecutor {
     static func apply(_ descriptor: DurableUndoDescriptor) throws -> DurableUndoDescriptor {
         switch descriptor {
         case .rename(let bookmark, let parentIdentity, let targetName, let expectedIdentity):
-            let access = try bookmark.resolve()
-            guard expectedIdentity.matches(access.url) else { throw DurableOperationError.itemChanged }
-            guard parentIdentity.matches(access.url.deletingLastPathComponent()) else {
-                throw DurableOperationError.destinationChanged
-            }
-            let oldName = access.url.lastPathComponent
-            let renamed = try FileOperations().rename(access.url, to: targetName)
-            guard let newIdentity = FileOperations.identity(of: renamed),
-                  let newBookmark = try? FileAccessBookmark.capture(renamed) else {
-                throw DurableOperationError.accessUnavailable
-            }
-            return .rename(
-                item: newBookmark,
+            return try applyRename(
+                bookmark,
                 parentIdentity: parentIdentity,
-                targetName: oldName,
-                expectedIdentity: PersistedFileIdentity(newIdentity)
+                targetName: targetName,
+                expectedIdentity: expectedIdentity
             )
-
-        case .move(let itemBookmark, let parentBookmark, let targetParentIdentity, let targetName, let expectedIdentity):
-            let itemAccess = try itemBookmark.resolve()
-            let parentAccess = try parentBookmark.resolve()
-            guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
-            guard targetParentIdentity.matches(parentAccess.url) else {
-                throw DurableOperationError.destinationChanged
-            }
-            guard let oldParentIdentity = FileOperations.identity(of: itemAccess.url.deletingLastPathComponent()) else {
-                throw DurableOperationError.accessUnavailable
-            }
-            let oldParentBookmark = try FileAccessBookmark.capture(itemAccess.url.deletingLastPathComponent())
-            let oldName = itemAccess.url.lastPathComponent
-            let destination = parentAccess.url.appendingPathComponent(targetName)
-            guard !FileManager.default.fileExists(atPath: destination.path) else {
-                throw DurableOperationError.destinationOccupied
-            }
-            try FileOperations.moveWithoutReplacing(itemAccess.url, to: destination)
-            guard let newIdentity = FileOperations.identity(of: destination),
-                  let newBookmark = try? FileAccessBookmark.capture(destination) else {
-                throw DurableOperationError.accessUnavailable
-            }
-            return .move(
-                item: newBookmark,
-                targetParent: oldParentBookmark,
-                targetParentIdentity: PersistedFileIdentity(oldParentIdentity),
-                targetName: oldName,
-                expectedIdentity: PersistedFileIdentity(newIdentity)
+        case .move(let item, let parent, let parentIdentity, let targetName, let expectedIdentity):
+            return try applyMove(
+                item,
+                targetParent: parent,
+                targetParentIdentity: parentIdentity,
+                targetName: targetName,
+                expectedIdentity: expectedIdentity
             )
-
         case .copyCreated(
-            let outputBookmark, let sourceBookmark, let sourceIdentity,
-            let destinationFolderBookmark, let destinationFolderIdentity,
-            let outputName, let expectedSnapshot
+            let output, let source, let sourceIdentity, let folder, let folderIdentity, let name, let snapshot
         ):
-            let outputAccess = try outputBookmark.resolve()
-            let sourceAccess = try sourceBookmark.resolve()
-            let folderAccess = try destinationFolderBookmark.resolve()
-            guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
-            guard sourceIdentity.matches(sourceAccess.url) else {
-                throw DurableOperationError.sourceChanged
-            }
-            guard destinationFolderIdentity.matches(folderAccess.url) else {
-                throw DurableOperationError.destinationChanged
-            }
-            guard let binURL = try FileOperations().trash(outputAccess.url),
-                  let binBookmark = try? FileAccessBookmark.capture(binURL),
-                  let binIdentity = FileOperations.identity(of: binURL) else {
-                throw DurableOperationError.accessUnavailable
-            }
-            return .restoreBinnedCopy(
-                binItem: binBookmark,
-                source: sourceBookmark,
+            return try applyCopyCreated(
+                output,
+                source: source,
                 sourceIdentity: sourceIdentity,
-                destinationFolder: destinationFolderBookmark,
-                destinationFolderIdentity: destinationFolderIdentity,
-                outputName: outputName,
-                expectedIdentity: PersistedFileIdentity(binIdentity)
+                destinationFolder: folder,
+                destinationFolderIdentity: folderIdentity,
+                outputName: name,
+                expectedSnapshot: snapshot
             )
-
         case .restoreBinnedCopy(
-            let binBookmark, let sourceBookmark, let sourceIdentity,
-            let destinationFolderBookmark, let destinationFolderIdentity,
-            let outputName, let expectedIdentity
+            let binItem, let source, let sourceIdentity, let folder, let folderIdentity, let name, let identity
         ):
-            let binAccess = try binBookmark.resolve()
-            let sourceAccess = try sourceBookmark.resolve()
-            let folderAccess = try destinationFolderBookmark.resolve()
-            guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
-            guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
-            guard destinationFolderIdentity.matches(folderAccess.url) else {
-                throw DurableOperationError.destinationChanged
-            }
-            let destination = folderAccess.url.appendingPathComponent(outputName)
-            guard !FileManager.default.fileExists(atPath: destination.path) else {
-                throw DurableOperationError.destinationOccupied
-            }
-            try FileOperations().restoreFromBin(binAccess.url, to: destination)
-            guard let snapshot = FileOperations.operationSnapshot(of: destination),
-                  let outputBookmark = try? FileAccessBookmark.capture(destination) else {
-                throw DurableOperationError.accessUnavailable
-            }
-            return .copyCreated(
-                output: outputBookmark,
-                source: sourceBookmark,
+            return try applyRestoreBinnedCopy(
+                binItem,
+                source: source,
                 sourceIdentity: sourceIdentity,
-                destinationFolder: destinationFolderBookmark,
-                destinationFolderIdentity: destinationFolderIdentity,
-                outputName: outputName,
-                expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
+                destinationFolder: folder,
+                destinationFolderIdentity: folderIdentity,
+                outputName: name,
+                expectedIdentity: identity
             )
-
         case .grouped(let descriptors):
-            var inverses: [DurableUndoDescriptor] = []
-            do {
-                for child in descriptors {
-                    inverses.append(try apply(child))
-                }
-            } catch {
-                for inverse in inverses.reversed() {
-                    _ = try? apply(inverse)
-                }
-                throw error
-            }
-            return .grouped(inverses)
+            return try applyGrouped(descriptors)
         }
+    }
+
+    private static func applyRename(
+        _ bookmark: FileAccessBookmark,
+        parentIdentity: PersistedFileIdentity,
+        targetName: String,
+        expectedIdentity: PersistedFileIdentity
+    ) throws -> DurableUndoDescriptor {
+        let access = try bookmark.resolve()
+        guard expectedIdentity.matches(access.url) else { throw DurableOperationError.itemChanged }
+        guard parentIdentity.matches(access.url.deletingLastPathComponent()) else {
+            throw DurableOperationError.destinationChanged
+        }
+        let previousName = access.url.lastPathComponent
+        let renamed = try FileOperations().rename(access.url, to: targetName)
+        guard let identity = FileOperations.identity(of: renamed),
+              let newBookmark = try? FileAccessBookmark.capture(renamed) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .rename(
+            item: newBookmark,
+            parentIdentity: parentIdentity,
+            targetName: previousName,
+            expectedIdentity: PersistedFileIdentity(identity)
+        )
+    }
+
+    private static func applyMove(
+        _ itemBookmark: FileAccessBookmark,
+        targetParent: FileAccessBookmark,
+        targetParentIdentity: PersistedFileIdentity,
+        targetName: String,
+        expectedIdentity: PersistedFileIdentity
+    ) throws -> DurableUndoDescriptor {
+        let itemAccess = try itemBookmark.resolve()
+        let parentAccess = try targetParent.resolve()
+        guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
+        guard targetParentIdentity.matches(parentAccess.url) else {
+            throw DurableOperationError.destinationChanged
+        }
+        let oldParent = itemAccess.url.deletingLastPathComponent()
+        guard let oldParentIdentity = FileOperations.identity(of: oldParent) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        let oldParentBookmark = try FileAccessBookmark.capture(oldParent)
+        let oldName = itemAccess.url.lastPathComponent
+        let destination = parentAccess.url.appendingPathComponent(targetName)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw DurableOperationError.destinationOccupied
+        }
+        try FileOperations.moveWithoutReplacing(itemAccess.url, to: destination)
+        guard let newIdentity = FileOperations.identity(of: destination),
+              let newBookmark = try? FileAccessBookmark.capture(destination) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .move(
+            item: newBookmark,
+            targetParent: oldParentBookmark,
+            targetParentIdentity: PersistedFileIdentity(oldParentIdentity),
+            targetName: oldName,
+            expectedIdentity: PersistedFileIdentity(newIdentity)
+        )
+    }
+
+    private static func applyCopyCreated(
+        _ outputBookmark: FileAccessBookmark,
+        source: FileAccessBookmark,
+        sourceIdentity: PersistedFileIdentity,
+        destinationFolder: FileAccessBookmark,
+        destinationFolderIdentity: PersistedFileIdentity,
+        outputName: String,
+        expectedSnapshot: PersistedFileOperationSnapshot
+    ) throws -> DurableUndoDescriptor {
+        let outputAccess = try outputBookmark.resolve()
+        let sourceAccess = try source.resolve()
+        let folderAccess = try destinationFolder.resolve()
+        guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
+        guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
+        guard destinationFolderIdentity.matches(folderAccess.url) else {
+            throw DurableOperationError.destinationChanged
+        }
+        guard let binURL = try FileOperations().trash(outputAccess.url),
+              let binBookmark = try? FileAccessBookmark.capture(binURL),
+              let binIdentity = FileOperations.identity(of: binURL) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .restoreBinnedCopy(
+            binItem: binBookmark,
+            source: source,
+            sourceIdentity: sourceIdentity,
+            destinationFolder: destinationFolder,
+            destinationFolderIdentity: destinationFolderIdentity,
+            outputName: outputName,
+            expectedIdentity: PersistedFileIdentity(binIdentity)
+        )
+    }
+
+    private static func applyRestoreBinnedCopy(
+        _ binBookmark: FileAccessBookmark,
+        source: FileAccessBookmark,
+        sourceIdentity: PersistedFileIdentity,
+        destinationFolder: FileAccessBookmark,
+        destinationFolderIdentity: PersistedFileIdentity,
+        outputName: String,
+        expectedIdentity: PersistedFileIdentity
+    ) throws -> DurableUndoDescriptor {
+        let binAccess = try binBookmark.resolve()
+        let sourceAccess = try source.resolve()
+        let folderAccess = try destinationFolder.resolve()
+        guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
+        guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
+        guard destinationFolderIdentity.matches(folderAccess.url) else {
+            throw DurableOperationError.destinationChanged
+        }
+        let destination = folderAccess.url.appendingPathComponent(outputName)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw DurableOperationError.destinationOccupied
+        }
+        try FileOperations().restoreFromBin(binAccess.url, to: destination)
+        guard let snapshot = FileOperations.operationSnapshot(of: destination),
+              let outputBookmark = try? FileAccessBookmark.capture(destination) else {
+            throw DurableOperationError.accessUnavailable
+        }
+        return .copyCreated(
+            output: outputBookmark,
+            source: source,
+            sourceIdentity: sourceIdentity,
+            destinationFolder: destinationFolder,
+            destinationFolderIdentity: destinationFolderIdentity,
+            outputName: outputName,
+            expectedSnapshot: PersistedFileOperationSnapshot(snapshot)
+        )
+    }
+
+    private static func applyGrouped(_ descriptors: [DurableUndoDescriptor]) throws -> DurableUndoDescriptor {
+        var inverses: [DurableUndoDescriptor] = []
+        do {
+            for descriptor in descriptors {
+                inverses.append(try apply(descriptor))
+            }
+        } catch {
+            for inverse in inverses.reversed() {
+                _ = try? apply(inverse)
+            }
+            throw error
+        }
+        return .grouped(inverses)
     }
 }

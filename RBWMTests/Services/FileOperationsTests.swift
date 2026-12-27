@@ -1,6 +1,23 @@
 import XCTest
 @testable import RBWM
 
+private final class TestByteCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int64 = 0
+
+    func add(_ delta: Int64) {
+        lock.lock()
+        value += delta
+        lock.unlock()
+    }
+
+    func currentValue() -> Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+}
+
 final class FileOperationsTests: XCTestCase {
     private var root = FileManager.default.temporaryDirectory.appendingPathComponent("rbwm-ops-initial", isDirectory: true)
     private let operations = FileOperations()
@@ -383,4 +400,88 @@ final class FileOperationsTests: XCTestCase {
             XCTAssertEqual($0 as? FileOperationError, .invalidTransfer)
         }
     }
+
+    func testCopyReportsCopiedByteCountWithoutChangingSafetyPath() throws {
+        let payload = Data(repeating: 0x5A, count: 2 * 1024 * 1024)
+        let source = root.appendingPathComponent("large-source.bin")
+        try payload.write(to: source)
+        let destination = root.appendingPathComponent("large-copy.bin")
+        let reported = TestByteCounter()
+
+        try FileOperations.copyItemSafely(source, to: destination) { delta in
+            reported.add(delta)
+        }
+
+        XCTAssertEqual(reported.currentValue(), Int64(payload.count))
+        XCTAssertEqual(try Data(contentsOf: destination), payload)
+        XCTAssertEqual(try Data(contentsOf: source), payload)
+    }
+
+    func testReplacementPreservesPreviousDestinationAndSupportsUndoRedo() async throws {
+        let source = try makeFile("source.txt", content: "new contents")
+        let destinationFolder = root.appendingPathComponent("replace-dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let previous = try makeFile("source.txt", in: destinationFolder, content: "previous contents")
+
+        let sourceIdentity = try XCTUnwrap(FileOperations.identity(of: source))
+        let destinationIdentity = try XCTUnwrap(FileOperations.identity(of: previous))
+        let sourceSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: source))
+        let destinationSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: previous))
+        let (destination, undo) = try operations.transferReplacingUndoable(
+            source,
+            into: destinationFolder,
+            copy: true,
+            preconditions: FileReplacementPreconditions(
+                sourceIdentity: sourceIdentity,
+                destinationIdentity: destinationIdentity,
+                sourceSnapshot: sourceSnapshot,
+                destinationSnapshot: destinationSnapshot
+            )
+        )
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        let redo = try await undo.undo()
+        XCTAssertEqual(try String(contentsOf: previous, encoding: .utf8), "previous contents")
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "previous contents")
+
+        let nextUndo = try await redo.undo()
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new contents")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        let finalRedo = try await nextUndo.undo()
+        XCTAssertEqual(try String(contentsOf: previous, encoding: .utf8), "previous contents")
+        XCTAssertNotNil(finalRedo.label)
+    }
+
+    func testReplacementRefusesDestinationChangedAfterReview() throws {
+        let source = try makeFile("guarded.txt", content: "incoming")
+        let destinationFolder = root.appendingPathComponent("guarded-dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let destination = try makeFile("guarded.txt", in: destinationFolder, content: "reviewed version")
+
+        let sourceIdentity = try XCTUnwrap(FileOperations.identity(of: source))
+        let destinationIdentity = try XCTUnwrap(FileOperations.identity(of: destination))
+        let sourceSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: source))
+        let destinationSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: destination))
+
+        try "changed after review".write(to: destination, atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(
+            try operations.transferReplacingUndoable(
+                source,
+                into: destinationFolder,
+                copy: true,
+                preconditions: FileReplacementPreconditions(
+                    sourceIdentity: sourceIdentity,
+                    destinationIdentity: destinationIdentity,
+                    sourceSnapshot: sourceSnapshot,
+                    destinationSnapshot: destinationSnapshot
+                )
+            )
+        )
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "changed after review")
+        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "incoming")
+    }
+
 }

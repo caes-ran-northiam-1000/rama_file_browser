@@ -103,7 +103,7 @@ extension MainView {
             return
         }
         do {
-            gitStatus = try await GitService().status(
+            gitStatus = try await GitRepositoryStateBroker.shared.status(
                 for: folder,
                 overridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride")
             )
@@ -160,8 +160,13 @@ extension MainView {
     }
 
     func refreshTab(id: UUID) async {
-        guard let tab = window.tabs.first(where: { $0.id == id }) else { return }
+        guard let tab = window.tab(withID: id) else { return }
         await load(tab, recordRecent: false)
+    }
+
+    func isLocalFolder(_ tab: TabModel) -> Bool {
+        if case .folder = tab.location { return true }
+        return false
     }
 
     func selectedItems(in tab: TabModel) -> [FileItem] {
@@ -175,6 +180,24 @@ extension MainView {
             }
         let additionalItems = additionalURLs.compactMap { try? FileItem(url: $0) }
         return visibleItems + additionalItems
+    }
+
+    func restoreViewProfile(for tab: TabModel) async {
+        guard case .folder(let folder) = tab.location,
+              !tab.hasRestoredViewProfile(for: folder) else { return }
+        do {
+            guard let profile = try await ViewProfileStore.shared.profile(for: folder) else {
+                tab.markViewProfileRestored(for: folder)
+                return
+            }
+            tab.viewMode = profile.viewMode
+            tab.sortKey = profile.sortKey
+            tab.sortAscending = profile.sortAscending
+            tab.filters = profile.filters
+            tab.markViewProfileRestored(for: folder)
+        } catch {
+            storeNotice = error.localizedDescription
+        }
     }
 
     func folderURL(of tab: TabModel) -> URL? {

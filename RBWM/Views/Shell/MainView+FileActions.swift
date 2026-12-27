@@ -37,10 +37,10 @@ private func folderCommentsTransferUndoCommand(
 extension MainView {
     // MARK: File actions
 
-    private func registerUndoBatch(_ operations: [UndoableOperation], action: String) {
+    func registerUndoBatch(_ operations: [UndoableOperation], action: String) async {
         guard !operations.isEmpty else { return }
         let label = operations.count == 1 ? action : "\(action) \(operations.count) Items"
-        FileUndoCoordinator.shared.register(
+        await FileUndoCoordinator.shared.registerDurably(
             UndoableOperation.grouped(label: label, operations: operations),
             with: undoManager
         )
@@ -171,9 +171,15 @@ extension MainView {
 
     func duplicate(_ item: FileItem, in tab: TabModel) {
         Task {
-            let result = await fileOperationCenter.runBatch(title: "Duplicating item", items: [item.url]) { url in
+            let estimates = await FileTransferEstimator.estimateBytes(for: [item.url])
+            let result = await fileOperationCenter.runBatchWithByteProgress(
+                title: "Duplicating item",
+                items: [item.url],
+                bytesTotal: estimates[item.url] ?? 0,
+                retryFailedItems: false
+            ) { url, reportBytes in
                 let (duplicateURL, undoOperation) = try await Task.detached {
-                    try FileOperations().duplicateUndoable(url)
+                    try FileOperations().duplicateUndoable(url, onBytesCopied: reportBytes)
                 }.value
                 let colorCopies = [FolderColorPathMove(source: url, destination: duplicateURL)]
                 FolderColorStore.shared.copySubtrees(colorCopies)
@@ -182,14 +188,12 @@ extension MainView {
                     label: undoOperation.label,
                     operations: [undoOperation, colorUndo]
                 )
-                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
-            }
-
-            if result.completed > 0 {
-                postFolderContentsChanged(item.url.deletingLastPathComponent())
-                recordActivity(.duplicate, item.name, at: item.url)
+                await FileUndoCoordinator.shared.registerDurably(combinedUndo, with: undoManager)
+                postFolderContentsChanged(duplicateURL.deletingLastPathComponent())
+                recordActivity(.duplicate, duplicateURL.lastPathComponent, at: duplicateURL)
                 await refreshTab(id: tab.id)
             }
+
             if let message = result.errorMessage {
                 showErrorMessage(message)
             }
@@ -202,7 +206,7 @@ extension MainView {
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().compressUndoable(url)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
             }
 
             if result.completed > 0 {
@@ -291,7 +295,7 @@ extension MainView {
                 successful.append(url)
             }
 
-            registerUndoBatch(undoOperations, action: "Duplicate")
+            await registerUndoBatch(undoOperations, action: "Duplicate")
             for url in successful {
                 postFolderContentsChanged(url.deletingLastPathComponent())
                 recordActivity(.duplicate, url.lastPathComponent, at: url)
@@ -423,7 +427,7 @@ extension MainView {
                 successful.append(url)
             }
 
-            registerUndoBatch(undoOperations, action: "Copy")
+            await registerUndoBatch(undoOperations, action: "Copy")
             if !successful.isEmpty {
                 postFolderContentsChanged(folder)
                 await refreshTab(id: tab.id)
@@ -467,7 +471,7 @@ extension MainView {
                 let (createdFolder, undoOperation) = try await Task.detached {
                     try FileOperations().createFolderUndoable(named: name, in: parent)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
                 recordActivity(.createFolder, name)
                 postFolderContentsChanged(parent)
                 if let targetTab = window.tabs.first(where: { $0.id == targetTabID }), !contentsURLs.isEmpty {
@@ -494,7 +498,7 @@ extension MainView {
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().createFileUndoable(named: name, in: parent)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
                 postFolderContentsChanged(parent)
                 await refreshTab(id: targetTabID)
                 newFileName = "Untitled"
@@ -510,7 +514,7 @@ extension MainView {
                 let (_, undoOperation) = try await Task.detached {
                     try FileOperations().createTextFileUndoable(in: folder)
                 }.value
-                FileUndoCoordinator.shared.register(undoOperation, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(undoOperation, with: undoManager)
                 postFolderContentsChanged(folder)
                 await load(tab, recordRecent: false)
             } catch { showError(error) }
@@ -564,7 +568,7 @@ extension MainView {
                     label: fileUndo.label,
                     operations: [fileUndo, commentUndo, colorUndo]
                 )
-                FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
+                await FileUndoCoordinator.shared.registerDurably(combinedUndo, with: undoManager)
                 recordActivity(.rename, "\(item.name) → \(newName)", at: renamedURL)
                 postFolderContentsChanged(parentFolder)
                 renameTarget = nil
@@ -591,7 +595,7 @@ extension MainView {
                 trashed.append(url)
             }
 
-            registerUndoBatch(undoOperations, action: "Move to Bin")
+            await registerUndoBatch(undoOperations, action: "Move to Bin")
             for url in trashed {
                 postFolderContentsChanged(url.deletingLastPathComponent())
                 recordActivity(.moveToBin, url.lastPathComponent, at: url)
@@ -601,6 +605,33 @@ extension MainView {
             }
             await refreshTab(id: targetTabID)
         }
+    }
+
+    func copyItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
+        guard sourceTab.id != destinationTab.id else { return }
+        guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
+            showErrorMessage(String(localized: "Choose a local folder in the destination pane first."))
+            return
+        }
+        let unique = urls.filter { !FileOperations.isAlreadyInFolder($0, in: destinationFolder) }
+        guard !unique.isEmpty else { return }
+        beginTransferReview(TransferReviewRequest(
+            sources: unique,
+            folder: destinationFolder,
+            tab: destinationTab,
+            isCopy: true,
+            alreadyInDestination: [],
+            onSuccess: nil
+        ))
+    }
+
+    func moveItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
+        guard sourceTab.id != destinationTab.id else { return }
+        guard let destinationFolder = folderURL(of: destinationTab), isLocalFolder(destinationTab) else {
+            showErrorMessage(String(localized: "Choose a local folder in the destination pane first."))
+            return
+        }
+        transfer(urls, into: destinationFolder, in: destinationTab)
     }
 
     func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (([URL]) -> Void)? = nil) {
@@ -614,51 +645,59 @@ extension MainView {
             onSuccess?(alreadyInDestination)
             return
         }
-        Task {
-            var moved: [URL] = []
-            var undoOperations: [UndoableOperation] = []
-            let result = await fileOperationCenter.runBatch(title: "Moving items", items: urlsToMove) { url in
-                let undoOperation = try await transferOneItem(url, into: folder)
-                undoOperations.append(undoOperation)
-                moved.append(url)
-            }
+        beginTransferReview(TransferReviewRequest(
+            sources: urlsToMove,
+            folder: folder,
+            tab: tab,
+            isCopy: false,
+            alreadyInDestination: alreadyInDestination,
+            onSuccess: onSuccess
+        ))
+    }
 
-            registerUndoBatch(undoOperations, action: "Move")
-            if moved.isEmpty {
-                onSuccess?(alreadyInDestination)
-            } else {
-                let completion: (([URL]) -> Void)? = onSuccess.map { callback in
-                    { completed in callback(completed + alreadyInDestination) }
-                }
-                await finishTransfer(moved, into: folder, in: tab, onSuccess: completion)
+    func cancelConflictReview() {
+        isConflictReviewPresented = false
+        conflictReviewPlan = nil
+        pendingConflictSources = []
+        pendingConflictFolder = nil
+        pendingConflictTabID = nil
+        pendingConflictAlreadyThere = []
+        pendingConflictOnSuccess = nil
+    }
+
+    func applyConflictReview(_ resolutions: [String: FileConflictResolution]) {
+        guard let plan = conflictReviewPlan,
+              let folder = pendingConflictFolder,
+              let tabID = pendingConflictTabID,
+              let tab = window.tab(withID: tabID) else {
+            cancelConflictReview()
+            showErrorMessage(String(localized: "The destination window is no longer available. Review the transfer again."))
+            return
+        }
+        let request = TransferExecutionRequest(
+            sources: pendingConflictSources,
+            folder: folder,
+            tab: tab,
+            isCopy: pendingConflictIsCopy,
+            alreadyInDestination: pendingConflictAlreadyThere,
+            resolutions: resolutions,
+            conflicts: Dictionary(uniqueKeysWithValues: plan.decisions.map { ($0.conflict.id, $0.conflict) }),
+            onSuccess: pendingConflictOnSuccess
+        )
+        cancelConflictReview()
+        Task {
+            let isCurrent = await Task.detached(priority: .userInitiated) {
+                FileConflictPlanner.isCurrent(plan)
+            }.value
+            guard isCurrent else {
+                showErrorMessage(String(localized: "A source or destination changed while conflicts were being reviewed. Review the transfer again before continuing."))
+                return
             }
-            if let message = result.errorMessage {
-                showErrorMessage(message)
-            }
+            await performResolvedTransfer(request)
         }
     }
 
-    private func transferOneItem(_ url: URL, into folder: URL) async throws -> UndoableOperation {
-        let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
-        let (destination, fileUndo) = try await Task.detached {
-            try FileOperations().transferUndoable(url, into: folder, copy: false)
-        }.value
-        let fileAndCommentsUndo = try await folderMoveUndo(
-            fileUndo,
-            sourceCommentsURL: sourceCommentsURL,
-            destination: destination
-        )
-        let colorMoves = [FolderColorPathMove(source: url, destination: destination)]
-        FolderColorStore.shared.remapSubtrees(colorMoves)
-        let colorUndo = FolderColorStore.shared.remapUndoCommand(moves: colorMoves)
-        let undoOperation = UndoableOperation.grouped(
-            label: fileAndCommentsUndo.label,
-            operations: [fileAndCommentsUndo, colorUndo]
-        )
-        return undoOperation
-    }
-
-    private func commentsStoreURLForFolderMove(_ url: URL) async throws -> URL? {
+    func commentsStoreURLForFolderMove(_ url: URL) async throws -> URL? {
         guard FeatureFlags.commentsEnabled,
               let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
               values.isDirectory == true,
@@ -667,7 +706,7 @@ extension MainView {
         return commentsIndex.fileURL(in: url)
     }
 
-    private func folderMoveUndo(
+    func folderMoveUndo(
         _ fileUndo: UndoableOperation,
         sourceCommentsURL: URL?,
         destination: URL
@@ -689,7 +728,7 @@ extension MainView {
         return UndoableOperation.grouped(label: fileUndo.label, operations: [fileUndo, commentsUndo])
     }
 
-    private func finishTransfer(
+    func finishTransfer(
         _ moved: [URL],
         into folder: URL,
         in tab: TabModel,

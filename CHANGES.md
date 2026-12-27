@@ -188,3 +188,26 @@ Added targeted service/UI/performance test coverage, branch-specific macOS CI, r
 - Made the Finder-tag test URLs mutable at the call sites that invoke URL's mutating `setResourceValues` API.
 - Replaced the folder-size progress test's captured mutable local with a lock-protected, Sendable recorder, preserving the final-progress assertion without a Swift 6 data-race diagnostic.
 - These changes address the three test-target compiler errors reported by macOS CI run #189. A fresh macOS CI run is still required to establish the result.
+
+
+## 2026-12-28 — Personal workflow and standalone workspace redesign
+
+- Added a Git diff presentation preference: render changes inline in the Git panel or open a dedicated diff window. The independent viewer supports unified and side-by-side layouts.
+- Reworked the tab button into a card-based tab manager with selection, close, reorder, close-other/close-to-right, reopen-closed and detach-to-window actions.
+- Expanded Search into a standalone file-search surface with persistent List/Grid layouts, result sorting, selection actions, refined result cards, facets and grouped context menus.
+- Reorganized file and folder context menus into named operation groups. Restyled the Options and View Options panels with consistent card treatment and explicit close controls.
+- Promoted Pin Me to its own browser window. It reuses Rama's complete tab/navigation/file-operation system and adds pinned-item statistics, an independent whole-Mac lexical search entry point, a back-to-pins action and Open in Rama.
+- Added focused tests for diff preferences, search presentation choices and standalone window value serialization.
+
+These changes are source and test updates on branch 1000. macOS 27 / Xcode 27 CI plus interactive acceptance remain required; compilation and runtime success are not inferred from the added source.
+
+
+## 2026-12-28 — Final workflow integration pass
+
+- Enforced binary/size/line limits for both unified and side-by-side Git diff windows; retained the explicit empty-diff state.
+- Split durable operation schemas, journal persistence and inverse execution into focused source files, preserving the existing journal format and recovery behavior.
+- Simplified native Undo outcome context and reduced SwiftLint hotspots; extracted the browser operation banner and tab-card context actions.
+- Kept Options-panel sheets anchored while presenting, corrected the Pin Me sidebar context action, and routed Pin Me's whole-Mac search results through its own browser tab so folders open in that same standalone workspace.
+- Preserved tab identity through reorder and aligned Pin Me statistics with the view being shown.
+
+Automated verification is pending the macOS 27 / Xcode 27 workflow for the final commit.

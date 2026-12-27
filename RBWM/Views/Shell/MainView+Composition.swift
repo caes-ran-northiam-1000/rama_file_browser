@@ -18,6 +18,12 @@ extension MainView {
                 \.openQuickOpen,
                 QuickOpenAction(id: quickOpenActionID) { isQuickOpenPresented = true }
             )
+            .focusedValue(\.showOperationRecovery, {
+                Task {
+                    await loadDurableOperationRecovery(showPrompt: false)
+                    isDurableRecoveryPresented = true
+                }
+            })
             .sheet(isPresented: $isQuickOpenPresented) {
                 QuickOpenPanel(
                     startingFolderURL: folderURL(of: selectedTab)
@@ -84,6 +90,10 @@ extension MainView {
 
     private func browserStackView(for current: TabModel) -> some View {
         return VStack(spacing: 0) {
+            if isPinMeWindow {
+                PinMeDashboardHeader(tab: current)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             browserTopControls(for: current)
             StoreNoticeBanner(
                 message: combinedStoreNotice,
@@ -93,36 +103,49 @@ extension MainView {
             )
             .accessibilityIdentifier("store.notice.banner")
             browserMainArea(for: current)
-            if let progress = fileOperationCenter.progress {
-                FileOperationBanner(
-                    progress: progress,
-                    queuedCount: fileOperationCenter.queuedCount,
-                    onTogglePause: {
-                        if progress.state == .paused {
-                            fileOperationCenter.resumeCurrent()
-                        } else {
-                            fileOperationCenter.pauseCurrent()
-                        }
-                    },
-                    onCancel: { fileOperationCenter.cancelCurrent() },
-                    onDismiss: { fileOperationCenter.dismiss() }
-                )
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            operationProgressBanner
         }
         .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
         .onChange(of: current.selection) { _, selection in
             if !selection.isEmpty { window.inspectedFolderURL = nil }
         }
+        .onChange(of: window.activeTab.snapshot) { _, _ in window.persistSession() }
+        .onChange(of: window.secondaryPane?.snapshot) { _, _ in window.persistSession() }
         .onChange(of: window.selectedTabID) { _, _ in
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
         }
-.onChange(of: window.workspaceRevision) { _, _ in
+        .onChange(of: window.isDualPaneEnabled) { _, enabled in
+            if !enabled { secondaryToolbarSearchModel = nil }
+        }
+        .onChange(of: window.workspaceRevision) { _, _ in
             window.inspectedFolderURL = nil
             toolbarSearchModel = nil
+            secondaryToolbarSearchModel = nil
+        }
+    }
+
+    @ViewBuilder
+    private var operationProgressBanner: some View {
+        if let progress = fileOperationCenter.progress {
+            FileOperationBanner(
+                progress: progress,
+                queuedCount: fileOperationCenter.queuedCount,
+                retryableFailedItemCount: fileOperationCenter.retryableFailedItemCount,
+                onTogglePause: {
+                    if progress.state == .paused {
+                        fileOperationCenter.resumeCurrent()
+                    } else {
+                        fileOperationCenter.pauseCurrent()
+                    }
+                },
+                onCancel: { fileOperationCenter.cancelCurrent() },
+                onRetry: { fileOperationCenter.retryFailedItems() },
+                onDismiss: { fileOperationCenter.dismiss() }
+            )
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -167,7 +190,7 @@ extension MainView {
                     .frame(width: geometry.size.width * 0.2)
                     .transition(.move(edge: .leading).combined(with: .opacity))
                 }
-                browserContentArea(for: current)
+                browserPanes(for: current)
                 if let panel = window.rightPanel {
                     ResizablePane(width: $panelWidth, range: Metrics.inspectorRange, handleEdge: .leading) {
                         RightPanels(
@@ -186,8 +209,76 @@ extension MainView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func browserContentArea(for tab: TabModel) -> some View {
-        ContentArea(
+    @ViewBuilder
+    private func browserPanes(for selected: TabModel) -> some View {
+        if window.isDualPaneEnabled, let secondary = window.secondaryPane {
+            HStack(spacing: 0) {
+                browserPane(for: window.activeTab, side: .primary, isSecondary: false)
+                Divider()
+                browserPane(for: secondary, side: .secondary, isSecondary: true)
+            }
+        } else {
+            browserContentArea(for: selected)
+        }
+    }
+
+    private func browserPane(
+        for tab: TabModel,
+        side: BrowserPaneSide,
+        isSecondary: Bool
+    ) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .foregroundStyle(Color.textSecondary)
+                Text(tab.location.displayName)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button {
+                    window.focusPane(side)
+                } label: {
+                    Label(side == .primary ? "Primary" : "Secondary", systemImage: "scope")
+                }
+                .buttonStyle(.bordered)
+                .tint(window.activePaneSide == side ? Color.themeAccent : Color.secondary)
+                .controlSize(.small)
+                .accessibilityLabel("Focus \(side == .primary ? "primary" : "secondary") pane")
+                if let otherPane = window.secondaryPane {
+                    let sourcePane = side == .primary ? otherPane : window.activeTab
+                    Menu {
+                        Button("Copy Selected Here", systemImage: "doc.on.doc") {
+                            copyItems(
+                                selectedItems(in: sourcePane).map(\.url),
+                                into: tab,
+                                from: sourcePane
+                            )
+                        }
+                        Button("Move Selected Here", systemImage: "arrowshape.turn.up.right") {
+                            moveItems(
+                                selectedItems(in: sourcePane).map(\.url),
+                                into: tab,
+                                from: sourcePane
+                            )
+                        }
+                    } label: {
+                        Label("Transfer", systemImage: "arrow.left.arrow.right")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .disabled(selectedItems(in: sourcePane).isEmpty || !isLocalFolder(tab))
+                    .help("Copy or move the other pane's selection into this folder")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            browserContentArea(for: tab, isSecondary: isSecondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func browserContentArea(for tab: TabModel, isSecondary: Bool = false) -> some View {
+        let searchBinding = isSecondary ? $secondaryToolbarSearchModel : $toolbarSearchModel
+        return ContentArea(
             tab: tab,
             window: window,
             cardSize: window.cardSize,
@@ -196,12 +287,18 @@ extension MainView {
             onOpen: { open($0, in: tab) },
             onRefresh: { Task { await load(tab, recordRecent: false) } },
             onSearch: { text, scope, naturalLanguage in
-                handleToolbarSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
+                handleToolbarSearch(
+                    text,
+                    scope: scope,
+                    naturalLanguage: naturalLanguage,
+                    in: tab,
+                    isSecondary: isSecondary
+                )
             },
             onAction: { handle($0, action: $1, in: tab) },
             onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: tab) },
             onDrop: { urls, folder in transfer(urls, into: folder, in: tab) },
-            toolbarSearchModel: $toolbarSearchModel
+            toolbarSearchModel: searchBinding
         )
         .padding(8)
         .background(
@@ -242,7 +339,8 @@ extension MainView {
             window: window,
             onClose: closeTab,
             onReopen: { _ = window.restoreRecentlyClosed() },
-            onNewTab: addTab
+            onNewTab: addTab,
+            onDetach: detachTab
         )
     }
 
@@ -272,7 +370,8 @@ extension MainView {
         return WindowCommandAvailability(
             selectedItemCount: tab.selection.count,
             visibleItemCount: tab.items.count,
-            isBrowsingFolder: isBrowsingFolder
+            isBrowsingFolder: isBrowsingFolder,
+            isDualPaneEnabled: window.isDualPaneEnabled
         )
     }
 
@@ -315,26 +414,38 @@ extension MainView {
         _ text: String,
         scope: SearchScope,
         naturalLanguage: Bool,
-        in tab: TabModel
+        in tab: TabModel,
+        isSecondary: Bool = false
     ) {
-        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let root = toolbarSearchModel?.root
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existingModel = isSecondary ? secondaryToolbarSearchModel : toolbarSearchModel
+        var selectedRoot: URL?
+        if !trimmed.isEmpty {
+            let root = existingModel?.root
                 ?? folderURL(of: tab)
                 ?? FileManager.default.homeDirectoryForCurrentUser
-            if let model = toolbarSearchModel {
-                model.query = text
-                model.scope = scope
-                model.naturalLanguage = naturalLanguage
+            let model = existingModel ?? SearchModel(root: root, query: text)
+            model.query = text
+            model.scope = scope
+            model.naturalLanguage = naturalLanguage
+            if isSecondary {
+                secondaryToolbarSearchModel = model
             } else {
-                let model = SearchModel(root: root, query: text)
-                model.scope = scope
-                model.naturalLanguage = naturalLanguage
                 toolbarSearchModel = model
             }
+            selectedRoot = model.root
+        } else if isSecondary {
+            secondaryToolbarSearchModel = nil
         } else {
             toolbarSearchModel = nil
         }
-        performSearch(text, scope: scope, naturalLanguage: naturalLanguage, in: tab)
+        performSearch(
+            text,
+            scope: scope,
+            naturalLanguage: naturalLanguage,
+            in: tab,
+            searchRoot: selectedRoot
+        )
     }
 
     private func attachNavigationEvents<V: View>(to view: V) -> some View {
@@ -349,6 +460,8 @@ extension MainView {
         view
             .onChange(of: window.tabs.map(\.snapshot)) { _, _ in window.persistSession() }
             .onChange(of: window.selectedTabID) { _, _ in window.persistSession() }
+            .onChange(of: window.secondaryPane?.snapshot) { _, _ in window.persistSession() }
+            .onChange(of: window.activePaneSide) { _, _ in window.persistSession() }
             .onReceive(NotificationCenter.default.publisher(for: .rbwmCommentsChanged)) { _ in
                 Task { await refreshComments(for: folderURL(of: selectedTab)) }
             }
@@ -392,14 +505,45 @@ extension MainView {
     }
 
     private func attachDialogs<V: View>(to view: V) -> some View {
-        attachViewOptionsPopover(to: attachBatchRenameDialog(to: attachErrorDialog(
-            to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
+        attachDurableRecoveryDialog(to: attachConflictReviewDialog(to: attachViewOptionsPopover(
+            to: attachBatchRenameDialog(to: attachErrorDialog(
+                to: attachTrashDialog(to: attachRenameDialog(to: attachCreateDialogs(to: view)))
+            ))
         )))
+    }
+
+    private func attachDurableRecoveryDialog<V: View>(to view: V) -> some View {
+        view.sheet(isPresented: $isDurableRecoveryPresented) {
+            FileOperationRecoverySheet(
+                jobs: durableRecoveryJobs,
+                undoEntries: durableUndoEntries,
+                onResume: resumeDurableCopyJob,
+                onDismissJob: dismissDurableCopyJob,
+                onRevealSource: revealDurableCopySource,
+                onRevealDestination: revealDurableCopyDestination,
+                onApplyUndo: applyPersistentUndoEntry,
+                onDismissUndo: dismissDurableUndoEntry,
+                onClose: closeDurableRecovery
+            )
+        }
+    }
+
+    private func attachConflictReviewDialog<V: View>(to view: V) -> some View {
+        view.sheet(isPresented: $isConflictReviewPresented) {
+            if let plan = conflictReviewPlan {
+                FileConflictReviewSheet(
+                    plan: plan,
+                    allowsMerge: pendingConflictIsCopy,
+                    onCancel: cancelConflictReview,
+                    onApply: applyConflictReview
+                )
+            }
+        }
     }
 
     private func attachViewOptionsPopover<V: View>(to view: V) -> some View {
         view.popover(isPresented: $window.showViewOptions) {
-            ViewOptionsPopover(window: window, tab: selectedTab)
+            ViewOptionsPopover(window: window, tab: selectedTab, isPresented: $window.showViewOptions)
         }
     }
 

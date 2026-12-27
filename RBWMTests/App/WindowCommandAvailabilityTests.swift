@@ -6,7 +6,8 @@ final class WindowCommandAvailabilityTests: XCTestCase {
         let empty = WindowCommandAvailability(
             selectedItemCount: 0,
             visibleItemCount: 12,
-            isBrowsingFolder: true
+            isBrowsingFolder: true,
+            isDualPaneEnabled: true
         )
         XCTAssertFalse(empty.hasSelection)
         XCTAssertFalse(empty.hasSingleSelection)
@@ -17,7 +18,8 @@ final class WindowCommandAvailabilityTests: XCTestCase {
         let single = WindowCommandAvailability(
             selectedItemCount: 1,
             visibleItemCount: 12,
-            isBrowsingFolder: true
+            isBrowsingFolder: true,
+            isDualPaneEnabled: true
         )
         XCTAssertTrue(single.hasSelection)
         XCTAssertTrue(single.hasSingleSelection)
@@ -26,7 +28,8 @@ final class WindowCommandAvailabilityTests: XCTestCase {
         let multiple = WindowCommandAvailability(
             selectedItemCount: 3,
             visibleItemCount: 12,
-            isBrowsingFolder: true
+            isBrowsingFolder: true,
+            isDualPaneEnabled: true
         )
         XCTAssertTrue(multiple.hasSelection)
         XCTAssertFalse(multiple.hasSingleSelection)
@@ -37,7 +40,8 @@ final class WindowCommandAvailabilityTests: XCTestCase {
         let availability = WindowCommandAvailability(
             selectedItemCount: 2,
             visibleItemCount: 5,
-            isBrowsingFolder: false
+            isBrowsingFolder: false,
+            isDualPaneEnabled: false
         )
         XCTAssertTrue(availability.hasSelection)
         XCTAssertFalse(availability.canPasteIntoLocation)
@@ -48,7 +52,8 @@ final class WindowCommandAvailabilityTests: XCTestCase {
         let availability = WindowCommandAvailability(
             selectedItemCount: 0,
             visibleItemCount: 0,
-            isBrowsingFolder: true
+            isBrowsingFolder: true,
+            isDualPaneEnabled: true
         )
         XCTAssertFalse(availability.canSelectAll)
         XCTAssertTrue(availability.canPasteIntoLocation)

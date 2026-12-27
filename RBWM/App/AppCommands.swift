@@ -8,6 +8,7 @@ struct AppCommands: Commands {
     @FocusedValue(\.windowActions) private var windowActions
     @FocusedValue(\.windowCommandAvailability) private var availability
     @FocusedValue(\.openQuickOpen) private var openQuickOpen: QuickOpenAction?
+    @FocusedValue(\.showOperationRecovery) private var showOperationRecovery: (() -> Void)?
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -179,6 +180,16 @@ struct AppCommands: Commands {
                 .keyboardShortcut(ShortcutRegistry.viewOptions.keyEquivalent, modifiers: ShortcutRegistry.viewOptions.eventModifiers)
                 .disabled(windowActions == nil)
             Divider()
+            Button("Toggle Dual Pane") { windowActions?.perform(.toggleDualPane) }
+                .keyboardShortcut(ShortcutRegistry.toggleDualPane.keyEquivalent, modifiers: ShortcutRegistry.toggleDualPane.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Focus Primary Pane") { windowActions?.perform(.focusPrimaryPane) }
+                .keyboardShortcut(ShortcutRegistry.focusPrimaryPane.keyEquivalent, modifiers: ShortcutRegistry.focusPrimaryPane.eventModifiers)
+                .disabled(windowActions == nil)
+            Button("Focus Secondary Pane") { windowActions?.perform(.focusSecondaryPane) }
+                .keyboardShortcut(ShortcutRegistry.focusSecondaryPane.keyEquivalent, modifiers: ShortcutRegistry.focusSecondaryPane.eventModifiers)
+                .disabled(windowActions == nil || availability?.isDualPaneEnabled != true)
+            Divider()
             Button("Grid") { windowActions?.setViewMode(.grid) }
                 .keyboardShortcut(ShortcutRegistry.grid.keyEquivalent, modifiers: ShortcutRegistry.grid.eventModifiers)
                 .disabled(windowActions == nil)
@@ -216,6 +227,9 @@ struct AppCommands: Commands {
             Button("Get Info") { windowActions?.toggleInfo() }
                 .keyboardShortcut(ShortcutRegistry.getInfo.keyEquivalent, modifiers: ShortcutRegistry.getInfo.eventModifiers)
                 .disabled(windowActions == nil)
+            Divider()
+            Button("Operation Recovery…") { showOperationRecovery?() }
+                .disabled(showOperationRecovery == nil)
             Button("Quick Look") { windowActions?.perform(.quickLook) }
                 .keyboardShortcut(ShortcutRegistry.quickLook.keyEquivalent, modifiers: ShortcutRegistry.quickLook.eventModifiers)
                 .disabled(windowActions == nil || availability?.hasSelection != true)

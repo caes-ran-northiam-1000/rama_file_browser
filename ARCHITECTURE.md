@@ -34,7 +34,7 @@ BrowserWorkspace stores a named collection of existing TabSnapshot values, selec
 
 ## Window and tab state
 
-A WindowModel represents one SwiftUI scene. It owns an ordered collection of ordinary tabs, one selected tab ID, recently closed tabs and window-level presentation preferences. Each TabModel owns its own location, navigation history, selection, view mode, sort order and filters. Multiple folders are handled through independent tabs and windows; split-pane browsing and its associated focus/assignment state are intentionally absent.
+A WindowModel represents one SwiftUI scene. It owns an ordered collection of ordinary tabs, one selected tab ID, recently closed tabs and window-level presentation preferences. Each TabModel owns its own location, navigation history, selection, view mode, sort order and filters. Tabs and windows retain independent browsing state. Versioned session schema v7 can also persist a secondary pane and the active pane side; each pane has independent navigation, search, directory watching and selection, and the active pane receives file/menu commands. Cross-pane copy/move actions enter the destination pane's operation queue.
 
 Session schema v6 stores the ordinary tab collection, selected tab, full recently-closed tab snapshots and current tab ordering. Migration from v1-v4 keeps all stored tabs in the tab strip and discards obsolete split-pane assignments. The selected tab owns the active directory load and the window's directory watcher. Sidebar and inspector widths remain independently resizable; these are not additional browser panes.
 
@@ -69,7 +69,7 @@ Activity is a local bounded JSON history of at most 500 events. Action text is c
 
 - scripts/ci.sh regenerates the project, validates property lists, syntax-checks shell scripts and runs ShellCheck, runs strict SwiftLint, builds with code coverage and executes unit/UI tests.
 - GitHub Actions use immutable commit pins for checkout and artifact upload, disable persisted checkout credentials and scope CI permissions to repository contents read; release permissions are only used for the draft release.
-- .github/workflows/ci.yml runs on macOS 26 Apple Silicon, with a separate opt-in 10k/50k performance job.
+- .github/workflows/ci.yml runs on Xcode 27 on macOS 27 Apple Silicon, with a separate opt-in 10k/50k performance job.
 - scripts/benchmark.sh creates local performance fixtures and records Xcode metrics/results.
 - scripts/release.sh verifies the tag against MARKETING_VERSION, runs CI, archives an ad-hoc signed app and creates a ZIP/checksum.
 - The release workflow creates a draft release only. No Developer ID signing, notarization, sandbox or App Store packaging is configured.
@@ -107,7 +107,7 @@ The Git layer now has dedicated QuickOpenIndexCache, GitWorktreeService, GitFile
 
 The inspector delegates expensive recursive folder size and large text preview to cancellable utility-priority services. Large text indexing stores sparse line offsets rather than the whole file. ZIP inspection validates central/local metadata and path/type/expansion limits before extraction into private staging.
 
-RemoteStorageProvider is a separate read-only contract. Its first SFTPReadOnlyProvider implementation delegates transport and authentication to the system OpenSSH client and the user's existing SSH agent/configuration. It is not connected to the local file-operation center and exposes no remote mutation API.
+RemoteStorageProvider is a separate read-only contract. Its SFTPReadOnlyProvider delegates transport and authentication to the system OpenSSH client and the user's existing SSH agent/configuration. Workspace Tools exposes a separate remote browser for listing, navigation, metadata, local paging, cancellation and disconnect. It is not represented as a local Location and is not connected to the local file-operation center; no remote download or mutation API is exposed.
 
 ## Explicitly unchanged performance architecture
 

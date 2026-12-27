@@ -90,7 +90,7 @@ struct SidebarView: View {
                     sectionHeader("Rama", expanded: $ramaExpanded)
                     Group {
                         if ramaExpanded {
-                            row("Pin Me Homepage", symbol: "pin", location: .pinned)
+                            row("Pin Me Homepage", symbol: "pin", location: .pinned, opensPinMe: true)
                         }
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -272,6 +272,7 @@ struct SidebarView: View {
         symbol: String,
         location: Location,
         isCustomFavorite: Bool = false,
+        opensPinMe: Bool = false,
         ejectAction: (() -> Void)? = nil,
         isEjecting: Bool = false
     ) -> some View {
@@ -319,7 +320,13 @@ struct SidebarView: View {
             }
         }
         .contentShape(Capsule())
-        .onTapGesture { onSelect(location) }
+        .onTapGesture {
+            if opensPinMe {
+                openWindow(value: PinMeWindow())
+            } else {
+                onSelect(location)
+            }
+        }
         .onHover { hovered in
             hoveredLocation = hovered ? location : (hoveredLocation == location ? nil : hoveredLocation)
         }
@@ -382,7 +389,9 @@ struct SidebarView: View {
             }
             FolderColorMenu(url: url)
         case .pinned:
-            Button("Open Pinned Items") { onSelect(location) }
+            Button("Open Pin Me Window", systemImage: "macwindow") {
+                openWindow(value: PinMeWindow())
+            }
         case .recents:
             Button("Open Recent Items") { onSelect(location) }
         case .search:

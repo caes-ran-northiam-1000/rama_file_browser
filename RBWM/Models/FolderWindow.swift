@@ -25,3 +25,25 @@ struct DetachedTabWindow: Codable, Hashable, Identifiable {
         hasher.combine(id)
     }
 }
+
+/// A separately managed Git diff window. A fresh identity permits multiple files to stay open.
+struct GitDiffWindow: Codable, Hashable, Identifiable {
+    let id: UUID
+    let entry: GitEntry
+    let root: URL
+
+    init(id: UUID = UUID(), entry: GitEntry, root: URL) {
+        self.id = id
+        self.entry = entry
+        self.root = root
+    }
+}
+
+/// The standalone Pin Me browsing workspace.
+struct PinMeWindow: Codable, Hashable, Identifiable {
+    let id: UUID
+
+    init(id: UUID = UUID()) {
+        self.id = id
+    }
+}

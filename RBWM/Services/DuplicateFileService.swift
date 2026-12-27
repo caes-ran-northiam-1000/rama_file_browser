@@ -6,6 +6,7 @@ struct DuplicateFileCandidate: Identifiable, Equatable, Sendable {
     let url: URL
     let size: Int64
     let modified: Date?
+    let identity: FileIdentity
 
     var id: URL { url }
     var name: String { url.lastPathComponent }
@@ -72,8 +73,7 @@ struct DuplicateFileService: Sendable {
     private struct Candidate: Sendable {
         let url: URL
         let size: Int64
-        let device: Int64
-        let inode: Int64
+        let identity: FileIdentity
         let modified: Date?
     }
 
@@ -149,8 +149,7 @@ struct DuplicateFileService: Sendable {
             candidatesBySize[size, default: []].append(Candidate(
                 url: url,
                 size: size,
-                device: Int64(info.st_dev),
-                inode: Int64(info.st_ino),
+                identity: Self.fileIdentity(from: info),
                 modified: modified
             ))
             if examinedFiles.isMultiple(of: 512) {
@@ -180,19 +179,20 @@ struct DuplicateFileService: Sendable {
             var seenIdentities = Set<String>()
             for candidate in sizeCandidates {
                 try Task.checkCancellation()
-                let identity = "\(candidate.device):\(candidate.inode)"
-                guard seenIdentities.insert(identity).inserted else { continue }
-                guard let (digest, fileBytesRead) = try hash(candidate) else {
+                let identityKey = "\(candidate.identity.device):\(candidate.identity.inode)"
+                guard seenIdentities.insert(identityKey).inserted else { continue }
+                guard let result = try hash(candidate) else {
                     unreadableFiles += 1
                     continue
                 }
                 hashedFiles += 1
-                let (nextBytesRead, overflow) = bytesRead.addingReportingOverflow(fileBytesRead)
+                let (nextBytesRead, overflow) = bytesRead.addingReportingOverflow(result.bytesRead)
                 bytesRead = overflow ? Int64.max : nextBytesRead
-                filesByDigest[digest, default: []].append(DuplicateFileCandidate(
+                filesByDigest[result.digest, default: []].append(DuplicateFileCandidate(
                     url: candidate.url,
                     size: candidate.size,
-                    modified: candidate.modified
+                    modified: candidate.modified,
+                    identity: result.identity
                 ))
                 if hashedFiles.isMultiple(of: 16) {
                     await onProgress(DuplicateScanProgress(
@@ -246,10 +246,10 @@ struct DuplicateFileService: Sendable {
     }
 
     private static func uniqueIdentityCount(_ candidates: [Candidate]) -> Int {
-        Set(candidates.map { "\($0.device):\($0.inode)" }).count
+        Set(candidates.map { "\($0.identity.device):\($0.identity.inode)" }).count
     }
 
-    private static func hash(_ candidate: Candidate) throws -> (String, Int64)? {
+    private static func hash(_ candidate: Candidate) throws -> DuplicateHashResult? {
         let descriptor = candidate.url.path.withCString {
             Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         }
@@ -259,9 +259,7 @@ struct DuplicateFileService: Sendable {
         var initial = stat()
         guard fstat(descriptor, &initial) == 0,
               initial.st_mode & S_IFMT == S_IFREG,
-              Int64(initial.st_dev) == candidate.device,
-              Int64(initial.st_ino) == candidate.inode,
-              Int64(initial.st_size) == candidate.size else {
+              fileIdentity(from: initial) == candidate.identity else {
             return nil
         }
 
@@ -285,18 +283,29 @@ struct DuplicateFileService: Sendable {
 
         var final = stat()
         guard fstat(descriptor, &final) == 0,
-              Int64(final.st_dev) == candidate.device,
-              Int64(final.st_ino) == candidate.inode,
-              Int64(final.st_size) == candidate.size,
-              final.st_mtimespec.tv_sec == initial.st_mtimespec.tv_sec,
-              final.st_mtimespec.tv_nsec == initial.st_mtimespec.tv_nsec,
-              final.st_ctimespec.tv_sec == initial.st_ctimespec.tv_sec,
-              final.st_ctimespec.tv_nsec == initial.st_ctimespec.tv_nsec,
+              fileIdentity(from: final) == candidate.identity,
               bytesRead == candidate.size else {
             return nil
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        return (digest, bytesRead)
+        return DuplicateHashResult(digest: digest, bytesRead: bytesRead, identity: candidate.identity)
+    }
+
+    private static func fileIdentity(from info: stat) -> FileIdentity {
+        let birth = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_birthtimespec.tv_nsec)
+        let modification = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_mtimespec.tv_nsec)
+        let change = Int64(info.st_ctimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_ctimespec.tv_nsec)
+        return FileIdentity(
+            device: info.st_dev,
+            inode: info.st_ino,
+            birthNanoseconds: birth,
+            modificationNanoseconds: modification,
+            changeNanoseconds: change,
+            size: info.st_size
+        )
     }
 }
 

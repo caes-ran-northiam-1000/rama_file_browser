@@ -6,9 +6,11 @@ on:
       - main
       - further_development
       - alfa
+      - "1000"
   pull_request:
     branches:
       - main
+      - "1000"
   workflow_dispatch:
     inputs:
       run_performance:
@@ -26,8 +28,8 @@ concurrency:
 
 jobs:
   test:
-    name: Build, lint and test (macOS 26)
-    runs-on: macos-26
+    name: Build, lint and test (macOS 27 / Xcode 27)
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Check out source
@@ -63,8 +65,8 @@ jobs:
 
   performance:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_performance == 'true'
-    name: Performance benchmarks (macOS 26)
-    runs-on: macos-26
+    name: Performance benchmarks (macOS 27 / Xcode 27)
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - name: Check out source

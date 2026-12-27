@@ -77,7 +77,9 @@ actor WorkspaceStore {
             showToolbar: workspace.showToolbar,
             showHidden: workspace.showHidden,
             cardSize: workspace.cardSize,
-            cornerStyle: workspace.cornerStyle
+            cornerStyle: workspace.cornerStyle,
+            secondaryPane: workspace.secondaryPane,
+            activePaneSide: workspace.activePaneSide
         )
         if let existingIndex {
             workspaces.remove(at: existingIndex)

@@ -5,6 +5,7 @@ import SwiftUI
 /// expensive enumeration, search, Git and persistence work stays off the main actor.
 struct MainView: View {
     @Bindable var window: WindowModel
+    let isPinMeWindow: Bool
     @Environment(\.undoManager) var undoManager
     @Environment(\.openWindow) var openWindow
     @Environment(\.dismiss) var dismiss
@@ -18,8 +19,11 @@ struct MainView: View {
 
     @State var panelWidth = Metrics.inspectorDefaultWidth
     @State var directoryWatcher = DirectoryWatcher()
+    @State var secondaryDirectoryWatcher = DirectoryWatcher()
     @State var directoryRefreshTask: Task<Void, Never>?
     @State var directoryPollTask: Task<Void, Never>?
+    @State var secondaryDirectoryRefreshTask: Task<Void, Never>?
+    @State var secondaryDirectoryPollTask: Task<Void, Never>?
     @State var isNewFolderPresented = false
     @State var newFolderName = "Untitled Folder"
     @State var isNewFilePresented = false
@@ -45,11 +49,23 @@ struct MainView: View {
     @State var commentCounts: [String: Int] = [:]
     @State var commentsIndex = CommentsStore.shared
     @State var recentActivity: [ActivityEntry] = []
-    @State var fileOperationCenter = FileOperationCenter()
+    @State var fileOperationCenter = FileOperationCenter.shared
+    @State var durableRecoveryJobs: [DurableCopyJob] = []
+    @State var durableUndoEntries: [DurableUndoEntry] = []
+    @State var isDurableRecoveryPresented = false
+    @State var isConflictReviewPresented = false
+    @State var conflictReviewPlan: FileConflictPlan?
+    @State var pendingConflictSources: [URL] = []
+    @State var pendingConflictFolder: URL?
+    @State var pendingConflictTabID: UUID?
+    @State var pendingConflictIsCopy = false
+    @State var pendingConflictAlreadyThere: [URL] = []
+    @State var pendingConflictOnSuccess: (([URL]) -> Void)?
     @State var isBatchRenamePresented = false
     @State var batchRenameURLs: [URL] = []
     @State var batchRenameTabID: UUID?
     @State var toolbarSearchModel: SearchModel?
+    @State var secondaryToolbarSearchModel: SearchModel?
     @State var isQuickOpenPresented = false
     @State var pendingQuickOpenSelectionURL: URL?
     @State var quickOpenActionID = UUID()
@@ -59,13 +75,14 @@ struct MainView: View {
     let searchService = SearchService()
     let recentsStore: RecentsStore
 
-    init(window: WindowModel) {
+    init(window: WindowModel, isPinMeWindow: Bool = false) {
         self.window = window
+        self.isPinMeWindow = isPinMeWindow
         recentsStore = RecentsStore.shared
         activityLog = ActivityLog.shared
     }
 
-    var selectedTab: TabModel { window.activeTab }
+    var selectedTab: TabModel { window.activeBrowserTab }
 
     var body: some View {
         finalBrowserView
@@ -78,8 +95,11 @@ struct MainView: View {
             .tint(Color.themeAccent)
             .background(Color.canvasBackground.ignoresSafeArea())
             .background {
-                WindowTitleAccessor(title: "Rama File Browser")
+                WindowTitleAccessor(title: isPinMeWindow ? "Pin Me — Rama File Browser" : "Rama File Browser")
                     .frame(width: 0, height: 0)
+            }
+            .task {
+                await loadDurableOperationRecovery(showPrompt: true)
             }
     }
 }

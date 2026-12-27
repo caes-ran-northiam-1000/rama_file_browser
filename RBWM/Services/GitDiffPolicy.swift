@@ -33,3 +33,27 @@ enum GitDiffPolicy {
         return lineCount <= maximumLines ? .displayable : .exceedsLineLimit
     }
 }
+
+enum GitDiffPresentation: String, CaseIterable, Hashable, Sendable {
+    case inline
+    case window
+
+    var title: String {
+        switch self {
+        case .inline: "Inline in Git panel"
+        case .window: "Independent window"
+        }
+    }
+}
+
+enum GitDiffLayout: String, CaseIterable, Hashable, Sendable {
+    case unified
+    case sideBySide
+
+    var title: String {
+        switch self {
+        case .unified: "Unified"
+        case .sideBySide: "Side by Side"
+        }
+    }
+}

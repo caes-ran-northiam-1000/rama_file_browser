@@ -81,7 +81,7 @@ struct SearchService: Sendable {
             if case .items(let batch) = event { all.append(contentsOf: batch) }
         }
         try Task.checkCancellation()
-        return all
+        return SearchRankingService.rank(all, for: query)
     }
 
     // MARK: Worker

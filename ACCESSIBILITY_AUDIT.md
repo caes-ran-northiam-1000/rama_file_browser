@@ -1,6 +1,6 @@
 # Accessibility and keyboard-only acceptance
 
-This is a manual macOS 26 acceptance checklist. Do not mark an item complete from source inspection alone. Record Mac model, macOS build, app revision, VoiceOver version and unresolved issues.
+This is a manual macOS 27 acceptance checklist. Do not mark an item complete from source inspection alone. Record Mac model, macOS build, app revision, VoiceOver version and unresolved issues.
 
 ## Automated support added on alfa
 
@@ -14,6 +14,9 @@ This is a manual macOS 26 acceptance checklist. Do not mark an item complete fro
 - [ ] Navigate sidebar destinations and Favorites; focus and selection are independently visible.
 - [ ] Create/select/reorder/close/reopen tabs. Control-Tab and Control-Shift-Tab cycle in both directions.
 - [ ] Operate Grid, List, Columns and Gallery; keyboard selection remains visible and Gallery follows it.
+- [ ] Toggle Dual Pane and focus Primary/Secondary with Control-Option-1/2; verify each pane's selection and navigation remains independent.
+- [ ] Use the pane Transfer menu to copy/move selected items to the opposite folder and confirm the usual conflict/no-replace safety behavior.
+- [ ] Open Workspace Tools, connect to an SSH alias, navigate remote folders, inspect metadata, load another page, cancel and disconnect the read-only SFTP session.
 - [ ] Open Quick Open with Command-Shift-P; filter, use arrows, Return and Escape. Confirm Command-P remains Print.
 - [ ] Search plain text and ext:, -ext:, path: and -path: filters. Correct malformed quoted input without losing focus.
 - [ ] Change sort direction and combine filters; focus must not jump to an unrelated control.

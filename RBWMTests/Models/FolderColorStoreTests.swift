@@ -86,4 +86,38 @@ final class FolderColorStoreTests: XCTestCase {
         XCTAssertEqual(store.color(for: copiedNested), .yellow)
     }
 
+    @MainActor
+    func testReplacingMoveColorUndoRestoresPreviousDestinationSubtree() async throws {
+        let suiteName = "rbwm-folder-colors-replace-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = FolderColorStore(defaults: defaults, defaultsKey: "test.colors")
+
+        let source = URL(fileURLWithPath: "/tmp/SourceFolder", isDirectory: true)
+        let destination = URL(fileURLWithPath: "/tmp/Destination/SourceFolder", isDirectory: true)
+        let sourceChild = source.appendingPathComponent("Nested", isDirectory: true)
+        let destinationChild = destination.appendingPathComponent("Nested", isDirectory: true)
+        store.set(.green, for: source)
+        store.set(.yellow, for: sourceChild)
+        store.set(.red, for: destination)
+        store.set(.purple, for: destinationChild)
+
+        let snapshot = store.snapshotSubtrees(at: [source, destination])
+        let moves = [FolderColorPathMove(source: source, destination: destination)]
+        store.remapSubtrees(moves)
+        let undo = store.subtreeRestorationUndoCommand(at: [source, destination], restoring: snapshot)
+
+        let redo = try await undo.undo()
+        XCTAssertEqual(store.color(for: source), .green)
+        XCTAssertEqual(store.color(for: sourceChild), .yellow)
+        XCTAssertEqual(store.color(for: destination), .red)
+        XCTAssertEqual(store.color(for: destinationChild), .purple)
+
+        _ = try await redo.undo()
+        XCTAssertNil(store.color(for: source))
+        XCTAssertNil(store.color(for: sourceChild))
+        XCTAssertEqual(store.color(for: destination), .green)
+        XCTAssertEqual(store.color(for: destinationChild), .yellow)
+    }
+
 }

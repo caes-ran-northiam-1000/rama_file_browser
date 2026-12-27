@@ -61,6 +61,11 @@ extension MainView {
     }
 
     func closeTab(_ id: TabModel.ID) {
+        if window.secondaryPane?.id == id {
+            window.setDualPaneEnabled(false)
+            secondaryToolbarSearchModel = nil
+            return
+        }
         guard window.tabs.count > 1, let index = window.tabs.firstIndex(where: { $0.id == id }) else { return }
         window.recordClosed(window.tabs[index])
         window.tabs.remove(at: index)
@@ -75,7 +80,8 @@ extension MainView {
         switch command {
         case .navigate, .back, .forward, .openParent, .openSelected, .focusGoToFolder:
             performNavigationCommand(command, in: tab)
-        case .toggleHidden, .toggleToolbar, .viewOptions, .connectToServer:
+        case .toggleHidden, .toggleToolbar, .viewOptions, .connectToServer,
+             .toggleDualPane, .focusPrimaryPane, .focusSecondaryPane:
             performViewCommand(command, in: tab)
         default:
             performFileCommand(command, in: tab)
@@ -134,6 +140,12 @@ extension MainView {
             window.showViewOptions.toggle()
         case .connectToServer:
             isConnectServerPresented = true
+        case .toggleDualPane:
+            window.setDualPaneEnabled(!window.isDualPaneEnabled)
+        case .focusPrimaryPane:
+            window.focusPane(.primary)
+        case .focusSecondaryPane:
+            window.focusPane(.secondary)
         default:
             break
         }
@@ -242,7 +254,8 @@ extension MainView {
         _ text: String,
         scope: SearchScope,
         naturalLanguage: Bool,
-        in tab: TabModel
+        in tab: TabModel,
+        searchRoot: URL? = nil
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -261,7 +274,8 @@ extension MainView {
         let root = scope == .global
             ? nil
             : (
-                toolbarSearchModel?.root
+                searchRoot
+                    ?? toolbarSearchModel?.root
                     ?? folderURL(of: tab)
                     ?? existingSearchRoot
                     ?? FileManager.default.homeDirectoryForCurrentUser

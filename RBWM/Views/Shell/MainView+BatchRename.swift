@@ -53,7 +53,7 @@ extension MainView {
             Task {
                 do {
                     let renamedURLs = try await renameFilesAndComments(urls, options: options, parent: parent)
-                    registerBatchRenameUndo(originals: urls, renamed: renamedURLs, parent: parent)
+                    await registerBatchRenameUndo(originals: urls, renamed: renamedURLs, parent: parent)
                     recordActivity(.rename, "Batch renamed \(urls.count) items", at: parent)
                     postFolderContentsChanged(parent)
                     await refreshComments(for: parent)
@@ -106,7 +106,7 @@ extension MainView {
         }
     }
 
-    private func registerBatchRenameUndo(originals: [URL], renamed: [URL], parent: URL) {
+    private func registerBatchRenameUndo(originals: [URL], renamed: [URL], parent: URL) async {
         let undo = makeBatchRenameUndoCommand(
             sources: renamed,
             destinations: originals,
@@ -121,6 +121,6 @@ extension MainView {
             label: undo.label,
             operations: [undo, colorUndo]
         )
-        FileUndoCoordinator.shared.register(combinedUndo, with: undoManager)
+        await FileUndoCoordinator.shared.registerDurably(combinedUndo, with: undoManager)
     }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 
@@ -15,6 +16,11 @@ enum PersistenceError: Error, Equatable, Sendable {
     case writeFailed(String)
     /// The file on disk was written by a newer build. It is left untouched.
     case blockedByNewerVersion(String)
+}
+
+enum PersistenceDurability: Sendable, Equatable {
+    case standard
+    case durable
 }
 
 /// A loaded value, plus a notice the UI can show when saved data was reset.
@@ -100,7 +106,11 @@ actor PersistenceStore {
         }
     }
 
-    func save<T: Codable & Sendable>(_ value: T, to name: String) throws {
+    func save<T: Codable & Sendable>(
+        _ value: T,
+        to name: String,
+        durability: PersistenceDurability = .standard
+    ) throws {
         let destination = try fileURL(for: name)
         // A file written by a newer build holds data this build cannot read. Overwriting it would destroy that data.
         if Self.holdsNewerVersion(destination) {
@@ -123,9 +133,41 @@ actor PersistenceStore {
                 [.posixPermissions: 0o600],
                 ofItemAtPath: destination.path
             )
+            if durability == .durable {
+                try Self.synchronizeFileAndDirectory(destination: destination, directory: directory)
+            }
         } catch {
             Self.logger.error("A saved file could not be written")
             throw PersistenceError.writeFailed(name)
+        }
+    }
+
+    /// Flushes the atomically replaced file and its containing directory before reporting
+    /// a successful durable save. Atomic rename protects readers from partial JSON; fsync
+    /// additionally asks the filesystem to commit both file data and the directory entry.
+    private static func synchronizeFileAndDirectory(destination: URL, directory: URL) throws {
+        let fileDescriptor = destination.path.withCString { open($0, O_RDWR) }
+        guard fileDescriptor >= 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
+        }
+        // F_FULLFSYNC asks the storage device to flush its volatile write cache.
+        // Some virtual/network filesystems do not support it, so retain fsync as a safe
+        // compatibility fallback while still syncing the parent directory below.
+        let fullSyncResult = fcntl(fileDescriptor, F_FULLFSYNC)
+        let fileSyncResult = fullSyncResult == 0 ? 0 : fsync(fileDescriptor)
+        let fileCloseResult = close(fileDescriptor)
+        guard fileSyncResult == 0, fileCloseResult == 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
+        }
+
+        let directoryDescriptor = directory.path.withCString { open($0, O_RDONLY) }
+        guard directoryDescriptor >= 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
+        }
+        let directorySyncResult = fsync(directoryDescriptor)
+        let directoryCloseResult = close(directoryDescriptor)
+        guard directorySyncResult == 0, directoryCloseResult == 0 else {
+            throw PersistenceError.writeFailed(destination.lastPathComponent)
         }
     }
 

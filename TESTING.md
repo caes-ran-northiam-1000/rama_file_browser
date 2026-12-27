@@ -1,6 +1,6 @@
 # Testing and acceptance
 
-Do not mark a milestone complete from source inspection alone. Record the actual macOS version and hardware for each manual pass. The app's minimum deployment target is macOS 26.0.
+Do not mark a milestone complete from source inspection alone. Record the actual macOS version and hardware for each manual pass. The app's minimum deployment target is macOS 27.0.
 
 ## Local verification commands
 
@@ -15,9 +15,9 @@ swiftlint lint --strict
 ./scripts/ci.sh
 ~~~
 
-The CI script installs the lockfile-pinned Node dependencies, builds and tests the diff highlighter, regenerates the project, runs plist validation, Bash syntax checks, ShellCheck and strict SwiftLint, then enables code coverage and runs the RBWM scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen, SwiftLint, ShellCheck and Node.js 20+ installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
+The CI script installs the lockfile-pinned Node dependencies, builds and tests the diff highlighter, regenerates the project, runs plist validation, Bash syntax checks, ShellCheck and strict SwiftLint, then enables code coverage and runs the RBWM scheme's unit and UI test targets. Run it on macOS 27.0+ with Xcode, XcodeGen, SwiftLint, ShellCheck and Node.js 20+ installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
 
-The GitHub Actions workflow runs on macOS 26 Apple Silicon and pins Node.js 22.20.0 through an immutable setup-node action reference. Hosted CI disables code signing for test and benchmark builds because the local development certificate is intentionally unavailable; normal local builds retain the project's manual signing identity. Performance tests are opt-in and run in a dedicated job:
+The GitHub Actions workflow runs on Xcode 27 on macOS 27 Apple Silicon and pins Node.js 22.20.0 through an immutable setup-node action reference. Hosted CI disables code signing for test and benchmark builds because the local development certificate is intentionally unavailable; normal local builds retain the project's manual signing identity. Performance tests are opt-in and run in a dedicated job:
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -39,7 +39,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Unit and UI test targets launch and complete.
 - [ ] App launches and displays Rama File Browser.
 - [ ] App icon appears in Finder, Dock and app switcher.
-- [ ] LSMinimumSystemVersion is 26.0 and the app launches on macOS 26.0.
+- [ ] LSMinimumSystemVersion is 27.0 and the app launches on macOS 27.0.
 
 ## M1 — Window and browsing
 
@@ -170,7 +170,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Optional local content search matches allow-listed UTF-8 text files up to 2 MiB, remains off by default, and skips binary/oversized files.
 - [ ] Whole-Mac content search queries Spotlight's existing text index.
 - [ ] Hidden files follow the Show Hidden preference in browse and search.
-- [ ] Spotlight name and natural-language search are verified on macOS 26.
+- [ ] Spotlight name and natural-language search are verified on macOS 27.
 - [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.
 - [ ] Recents survive relaunch; stale bookmarks are pruned.
 
@@ -219,12 +219,12 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M14 — Production quality
 
-- [ ] macOS CI passes on macOS 26 Apple Silicon.
+- [ ] macOS CI passes on Xcode 27 on macOS 27 Apple Silicon.
 - [ ] CI runs `plutil`, Bash syntax checks, ShellCheck and strict SwiftLint before Xcode build/test.
 - [ ] GitHub Actions dependencies are pinned to immutable commit SHAs.
 - [ ] Xcode result bundles are uploaded for failed CI runs and performance runs.
 - [ ] UI automation verifies accessibility identifiers and meaningful labels for key workflows.
-- [ ] VoiceOver, Increase Contrast, Reduce Motion and keyboard-only interaction are swept manually on macOS 26.
+- [ ] VoiceOver, Increase Contrast, Reduce Motion and keyboard-only interaction are swept manually on macOS 27.
 - [ ] 10k and 50k directory-listing and sorting measurements are recorded from the performance job.
 - [ ] Large copy/move operations do not trigger an excessive watcher reload storm.
 - [ ] Versioned persistence, release tag validation, archive, checksum and draft release are exercised.
@@ -269,3 +269,96 @@ This environment did not provide macOS/Xcode, Instruments, VoiceOver or live SFT
 - Git worktree tests verify ignored data is treated as dirty and is not removed.
 - Diff boundary tests verify exactly 100,000 lines are displayable and the next line exceeds the limit.
 - ZIP extraction validates the complete extracted directory/file path set, file sizes and aggregate bytes before publishing the destination.
+
+
+## Branch 1000 — Workspace expansion
+
+- [ ] Enable/disable Dual Pane; primary and secondary panes retain independent navigation, selection, sort, filters and view mode.
+- [ ] Focus panes using Control-Option-1/2 and toggle with Control-Option-D; unavailable secondary-pane commands remain disabled.
+- [ ] Relaunch with both panes open and verify schema-v7 restores the secondary snapshot and active pane without changing existing tab order.
+- [ ] Copy/move selected local items to the opposite pane; validate folder self/descendant guards, name collisions, partial failures and refresh of both panes.
+- [ ] Stream directory batches that insert, update and repeat the same URL; verify no duplicate rows, stable selection and correct extension/tag indexes after rename and refresh.
+- [ ] Generate filesystem events, polling changes and app-originated notifications together; ensure debouncing coalesces refreshes and rapid navigation cancels stale work.
+- [ ] Save a Smart Folder across multiple roots, preview it, relaunch, refresh changed roots, remove a root and delete the definition; results must deduplicate by standardized URL.
+- [ ] Verify ranked search exact-name, prefix, partial-name and path matches; combine multiple values within one facet and multiple facet categories.
+- [ ] Compare two folders with nested files, empty directories, symlinks, unreadable entries and truncated manifests; ensure symlink targets are never traversed. When SHA-256 is enabled, a changed or unreadable file must fail the comparison rather than fall back to metadata-only equality.
+- [ ] Review left-to-right, right-to-left and two-way sync plans; differing entries must remain conflicts and no plan may silently delete/overwrite either side.
+- [ ] Apply a copy-only sync plan with a destination created after planning; confirm existing data is not overwritten and the resulting copy is reported.
+- [ ] Run duplicate cleanup over hard links, symlinks, changing files, unreadable files and truncated scans; no removal occurs until explicitly selected and confirmed.
+- [ ] Modify a duplicate after scanning but before building the plan, and again after planning; verify scan-time identity revalidation skips it and preserves the changed file.
+- [ ] Exercise storage analytics cancellation, folder-size limits, largest-file reveal and extension usage on large and permission-restricted trees.
+- [ ] Verify per-folder view profiles restore once per folder without overriding user changes made during the current visit.
+- [ ] Review operation history for bounded retention, monotonic item/byte progress and absence of raw file paths, credentials and content.
+- [ ] Connect SFTP using an SSH config alias and agent; verify listing, path navigation, paging, cancellation, disconnect and that no upload/download/mutation controls are exposed.
+- [ ] Run Workspace Tools from a narrow window and with high text scaling; verify every panel remains reachable and scrollable.
+
+These checks are source-backed acceptance targets, not claimed as passed. Live SFTP, filesystem race behavior, VoiceOver, target-volume watching and macOS UI flows require the appropriate macOS environment.
+
+
+## P0 — Application-wide operations engine (source-backed; execution still required)
+
+- [ ] Open two or more browser windows; submit operations from each and verify one shared FIFO queue, shared active progress, queued count, pause/cancel and no concurrent batch execution.
+- [ ] Copy a large regular file and a directory tree; verify native copyfile byte progress advances before the item completes, byte totals remain monotonic, coalesced updates do not lose the final byte delta, and terminal progress reaches 100%.
+- [ ] Copy sparse files and files with resource forks/xattrs; verify successful copy, metadata preservation and completed progress even when physical written bytes differ from logical size.
+- [ ] Move items on the same volume and across real volumes; verify only actual cross-volume payload copy contributes to the byte denominator.
+- [ ] Force one transfer item to fail in a mixed batch; Retry must reprocess only failed items, preserve prior successful outputs, register undo for each retried success and clear stale retry affordances after a newer successful job.
+- [ ] In two different windows, perform a copy/move in one and invoke Undo/Redo in the other; verify identity checks and comments/folder-color metadata restoration. Note that the undo stack is not expected to survive process restart.
+- [ ] Review mixed file/folder name conflicts; verify per-row Keep both, Skip, Replace and eligible folder Merge. Apply-to-all must offer Merge only when every conflict is mergeable.
+- [ ] During conflict review, alter the source or destination (including a nested child of a folder conflict); Replace must fail closed without overwriting the changed item.
+- [ ] Replace an existing destination; verify it is preserved in the macOS Bin and undo/redo restores the correct old/new items and folder-color subtree.
+- [ ] Merge nested ordinary folders; verify existing nested folders recurse and non-mergeable collisions are preserved as uniquely named copies.
+- [ ] Relaunch after leaving a persisted operation record in Preparing/Running/Paused; verify the history is marked Interrupted and progress counters are retained. Automatic resume is not implemented and must not be implied.
+- [ ] Verify persisted operation history contains categorical labels only, no paths, filenames or destination names, and stale asynchronous checkpoints cannot decrease byte/item progress.
+
+These are acceptance targets, not test results. The macOS 27 / Xcode 27 CI gate, interactive window tests, VoiceOver/keyboard-only review, real-volume checks and performance benchmark evidence remain open.
+
+
+## Restart-aware operations and durable Undo/Redo
+
+- [ ] Create a multi-item keep-both copy batch, terminate the app before it starts, relaunch and verify each untouched item is available as Pending.
+- [ ] Terminate during a large single-file copy; relaunch must mark that item Needs review, never automatically copy it a second time.
+- [ ] Change a pending source, replace its destination folder, or revoke bookmark access before relaunch; Resume must reject that item and preserve existing data.
+- [ ] Resume a batch containing both valid pending items and stale/changed items; valid items may proceed while invalid items remain Needs review.
+- [ ] Verify completed items are never included in the pending resume set.
+- [ ] Rename, move and copy a file; relaunch; apply persistent Undo and then Redo from Tools → Operation Recovery. Verify item identity, stable parent-directory identity and no-overwrite checks.
+- [ ] Move an item to the macOS Bin; relaunch; apply Undo and Redo. Verify that the exact binned object is restored and that a replacement path is never overwritten.
+- [ ] Replace an existing file; relaunch; apply Undo and Redo. Verify both the displaced item and replacement return to the correct state and that the Bin copy is preserved.
+- [ ] Replace a parent directory at the same path or create a conflicting destination before applying a persistent inverse; the action must fail closed.
+- [ ] Modify a nested child in a pending source directory without replacing the root directory. Resume must reject the changed source tree and must not copy a mixed snapshot.
+- [ ] Modify a child in the destination directory between operations. Stable container identity must still permit the transaction when the directory object is unchanged; replacing the destination directory must fail.
+- [ ] Terminate after a persistent undo intent is saved but before the filesystem inverse finishes. On relaunch the entry must be Needs review and its action must be disabled, never silently replayed.
+- [ ] Cause a persistent undo to fail due to a changed item or occupied destination. Verify that the record becomes Needs review and can only be dismissed after manual inspection.
+- [ ] Open a second browser window while a persistent undo is applying. It must not rerun launch reconciliation or mark the live operation interrupted.
+- [ ] Corrupt the durable operation journal. Verify that it is backed up, remains byte-for-byte unchanged, recovery reports an error, and a subsequent store write does not replace it with an empty journal.
+- [ ] Place a newer-schema durable journal on disk. Verify that the current build refuses to overwrite it.
+- [ ] Create more than the nominal copy-job history limit while all jobs remain pending. Verify that no active/recoverable job is evicted.
+- [ ] Verify an unsupported recursive folder merge or non-serializable comment/color composite is absent from the persistent undo journal but remains available through native Undo/Redo in the current session.
+- [ ] Verify the recovery sheet remains reachable from Tools after dismissing the one-time launch notice and that a Needs review record can be dismissed without changing filesystem contents.
+- [ ] Verify operation bookmarks are stored only in owner-private Application Support data and stale security-scoped bookmarks request re-selection instead of guessing access.
+- [ ] Run the complete macOS 27 / Xcode 27 build, strict lint, unit tests and UI tests. Record the exact workflow run, commit SHA, Xcode version, test counts and result bundle; do not infer a pass from source changes.
+
+The source-level regression tests now cover corrupt-journal preservation, interrupted undo intent, one-time launch reconciliation, stable directory identity, nested source changes, active-job retention, Trash undo/redo and grouped replacement undo/redo. All manual and CI checks above remain acceptance targets until a macOS run produces evidence.
+
+Additional source-level coverage and acceptance targets for the follow-through:
+
+- [ ] Perform a cross-volume move; relaunch; Undo must restore the original Bin item and remove only the verified destination copy. Redo must recreate the destination and Bin the original again.
+- [ ] Create a file, folder, duplicate and archive; relaunch; supported created-item descriptors must Undo/Redo only while the complete output snapshot remains unchanged.
+- [ ] Move a bookmarked item or copy output to a different parent after the operation. Undo must reject it rather than mutate an object that merely happens to resolve at the same URL.
+- [ ] Verify the Recovery sheet shows each unresolved copy item, its specific review reason, and working Reveal source / Reveal destination controls.
+- [ ] Trigger journal writes from two windows while one save is delayed or fails. Verify mutations remain serialized and a failed save cannot erase a later window's state.
+- [ ] Cause a journal write failure and verify the actor snapshot rolls back to the last committed version.
+- [ ] Verify the undo history cap prunes only ready records; Applying and Needs review entries remain available for safe reconciliation.
+- [ ] On a macOS APFS volume, verify persistence save synchronizes file data and parent-directory metadata; record whether F_FULLFSYNC is supported or falls back to fsync.
+
+The added source tests cover cross-volume descriptor round trips, created-item undo/redo, relocation rejection, per-item review reason persistence, undo review-entry retention and rollback after failed journal writes.
+
+
+## Personal workflow redesign acceptance (macOS 27)
+
+- Change Git Diff Viewer in Settings between inline and independent window; confirm the chosen mode is used when opening a changed file. In the independent window, toggle Unified and Side by Side and verify additions, deletions, paired edits, context and hunk headers remain legible.
+- Open the tab manager and verify selection, new tab, close, move left/right, close other tabs, close to the right, reopen recently closed and detach to a separate window. Confirm tab snapshots/session restoration remain correct.
+- Search a small folder and the whole Mac with empty, no-match, many-result, hidden-file and contents-search cases. Switch List/Grid, sort by name/date/size/relevance, multi-select, open, reveal, Quick Look, copy paths and drag items out of grid cards.
+- Verify context menu groups preserve every prior action, and that the Options/View Options panels open, close and operate without leaving stale popovers.
+- Open Pin Me from the sidebar, verify stats track pinned items, run a whole-Mac lexical search, navigate into nested folders, use existing file/folder actions, return to pins and use Open in Rama. Repeat with more than one Pin Me window and with bookmarked external-volume locations.
+
+Automated source tests cover the new preference enums and Codable window values. These manual scenarios remain required after a completed macOS CI run.

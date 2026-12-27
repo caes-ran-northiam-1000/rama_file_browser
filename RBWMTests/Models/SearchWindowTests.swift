@@ -39,4 +39,11 @@ final class SearchWindowTests: XCTestCase {
         XCTAssertTrue(restored.naturalLanguage)
         XCTAssertTrue(restored.searchContents)
     }
+    func testSearchResultLayoutAndSortChoicesAreStable() {
+        XCTAssertEqual(SearchResultLayout.allCases, [.list, .grid])
+        XCTAssertEqual(SearchResultSort.allCases, [.relevance, .name, .modified, .size])
+        XCTAssertEqual(SearchResultLayout(rawValue: "grid"), .grid)
+        XCTAssertEqual(SearchResultSort(rawValue: "modified"), .modified)
+    }
+
 }

@@ -4,12 +4,19 @@ import Observation
 /// Pane shown in the right-hand inspector slot. Only one inspector is visible at a time.
 enum RightPanel: String, Codable, Sendable { case git, comments, info }
 
+enum BrowserPaneSide: String, Codable, Sendable {
+    case primary
+    case secondary
+}
+
 private struct StoredWindowSession: Codable {
-    var version = 6
+    var version = 7
     var tabs: [TabSnapshot]
     var selectedTabID: UUID?
     var selectedTabIndex: Int
     var recentlyClosed: [ClosedTab]
+    var secondaryPane: TabSnapshot?
+    var activePaneSide: BrowserPaneSide?
 }
 
 struct ClosedTab: Codable, Sendable {
@@ -69,11 +76,45 @@ final class WindowModel {
 
     var tabs: [TabModel]
     var selectedTabID: TabModel.ID
+    private(set) var secondaryPane: TabModel?
+    var activePaneSide: BrowserPaneSide = .primary
     private(set) var recentlyClosed: [ClosedTab] = []
     private(set) var workspaceRevision = 0
 
     var activeTabID: UUID { selectedTabID }
     var activeTab: TabModel { tabs.first { $0.id == selectedTabID } ?? tabs[0] }
+    var activeBrowserTab: TabModel {
+        activePaneSide == .secondary ? secondaryPane ?? activeTab : activeTab
+    }
+    var isDualPaneEnabled: Bool { secondaryPane != nil }
+
+    func tab(withID id: UUID) -> TabModel? {
+        tabs.first { $0.id == id } ?? (secondaryPane?.id == id ? secondaryPane : nil)
+    }
+
+    func setDualPaneEnabled(_ enabled: Bool) {
+        if enabled {
+            guard secondaryPane == nil else { return }
+            let source = activeTab
+            let pane = TabModel(location: source.location, viewMode: source.viewMode)
+            pane.sortKey = source.sortKey
+            pane.sortAscending = source.sortAscending
+            pane.filters = source.filters
+            secondaryPane = pane
+            activePaneSide = .secondary
+        } else {
+            secondaryPane = nil
+            activePaneSide = .primary
+        }
+        persistSession()
+    }
+
+    func focusPane(_ side: BrowserPaneSide) {
+        guard side == .primary || secondaryPane != nil else { return }
+        guard activePaneSide != side else { return }
+        activePaneSide = side
+        persistSession()
+    }
 
     var showSidebar = true { didSet { UserDefaults.standard.set(showSidebar, forKey: "rbwm.showSidebar") } }
     var showPathBar = true { didSet { UserDefaults.standard.set(showPathBar, forKey: "rbwm.showPathBar") } }
@@ -157,7 +198,7 @@ final class WindowModel {
         let data = savedData ?? legacyData
         let decodedSession = data.flatMap { try? JSONDecoder().decode(StoredWindowSession.self, from: $0) }
         let canRestore = decodedSession.map {
-            (1...6).contains($0.version) && !$0.tabs.isEmpty
+            (1...7).contains($0.version) && !$0.tabs.isEmpty
         } ?? false
 
         if !hasStartFolderArgument, canRestore, let stored = decodedSession {
@@ -168,12 +209,14 @@ final class WindowModel {
             }
             tabs = restoredTabs
             selectedTabID = restoredID ?? restoredTabs[selectedIndex].id
+            secondaryPane = stored.secondaryPane.map(TabModel.init(snapshot:))
+            activePaneSide = secondaryPane == nil ? .primary : (stored.activePaneSide ?? .primary)
             recentlyClosed = Array(stored.recentlyClosed.suffix(Self.closedTabLimit))
         } else {
             if !hasStartFolderArgument, let data {
                 // Preserve the original payload before a later navigation save can replace it.
                 defaults.set(data, forKey: sessionRecoveryStorageKey)
-                if let version = decodedSession?.version, version > 6 {
+                if let version = decodedSession?.version, version > 7 {
                     let versionNotice = String(
                         localized: "This browser session was created by a newer version."
                     )
@@ -196,7 +239,7 @@ final class WindowModel {
             defaults.removeObject(forKey: "rbwm.windowSession")
         }
         if !hasStartFolderArgument, let stored = decodedSession,
-           canRestore, stored.version < 6 {
+           canRestore, stored.version < 7 {
             persistSession()
         }
     }
@@ -213,7 +256,9 @@ final class WindowModel {
             showToolbar: showToolbar,
             showHidden: showHidden,
             cardSize: cardSize,
-            cornerStyle: cornerStyle
+            cornerStyle: cornerStyle,
+            secondaryPane: secondaryPane?.snapshot,
+            activePaneSide: activePaneSide
         )
     }
 
@@ -233,6 +278,8 @@ final class WindowModel {
         selectedTabID = restoredTabs.contains(where: { $0.id == workspace.selectedTabID })
             ? workspace.selectedTabID
             : restoredTabs[0].id
+        secondaryPane = workspace.secondaryPane.map(TabModel.init(snapshot:))
+        activePaneSide = secondaryPane == nil ? .primary : (workspace.activePaneSide ?? .primary)
         showSidebar = workspace.showSidebar
         showPathBar = workspace.showPathBar
         showToolbar = workspace.showToolbar
@@ -263,7 +310,9 @@ final class WindowModel {
             tabs: tabs.map(\.snapshot),
             selectedTabID: selectedTabID,
             selectedTabIndex: selectedIndex,
-            recentlyClosed: recentlyClosed
+            recentlyClosed: recentlyClosed,
+            secondaryPane: secondaryPane?.snapshot,
+            activePaneSide: activePaneSide
         )
         guard let data = try? JSONEncoder().encode(stored) else { return }
         UserDefaults.standard.set(data, forKey: sessionStorageKey)

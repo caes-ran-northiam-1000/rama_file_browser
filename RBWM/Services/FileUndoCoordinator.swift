@@ -5,6 +5,15 @@ import Foundation
 private enum UndoOperationOutcome {
     case success(UndoableOperation)
     case failure(String)
+    case stale
+}
+
+private struct UndoOutcomeContext {
+    let operation: UndoableOperation
+    let manager: UndoManager
+    let journalID: UUID
+    let direction: DurableUndoDirection
+    let requiresPersistentJournal: Bool
 }
 
 private final class UndoOutcomeBox: @unchecked Sendable {
@@ -33,46 +42,230 @@ private final class UndoOutcomeBox: @unchecked Sendable {
 @MainActor
 final class FileUndoCoordinator: NSObject {
     static let shared = FileUndoCoordinator()
+
+    /// Injected into every browser window so undo and redo work across window boundaries.
+    let applicationUndoManager = UndoManager()
     private(set) var lastError: String?
     private var isExecuting = false
 
-    func register(_ operation: UndoableOperation, with manager: UndoManager?) {
+    /// Synchronous registration is explicitly session-local. Async production workflows use
+    /// registerDurably so restart-safe actions are not exposed before their journal is saved.
+    func register(
+        _ operation: UndoableOperation,
+        with manager: UndoManager?,
+        durableDirection: DurableUndoDirection = .undo
+    ) {
         guard let manager else { return }
+        let journalID = operation.durableJournalID ?? UUID()
+        let registeredOperation = operation.withDurableJournalID(journalID)
+        registerRuntime(
+            registeredOperation,
+            with: manager,
+            durableDirection: durableDirection,
+            requiresPersistentJournal: false
+        )
+    }
+
+    /// Persists the allow-listed inverse before making it available through NSUndoManager.
+    /// Returns false when the operation has no serializable descriptor or the journal could not
+    /// be written; the native in-session undo action is still registered.
+    @discardableResult
+    func registerDurably(
+        _ operation: UndoableOperation,
+        with manager: UndoManager?,
+        durableDirection: DurableUndoDirection = .undo
+    ) async -> Bool {
+        guard let manager else { return false }
+        let journalID = operation.durableJournalID ?? UUID()
+        let registeredOperation = operation.withDurableJournalID(journalID)
+        let isDurable = await persistDescriptor(for: registeredOperation, direction: durableDirection)
+        registerRuntime(
+            registeredOperation,
+            with: manager,
+            durableDirection: durableDirection,
+            requiresPersistentJournal: isDurable
+        )
+        return isDurable
+    }
+
+    private func persistDescriptor(
+        for operation: UndoableOperation,
+        direction: DurableUndoDirection
+    ) async -> Bool {
+        guard let descriptor = operation.durableDescriptor else {
+            try? await DurableOperationStore.shared.removeUndoEntry(operation.durableJournalID ?? UUID())
+            return false
+        }
+        do {
+            try await DurableOperationStore.shared.upsertUndoEntry(
+                id: operation.durableJournalID ?? UUID(),
+                label: operation.label,
+                descriptor: descriptor,
+                direction: direction
+            )
+            return true
+        } catch {
+            NSLog("RBWM durable undo journal write failed: %@", error.localizedDescription)
+            return false
+        }
+    }
+
+    private func registerRuntime(
+        _ operation: UndoableOperation,
+        with manager: UndoManager,
+        durableDirection: DurableUndoDirection,
+        requiresPersistentJournal: Bool
+    ) {
+        let journalID = operation.durableJournalID ?? UUID()
         manager.registerUndo(withTarget: self) { target in
-            guard !target.isExecuting else { return }
-            target.isExecuting = true
-            defer { target.isExecuting = false }
-
-            let semaphore = DispatchSemaphore(value: 0)
-            let outcome = UndoOutcomeBox()
-            Task.detached(priority: .userInitiated) {
-                defer { semaphore.signal() }
-                do {
-                    outcome.set(.success(try await operation.undo()))
-                } catch {
-                    outcome.set(.failure(error.localizedDescription))
-                }
-            }
-            semaphore.wait()
-
-            switch outcome.get() {
-            case .success(let inverse):
-                target.lastError = nil
-                target.register(inverse, with: manager)
-                NotificationCenter.default.post(name: .rbwmUndoCompleted, object: nil)
-            case .failure(let message):
-                target.lastError = message
-                NSLog("RBWM undo/redo failed: %@", message)
-                NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-                // Preserve a retry path when an item is temporarily unavailable.
-                target.register(operation, with: manager)
-            case .none:
-                let message = "The undo operation ended without returning a result."
-                target.lastError = message
-                NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
-                target.register(operation, with: manager)
-            }
+            target.performNativeUndo(
+                operation,
+                manager: manager,
+                journalID: journalID,
+                direction: durableDirection,
+                requiresPersistentJournal: requiresPersistentJournal
+            )
         }
         manager.setActionName(operation.label)
+    }
+
+    private func performNativeUndo(
+        _ operation: UndoableOperation,
+        manager: UndoManager,
+        journalID: UUID,
+        direction: DurableUndoDirection,
+        requiresPersistentJournal: Bool
+    ) {
+        guard !isExecuting else { return }
+        isExecuting = true
+        defer { isExecuting = false }
+
+        let outcome = waitForUndoResult(
+            operation,
+            journalID: journalID,
+            direction: direction,
+            requiresPersistentJournal: requiresPersistentJournal
+        )
+        handleUndoOutcome(
+            outcome,
+            context: UndoOutcomeContext(
+                operation: operation,
+                manager: manager,
+                journalID: journalID,
+                direction: direction,
+                requiresPersistentJournal: requiresPersistentJournal
+            )
+        )
+    }
+
+    private func waitForUndoResult(
+        _ operation: UndoableOperation,
+        journalID: UUID,
+        direction: DurableUndoDirection,
+        requiresPersistentJournal: Bool
+    ) -> UndoOperationOutcome? {
+        let semaphore = DispatchSemaphore(value: 0)
+        let outcome = UndoOutcomeBox()
+        Task.detached(priority: .userInitiated) {
+            defer { semaphore.signal() }
+            var journalStarted = false
+            do {
+                let inverse: UndoableOperation
+                if requiresPersistentJournal {
+                    guard let descriptor = operation.durableDescriptor else {
+                        throw DurableOperationError.unsupportedOperation
+                    }
+                    guard try await DurableOperationStore.shared.beginUndoExecution(
+                        journalID,
+                        expectedDescriptor: descriptor,
+                        expectedDirection: direction
+                    ) != nil else {
+                        throw DurableOperationError.undoNeedsReview
+                    }
+                    journalStarted = true
+
+                    // A durable native Undo and a relaunch-recovered Undo execute exactly the
+                    // same allow-listed identity-checked descriptor. The in-memory closure is
+                    // reserved for explicitly session-only operations.
+                    let inverseDescriptor = try DurableUndoExecutor.apply(descriptor)
+                    guard try await DurableOperationStore.shared.completeUndoExecution(
+                        journalID,
+                        inverse: inverseDescriptor,
+                        direction: direction.toggled
+                    ) != nil else {
+                        throw DurableOperationError.unsupportedOperation
+                    }
+                    inverse = inverseDescriptor
+                        .makeUndoableOperation(label: operation.label)
+                        .withDurableJournalID(journalID)
+                } else {
+                    inverse = try await operation.undo().withDurableJournalID(journalID)
+                }
+                outcome.set(.success(inverse))
+            } catch {
+                if error as? DurableOperationError == .staleUndoAction {
+                    outcome.set(.stale)
+                    return
+                }
+                if journalStarted {
+                    try? await DurableOperationStore.shared.markUndoNeedsReview(journalID)
+                }
+                outcome.set(.failure(error.localizedDescription))
+            }
+        }
+        semaphore.wait()
+        return outcome.get()
+    }
+
+    private func handleUndoOutcome(
+        _ outcome: UndoOperationOutcome?,
+        context: UndoOutcomeContext
+    ) {
+        let operation = context.operation
+        let manager = context.manager
+        let journalID = context.journalID
+        let direction = context.direction
+        let requiresPersistentJournal = context.requiresPersistentJournal
+        switch outcome {
+        case .success(let inverse):
+            lastError = nil
+            registerRuntime(
+                inverse.withDurableJournalID(journalID),
+                with: manager,
+                durableDirection: direction.toggled,
+                requiresPersistentJournal: requiresPersistentJournal
+            )
+            NotificationCenter.default.post(name: .rbwmUndoCompleted, object: nil)
+        case .failure(let message):
+            lastError = message
+            NSLog("RBWM undo/redo failed: %@", message)
+            NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
+            // A persistent action is now Needs review in the journal. Do not put a
+            // permanently blocked action back on the native menu stack.
+            if !requiresPersistentJournal {
+                registerRuntime(
+                    operation,
+                    with: manager,
+                    durableDirection: direction,
+                    requiresPersistentJournal: false
+                )
+            }
+        case .none:
+            let message = "The undo operation ended without returning a result."
+            lastError = message
+            NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
+            if !requiresPersistentJournal {
+                registerRuntime(
+                    operation,
+                    with: manager,
+                    durableDirection: direction,
+                    requiresPersistentJournal: false
+                )
+            }
+        case .stale:
+            let message = "This native Undo/Redo action is out of date. Open Tools → Operation Recovery to use the current saved action."
+            lastError = message
+            NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
+        }
     }
 }

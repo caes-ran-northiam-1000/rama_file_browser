@@ -75,13 +75,23 @@ final class TabModel: Identifiable {
     var sortAscending = true
     var items: [FileItem] = [] {
         didSet {
+            if !isAppendingBatch {
+                _ = directoryPresentationIndex.replace(with: items)
+                rebuildItemIndices()
+            }
             contentRevision += 1
-            appendedItemRange = isAppendingBatch ? oldValue.count..<items.count : nil
+            appendedItemRange = isAppendingBatch && isAppendingOnlyBatch
+                ? oldValue.count..<items.count
+                : nil
         }
     }
     private(set) var contentRevision = 0
     private(set) var appendedItemRange: Range<Int>?
+    @ObservationIgnored private var directoryPresentationIndex = DirectoryPresentationIndex()
+    @ObservationIgnored private var itemIndicesByURL: [URL: Int] = [:]
     @ObservationIgnored private var isAppendingBatch = false
+    @ObservationIgnored private var isAppendingOnlyBatch = false
+    @ObservationIgnored private var restoredViewProfilePath: String?
     var selection: Set<FileItem.ID> = []
     var scrollAnchor: FileItem.ID?
     var filters = FilterSet()
@@ -109,12 +119,67 @@ final class TabModel: Identifiable {
         self.filters = snapshot.filters
     }
 
-    /// Appends one enumerator batch and publishes the exact source range to the presentation layer.
+    /// Merges one enumerator batch by stable filesystem identity. Pure insertion batches append
+    /// directly; changed entries update their existing positions without rebuilding the snapshot.
     func appendItems(_ batch: [FileItem]) {
         guard !batch.isEmpty else { return }
+        let delta = directoryPresentationIndex.merge(batch)
+        guard !delta.inserted.isEmpty || !delta.updated.isEmpty else { return }
+
+        let additions = delta.inserted.compactMap { directoryPresentationIndex.item(at: $0) }
+        if delta.updated.isEmpty {
+            guard !additions.isEmpty else { return }
+            let start = items.count
+            isAppendingOnlyBatch = true
+            isAppendingBatch = true
+            items.append(contentsOf: additions)
+            isAppendingBatch = false
+            isAppendingOnlyBatch = false
+            for (offset, item) in additions.enumerated() {
+                itemIndicesByURL[item.url.standardizedFileURL] = start + offset
+            }
+            return
+        }
+
+        var mergedItems = items
+        var canUpdateInPlace = true
+        for url in delta.updated {
+            guard let index = itemIndicesByURL[url],
+                  mergedItems.indices.contains(index),
+                  let replacement = directoryPresentationIndex.item(at: url) else {
+                canUpdateInPlace = false
+                break
+            }
+            mergedItems[index] = replacement
+        }
+        if canUpdateInPlace {
+            mergedItems.append(contentsOf: additions)
+        } else {
+            // Recover from any stale position map using the canonical index snapshot.
+            mergedItems = directoryPresentationIndex.items
+        }
+
         isAppendingBatch = true
-        items.append(contentsOf: batch)
+        isAppendingOnlyBatch = false
+        items = mergedItems
         isAppendingBatch = false
+        isAppendingOnlyBatch = false
+        rebuildItemIndices()
+    }
+
+    private func rebuildItemIndices() {
+        itemIndicesByURL.removeAll(keepingCapacity: true)
+        for (index, item) in items.enumerated() {
+            itemIndicesByURL[item.url.standardizedFileURL] = index
+        }
+    }
+
+    func hasRestoredViewProfile(for folder: URL) -> Bool {
+        restoredViewProfilePath == folder.standardizedFileURL.path
+    }
+
+    func markViewProfileRestored(for folder: URL) {
+        restoredViewProfilePath = folder.standardizedFileURL.path
     }
 
     var snapshot: TabSnapshot {

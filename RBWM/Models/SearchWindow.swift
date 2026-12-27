@@ -50,3 +50,24 @@ struct SearchWindow: Hashable, Codable {
         try values.encode(searchContents, forKey: .searchContents)
     }
 }
+
+enum SearchResultLayout: String, CaseIterable, Hashable, Sendable {
+    case list
+    case grid
+}
+
+enum SearchResultSort: String, CaseIterable, Hashable, Sendable {
+    case relevance
+    case name
+    case modified
+    case size
+
+    var title: String {
+        switch self {
+        case .relevance: "Best Match"
+        case .name: "Name"
+        case .modified: "Date Modified"
+        case .size: "Size"
+        }
+    }
+}

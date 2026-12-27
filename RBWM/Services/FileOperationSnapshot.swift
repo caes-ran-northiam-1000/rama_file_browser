@@ -2,6 +2,13 @@ import CryptoKit
 import Darwin
 import Foundation
 
+struct FileReplacementPreconditions: Sendable {
+    let sourceIdentity: FileIdentity
+    let destinationIdentity: FileIdentity
+    let sourceSnapshot: FileOperationSnapshot
+    let destinationSnapshot: FileOperationSnapshot
+}
+
 /// Metadata fingerprint for a created item and every descendant of a directory.
 struct FileOperationSnapshot: Equatable, Sendable {
     let rootIdentity: FileIdentity
@@ -129,9 +136,37 @@ struct FileIdentity: Equatable, Sendable {
 struct UndoableOperation: Sendable {
     let label: String
     let undo: @Sendable () async throws -> UndoableOperation
+    let durableDescriptor: DurableUndoDescriptor?
+    let durableJournalID: UUID?
+
+    init(
+        label: String,
+        durableDescriptor: DurableUndoDescriptor? = nil,
+        durableJournalID: UUID? = nil,
+        undo: @escaping @Sendable () async throws -> UndoableOperation
+    ) {
+        self.label = label
+        self.undo = undo
+        self.durableDescriptor = durableDescriptor
+        self.durableJournalID = durableJournalID
+    }
+
+    func withDurableJournalID(_ id: UUID) -> UndoableOperation {
+        UndoableOperation(
+            label: label,
+            durableDescriptor: durableDescriptor,
+            durableJournalID: id
+        ) {
+            try await self.undo().withDurableJournalID(id)
+        }
+    }
 
     static func grouped(label: String, operations: [UndoableOperation]) -> UndoableOperation {
-        UndoableOperation(label: label) {
+        let descriptors = operations.compactMap(\.durableDescriptor)
+        let durableDescriptor: DurableUndoDescriptor? = descriptors.count == operations.count
+            ? .grouped(descriptors)
+            : nil
+        return UndoableOperation(label: label, durableDescriptor: durableDescriptor) {
             var inverses: [UndoableOperation] = []
             do {
                 for operation in operations {
@@ -143,7 +178,7 @@ struct UndoableOperation: Sendable {
                 }
                 throw error
             }
-            return grouped(label: label, operations: inverses)
+            return grouped(label: label, operations: Array(inverses.reversed()))
         }
     }
 }
@@ -155,7 +190,14 @@ extension FileOperations {
         snapshot expectedSnapshot: FileOperationSnapshot?,
         redo: @escaping @Sendable () throws -> URL
     ) -> UndoableOperation {
-        UndoableOperation(label: label) {
+        if let descriptor = DurableUndoDescriptor.createdItem(
+            outputURL: url,
+            parentURL: url.deletingLastPathComponent(),
+            snapshot: expectedSnapshot
+        ) {
+            return descriptor.makeUndoableOperation(label: label)
+        }
+        return UndoableOperation(label: label) {
             guard let expectedSnapshot,
                   operationSnapshot(of: url) == expectedSnapshot else {
                 throw FileOperationError.failed(

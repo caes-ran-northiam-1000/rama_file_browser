@@ -457,15 +457,16 @@ actor DurableOperationStore {
         try await save()
     }
 
-    func applyPersistentUndo(_ id: UUID) async throws {
+    func applyPersistentUndo(_ id: UUID) async throws -> DurableUndoEntry? {
         try await load()
-        guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = snapshot.undoEntries.firstIndex(where: { $0.id == id }) else { return nil }
         let entry = snapshot.undoEntries[index]
         let inverse = try DurableUndoExecutor.apply(entry.descriptor)
         snapshot.undoEntries[index].descriptor = inverse
         snapshot.undoEntries[index].direction = entry.direction.toggled
         snapshot.undoEntries[index].updatedAt = Date()
         try await save()
+        return snapshot.undoEntries[index]
     }
 
     private func mutateItem(

@@ -554,15 +554,13 @@ struct SearchPanelView: View {
     }
 
     private var resultsGrid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 188), spacing: 12)], spacing: 12) {
-                ForEach(displayedResults) { item in
-                    searchResultCard(item)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
+        SearchResultsGrid(
+            results: displayedResults,
+            selection: $model.selection,
+            pinnedPaths: pinnedPaths,
+            onOpen: { open([$0]) },
+            menuContent: { items in contextMenu(for: items) }
+        )
         .onKeyPress(.space) {
             guard !model.selection.isEmpty else { return .ignored }
             quickLookURL = selectedItems.first?.url
@@ -575,94 +573,6 @@ struct SearchPanelView: View {
         }
         .onCopyCommand { selectedItems.map { NSItemProvider(object: $0.url as NSURL) } }
         .rbwmAnimate("\(displayedResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
-    }
-
-    private func searchResultCard(_ item: FileItem) -> some View {
-        let isSelected = model.selection.contains(item.id)
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(item.isDirectory ? Color.themeAccent.opacity(0.12) : Color.primary.opacity(0.055))
-                    SystemFileIcon(item: item, size: 28)
-                }
-                .frame(width: 46, height: 46)
-                Spacer()
-                if pinnedPaths.contains(item.url.standardizedFileURL.path) {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.themeAccent)
-                        .padding(6)
-                        .background(Color.themeAccent.opacity(0.1), in: Circle())
-                }
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.themeAccent)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.textPrimary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Text(locationText(for: item))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                HStack(spacing: 6) {
-                    Text(item.isDirectory ? "Folder" : item.kind)
-                    Spacer(minLength: 0)
-                    Text(item.modified?.formatted(date: .abbreviated, time: .omitted) ?? "—")
-                    if !item.isDirectory, let size = item.size {
-                        Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
-                    }
-                }
-                .font(.system(size: 9))
-                .foregroundStyle(Color.textSecondary)
-                .lineLimit(1)
-            }
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? Color.cardSelected : Color.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.themeAccent.opacity(0.65) : Color.primary.opacity(0.07),
-                    lineWidth: isSelected ? 1.3 : 1
-                )
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onTapGesture {
-            select(item)
-        }
-        .onTapGesture(count: 2) {
-            open([item])
-        }
-        .contextMenu {
-            contextMenu(for: model.selection.contains(item.id) && !selectedItems.isEmpty ? selectedItems : [item])
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.name), \(item.isDirectory ? "folder" : item.kind), \(locationText(for: item))")
-        .accessibilityValue(isSelected ? "Selected" : "Not selected")
-        .accessibilityIdentifier("search.result.\(item.id)")
-        .help("Click to select · Double-click to open")
-        .draggable(item.url)
-    }
-
-    private func select(_ item: FileItem) {
-        if NSEvent.modifierFlags.contains(.command) {
-            if model.selection.contains(item.id) {
-                model.selection.remove(item.id)
-            } else {
-                model.selection.insert(item.id)
-            }
-        } else {
-            model.selection = [item.id]
-        }
     }
 
     @ViewBuilder

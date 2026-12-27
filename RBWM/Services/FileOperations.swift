@@ -23,6 +23,45 @@ enum FileOperationError: Error, Equatable, LocalizedError, Sendable {
 }
 
 /// File operations, including reversible operations for the native UndoManager.
+
+/// Samples an operation-owned staging item while FileManager performs a metadata-preserving copy.
+/// The callback receives monotonic byte deltas, not repeated cumulative totals.
+private final class FileCopyProgressMonitor: @unchecked Sendable {
+    private let url: URL
+    private let onBytesCopied: @Sendable (Int64) -> Void
+    private let timer: DispatchSourceTimer
+    private let lock = NSLock()
+    private var reportedBytes: Int64 = 0
+
+    init(url: URL, onBytesCopied: @escaping @Sendable (Int64) -> Void) {
+        self.url = url
+        self.onBytesCopied = onBytesCopied
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        self.timer = timer
+        timer.schedule(deadline: .now() + .milliseconds(250), repeating: .milliseconds(500))
+        timer.setEventHandler { [weak self] in self?.sample() }
+        timer.resume()
+    }
+
+    func finish() {
+        timer.cancel()
+        sample()
+    }
+
+    private func sample() {
+        let current = FileTransferEstimator.logicalBytes(at: url)
+        lock.lock()
+        let delta = max(0, current - reportedBytes)
+        reportedBytes = max(reportedBytes, current)
+        lock.unlock()
+        if delta > 0 { onBytesCopied(delta) }
+    }
+
+    deinit {
+        timer.cancel()
+    }
+}
+
 struct FileOperations: Sendable {
     func rename(_ url: URL, to newName: String) throws -> URL {
         let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,13 +257,16 @@ struct FileOperations: Sendable {
         return destination
     }
 
-    func duplicate(_ url: URL) throws -> URL {
+    func duplicate(
+        _ url: URL,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws -> URL {
         let parent = url.deletingLastPathComponent()
         var collisionRetries = 0
         while true {
             let destination = try Self.uniqueDestination(for: url, in: parent)
             do {
-                try Self.copyItemSafely(url, to: destination)
+                try Self.copyItemSafely(url, to: destination, onBytesCopied: onBytesCopied)
                 return destination
             } catch FileOperationError.nameInUse(let name) {
                 guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
@@ -285,7 +327,12 @@ struct FileOperations: Sendable {
         }
     }
 
-    func transfer(_ url: URL, into folder: URL, copy: Bool) throws -> URL {
+    func transfer(
+        _ url: URL,
+        into folder: URL,
+        copy: Bool,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws -> URL {
         try Self.validateTransfer(url, into: folder)
         let sameVolume = try Self.isSameVolume(url, folder)
         var collisionRetries = 0
@@ -293,7 +340,7 @@ struct FileOperations: Sendable {
             let destination = try Self.uniqueDestination(for: url, in: folder)
             do {
                 if copy || !sameVolume {
-                    try Self.copyItemSafely(url, to: destination, verify: !copy)
+                    try Self.copyItemSafely(url, to: destination, verify: !copy, onBytesCopied: onBytesCopied)
                     if copy { return destination }
                     // Preserve both copies if the original cannot be sent to the Bin.
                     do {
@@ -522,8 +569,11 @@ struct FileOperations: Sendable {
         }
     }
 
-    func duplicateUndoable(_ url: URL) throws -> (URL, UndoableOperation) {
-        let duplicateURL = try duplicate(url)
+    func duplicateUndoable(
+        _ url: URL,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws -> (URL, UndoableOperation) {
+        let duplicateURL = try duplicate(url, onBytesCopied: onBytesCopied)
         let snapshot = Self.operationSnapshot(of: duplicateURL)
         let operation = Self.createdItemUndoCommand(
             label: "Duplicate",
@@ -546,17 +596,22 @@ struct FileOperations: Sendable {
         return (archiveURL, operation)
     }
 
-    func transferUndoable(_ url: URL, into folder: URL, copy: Bool) throws -> (URL, UndoableOperation) {
+    func transferUndoable(
+        _ url: URL,
+        into folder: URL,
+        copy: Bool,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws -> (URL, UndoableOperation) {
         try Self.validateTransfer(url, into: folder)
         var collisionRetries = 0
         while true {
             do {
                 if copy {
-                    return try copyUndoable(url, into: folder)
+                    return try copyUndoable(url, into: folder, onBytesCopied: onBytesCopied)
                 }
                 return try Self.isSameVolume(url, folder)
                     ? moveOnSameVolumeUndoable(url, into: folder)
-                    : moveAcrossVolumesUndoable(url, into: folder)
+                    : moveAcrossVolumesUndoable(url, into: folder, onBytesCopied: onBytesCopied)
             } catch FileOperationError.nameInUse(let name) {
                 guard collisionRetries < 7 else { throw FileOperationError.nameInUse(name) }
                 collisionRetries += 1
@@ -564,9 +619,13 @@ struct FileOperations: Sendable {
         }
     }
 
-    private func copyUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
+    private func copyUndoable(
+        _ url: URL,
+        into folder: URL,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void
+    ) throws -> (URL, UndoableOperation) {
         let destination = try Self.uniqueDestination(for: url, in: folder)
-        try Self.copyItemSafely(url, to: destination)
+        try Self.copyItemSafely(url, to: destination, onBytesCopied: onBytesCopied)
         guard let snapshot = Self.operationSnapshot(of: destination) else {
             throw FileOperationError.failed("The copy was created, but its contents could not be safely indexed for Undo. Both copies were kept.")
         }
@@ -589,12 +648,16 @@ struct FileOperations: Sendable {
         return (destination, operation)
     }
 
-    private func moveAcrossVolumesUndoable(_ url: URL, into folder: URL) throws -> (URL, UndoableOperation) {
+    private func moveAcrossVolumesUndoable(
+        _ url: URL,
+        into folder: URL,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void
+    ) throws -> (URL, UndoableOperation) {
         guard let originalIdentity = Self.identity(of: url) else {
             throw FileOperationError.failed("The original could not be identified safely, so the move was not completed.")
         }
         let destination = try Self.uniqueDestination(for: url, in: folder)
-        try Self.copyItemSafely(url, to: destination, verify: true)
+        try Self.copyItemSafely(url, to: destination, verify: true, onBytesCopied: onBytesCopied)
         guard Self.identity(of: url) == originalIdentity else {
             throw FileOperationError.failed("The original changed during the copy. Both the original and copy were kept.")
         }
@@ -703,7 +766,12 @@ struct FileOperations: Sendable {
 
     /// Copies into an operation-owned staging directory, then publishes with an atomic no-replace move.
     /// A destination created by another process is never removed when publication loses a race.
-    static func copyItemSafely(_ source: URL, to destination: URL, verify: Bool = false) throws {
+    static func copyItemSafely(
+        _ source: URL,
+        to destination: URL,
+        verify: Bool = false,
+        onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws {
         let stagingDirectory = try Self.makeStagingDirectory(
             in: destination.deletingLastPathComponent(),
             prefix: ".rbwm-copy-stage-"
@@ -711,9 +779,12 @@ struct FileOperations: Sendable {
         defer { discard(stagingDirectory) }
 
         let stagedItem = stagingDirectory.appendingPathComponent(source.lastPathComponent)
+        let monitor = FileCopyProgressMonitor(url: stagedItem, onBytesCopied: onBytesCopied)
         do {
             try FileManager.default.copyItem(at: source, to: stagedItem)
+            monitor.finish()
         } catch {
+            monitor.finish()
             throw FileOperationError.failed(error.localizedDescription)
         }
         if verify {

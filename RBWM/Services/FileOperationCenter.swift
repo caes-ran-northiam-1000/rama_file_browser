@@ -21,6 +21,7 @@ struct FileOperationProgress: Identifiable, Equatable, Sendable {
     let state: FileOperationState
     var bytesProcessed: Int64 = 0
     var bytesTotal: Int64 = 0
+    var currentItem: String? = nil
     var startedAt: Date = Date()
 
     var fractionCompleted: Double {
@@ -50,6 +51,8 @@ final class FileOperationCenter {
         let title: String
         let items: [URL]
         let operation: @MainActor (URL) async throws -> Void
+        let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
+        let bytesTotalOverride: Int64?
         let continuation: CheckedContinuation<FileOperationProgress, Never>
     }
 
@@ -69,11 +72,45 @@ final class FileOperationCenter {
         items: [URL],
         operation: @escaping @MainActor (URL) async throws -> Void
     ) async -> FileOperationProgress {
+        await enqueue(
+            title: title,
+            items: items,
+            operation: operation,
+            byteOperation: nil,
+            bytesTotalOverride: nil
+        )
+    }
+
+    /// Enqueues a transfer that reports positive byte deltas while its staged copy is in progress.
+    func runBatchWithByteProgress(
+        title: String,
+        items: [URL],
+        bytesTotal: Int64,
+        operation: @escaping @MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void
+    ) async -> FileOperationProgress {
+        await enqueue(
+            title: title,
+            items: items,
+            operation: { _ in },
+            byteOperation: operation,
+            bytesTotalOverride: max(0, bytesTotal)
+        )
+    }
+
+    private func enqueue(
+        title: String,
+        items: [URL],
+        operation: @escaping @MainActor (URL) async throws -> Void,
+        byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?,
+        bytesTotalOverride: Int64?
+    ) async -> FileOperationProgress {
         await withCheckedContinuation { continuation in
             pending.append(PendingBatch(
                 title: title,
                 items: items,
                 operation: operation,
+                byteOperation: byteOperation,
+                bytesTotalOverride: bytesTotalOverride,
                 continuation: continuation
             ))
             refreshQueuedTitles()
@@ -91,7 +128,13 @@ final class FileOperationCenter {
         while !pending.isEmpty {
             let batch = pending.removeFirst()
             refreshQueuedTitles()
-            let result = await executeBatch(title: batch.title, items: batch.items, operation: batch.operation)
+            let result = await executeBatch(
+                title: batch.title,
+                items: batch.items,
+                operation: batch.operation,
+                byteOperation: batch.byteOperation,
+                bytesTotalOverride: batch.bytesTotalOverride
+            )
             batch.continuation.resume(returning: result)
         }
         isDrainingQueue = false
@@ -110,6 +153,7 @@ final class FileOperationCenter {
         let operation: @MainActor (URL) async throws -> Void
         let preparation: BatchPreparation
         let startedAt: Date
+        let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
     }
 
     private struct BatchOutcome {
@@ -129,12 +173,15 @@ final class FileOperationCenter {
         let bytesProcessed: Int64
         let bytesTotal: Int64
         let startedAt: Date
+        var currentItem: String? = nil
     }
 
     private func executeBatch(
         title: String,
         items: [URL],
-        operation: @MainActor (URL) async throws -> Void
+        operation: @MainActor (URL) async throws -> Void,
+        byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?,
+        bytesTotalOverride: Int64?
     ) async -> FileOperationProgress {
         let id = UUID()
         let startedAt = Date()
@@ -146,7 +193,8 @@ final class FileOperationCenter {
             id: id,
             title: title,
             items: items,
-            startedAt: startedAt
+            startedAt: startedAt,
+            bytesTotalOverride: bytesTotalOverride
         )
         let context = BatchContext(
             id: id,
@@ -154,7 +202,8 @@ final class FileOperationCenter {
             items: items,
             operation: operation,
             preparation: preparation,
-            startedAt: startedAt
+            startedAt: startedAt,
+            byteOperation: byteOperation
         )
         let outcome = await processItems(context)
         let result = FileOperationProgress(
@@ -183,12 +232,39 @@ final class FileOperationCenter {
             await waitUntilResumed()
             if cancellationRequested { break }
             do {
-                try await context.operation(item)
+                if let byteOperation = context.byteOperation {
+                    let (stream, continuation) = AsyncStream<Int64>.makeStream()
+                    let worker = Task { @MainActor in
+                        defer { continuation.finish() }
+                        try await byteOperation(item) { delta in
+                            if delta > 0 { continuation.yield(delta) }
+                        }
+                    }
+                    for await delta in stream {
+                        guard delta > 0 else { continue }
+                        outcome.bytesProcessed = saturatedAdd(outcome.bytesProcessed, delta)
+                        publishProgress(ProgressUpdate(
+                            id: context.id,
+                            title: context.title,
+                            completed: outcome.completed,
+                            processed: outcome.processed,
+                            total: context.items.count,
+                            state: currentOperationState,
+                            bytesProcessed: outcome.bytesProcessed,
+                            bytesTotal: context.preparation.bytesTotal,
+                            startedAt: context.startedAt,
+                            currentItem: item.lastPathComponent
+                        ))
+                    }
+                    try await worker.value
+                } else {
+                    try await context.operation(item)
+                    outcome.bytesProcessed = saturatedAdd(
+                        outcome.bytesProcessed,
+                        context.preparation.byteEstimates[item] ?? 0
+                    )
+                }
                 outcome.completed += 1
-                outcome.bytesProcessed = saturatedAdd(
-                    outcome.bytesProcessed,
-                    context.preparation.byteEstimates[item] ?? 0
-                )
             } catch {
                 outcome.failures.append(
                     "\(item.lastPathComponent): \(error.localizedDescription)"
@@ -204,7 +280,8 @@ final class FileOperationCenter {
                 state: currentOperationState,
                 bytesProcessed: outcome.bytesProcessed,
                 bytesTotal: context.preparation.bytesTotal,
-                startedAt: context.startedAt
+                startedAt: context.startedAt,
+                currentItem: nil
             ))
         }
         return outcome
@@ -219,7 +296,8 @@ final class FileOperationCenter {
         id: UUID,
         title: String,
         items: [URL],
-        startedAt: Date
+        startedAt: Date,
+        bytesTotalOverride: Int64?
     ) async -> BatchPreparation {
         publishProgress(ProgressUpdate(
             id: id,
@@ -233,8 +311,10 @@ final class FileOperationCenter {
             startedAt: startedAt
         ))
         // Directory sizing runs away from the main actor and does not follow symlinks.
-        let estimates = await FileTransferEstimator.estimateBytes(for: items)
-        let total = estimates.values.reduce(Int64(0)) { saturatedAdd($0, $1) }
+        let estimates = bytesTotalOverride == nil
+            ? await FileTransferEstimator.estimateBytes(for: items)
+            : [:]
+        let total = bytesTotalOverride ?? estimates.values.reduce(Int64(0)) { saturatedAdd($0, $1) }
         publishProgress(ProgressUpdate(
             id: id,
             title: title,
@@ -259,6 +339,7 @@ final class FileOperationCenter {
             state: update.state,
             bytesProcessed: update.bytesProcessed,
             bytesTotal: update.bytesTotal,
+            currentItem: update.currentItem,
             startedAt: update.startedAt
         )
         persistProgress()
@@ -298,7 +379,8 @@ final class FileOperationCenter {
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
             processed: progress.processed, total: progress.total, state: .paused,
-            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal, startedAt: progress.startedAt
+            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal,
+            currentItem: progress.currentItem, startedAt: progress.startedAt
         )
     }
 
@@ -309,7 +391,8 @@ final class FileOperationCenter {
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
             processed: progress.processed, total: progress.total, state: .running,
-            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal, startedAt: progress.startedAt
+            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal,
+            currentItem: progress.currentItem, startedAt: progress.startedAt
         )
         resumeWaiter?.resume()
         resumeWaiter = nil
@@ -325,7 +408,8 @@ final class FileOperationCenter {
         self.progress = FileOperationProgress(
             id: progress.id, title: progress.title, completed: progress.completed,
             processed: progress.processed, total: progress.total, state: .cancelling,
-            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal, startedAt: progress.startedAt
+            bytesProcessed: progress.bytesProcessed, bytesTotal: progress.bytesTotal,
+            currentItem: progress.currentItem, startedAt: progress.startedAt
         )
     }
 

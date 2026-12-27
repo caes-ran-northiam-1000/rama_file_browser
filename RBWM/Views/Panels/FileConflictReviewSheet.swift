@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A review-first surface for filesystem name conflicts. No mutations occur until Apply.
@@ -13,7 +14,13 @@ struct FileConflictReviewSheet: View {
 
     private var availableResolutions: [FileConflictResolution] {
         var values: [FileConflictResolution] = [.keepBoth, .skip, .replace]
-        if allowsMerge {
+        let canMergeEveryConflict = allowsMerge && plan.decisions.allSatisfy { decision in
+            decision.conflict.sourceIsDirectory
+                && decision.conflict.destinationIsDirectory
+                && FileConflictPlanner.isMergeableDirectory(decision.conflict.source)
+                && FileConflictPlanner.isMergeableDirectory(decision.conflict.destination)
+        }
+        if canMergeEveryConflict {
             values.append(.mergeDirectories)
         }
         return values

@@ -32,6 +32,12 @@ private func folderCommentsTransferUndoCommand(
     }
 }
 
+private struct ConflictTransferWorkItem: Sendable {
+    let source: URL
+    let destinationFolder: URL
+    let resolution: FileConflictResolution
+}
+
 /// File actions, reversible mutations and folder transfers.
 @MainActor
 extension MainView {
@@ -616,37 +622,14 @@ extension MainView {
         }
         let unique = urls.filter { !FileOperations.isAlreadyInFolder($0, in: destinationFolder) }
         guard !unique.isEmpty else { return }
-
-        Task {
-            var copied: [URL] = []
-            var undoOperations: [UndoableOperation] = []
-            let estimates = await FileTransferEstimator.estimateBytes(for: unique)
-            let bytesTotal = estimates.values.reduce(Int64(0)) { total, value in
-                total > Int64.max - value ? Int64.max : total + value
-            }
-            let result = await fileOperationCenter.runBatchWithByteProgress(
-                title: "Copying items to \(destinationFolder.lastPathComponent)",
-                items: unique,
-                bytesTotal: bytesTotal
-            ) { url, reportBytes in
-                let (destination, undoOperation) = try await Task.detached {
-                    try FileOperations().transferUndoable(
-                        url, into: destinationFolder, copy: true, onBytesCopied: reportBytes
-                    )
-                }.value
-                copied.append(destination)
-                undoOperations.append(undoOperation)
-            }
-            registerUndoBatch(undoOperations, action: "Copy")
-            guard !copied.isEmpty else {
-                if let message = result.errorMessage { showErrorMessage(message) }
-                return
-            }
-            recordActivity(.copy, copied.map(\.lastPathComponent).joined(separator: ", "), at: destinationFolder)
-            postFolderContentsChanged(destinationFolder)
-            await refreshTab(id: destinationTab.id)
-            if let message = result.errorMessage { showErrorMessage(message) }
-        }
+        beginTransferReview(
+            unique,
+            into: destinationFolder,
+            in: destinationTab,
+            isCopy: true,
+            alreadyInDestination: [],
+            onSuccess: nil
+        )
     }
 
     func moveItems(_ urls: [URL], into destinationTab: TabModel, from sourceTab: TabModel) {
@@ -669,35 +652,246 @@ extension MainView {
             onSuccess?(alreadyInDestination)
             return
         }
-        Task {
-            var moved: [URL] = []
-            var undoOperations: [UndoableOperation] = []
-            let estimates = await FileTransferEstimator.estimateBytes(for: urlsToMove)
-            let bytesTotal = urlsToMove.reduce(Int64(0)) { total, url in
-                let sameVolume = (try? FileOperations.isSameVolume(url, folder)) ?? false
-                guard !sameVolume else { return total }
-                let estimate = estimates[url] ?? 0
-                return total > Int64.max - estimate ? Int64.max : total + estimate
-            }
-            let result = await fileOperationCenter.runBatchWithByteProgress(
-                title: "Moving items", items: urlsToMove, bytesTotal: bytesTotal
-            ) { url, reportBytes in
-                let undoOperation = try await transferOneItem(url, into: folder, onBytesCopied: reportBytes)
-                undoOperations.append(undoOperation)
-                moved.append(url)
-            }
+        beginTransferReview(
+            urlsToMove,
+            into: folder,
+            in: tab,
+            isCopy: false,
+            alreadyInDestination: alreadyInDestination,
+            onSuccess: onSuccess
+        )
+    }
 
-            registerUndoBatch(undoOperations, action: "Move")
-            if moved.isEmpty {
-                onSuccess?(alreadyInDestination)
-            } else {
-                let completion: (([URL]) -> Void)? = onSuccess.map { callback in
-                    { completed in callback(completed + alreadyInDestination) }
+    private func beginTransferReview(
+        _ sources: [URL],
+        into folder: URL,
+        in tab: TabModel,
+        isCopy: Bool,
+        alreadyInDestination: [URL],
+        onSuccess: (([URL]) -> Void)?
+    ) {
+        do {
+            let plan = try FileConflictPlanner.plan(sources: sources, into: folder)
+            guard !plan.decisions.isEmpty else {
+                Task {
+                    await performResolvedTransfer(
+                        sources,
+                        into: folder,
+                        in: tab,
+                        isCopy: isCopy,
+                        alreadyInDestination: alreadyInDestination,
+                        resolutions: [:],
+                        onSuccess: onSuccess
+                    )
                 }
-                await finishTransfer(moved, into: folder, in: tab, onSuccess: completion)
+                return
             }
-            if let message = result.errorMessage {
-                showErrorMessage(message)
+            pendingConflictSources = sources
+            pendingConflictFolder = folder
+            pendingConflictTabID = tab.id
+            pendingConflictIsCopy = isCopy
+            pendingConflictAlreadyThere = alreadyInDestination
+            pendingConflictOnSuccess = onSuccess
+            conflictReviewPlan = plan
+            isConflictReviewPresented = true
+        } catch {
+            showError(error)
+        }
+    }
+
+    func cancelConflictReview() {
+        isConflictReviewPresented = false
+        conflictReviewPlan = nil
+        pendingConflictSources = []
+        pendingConflictFolder = nil
+        pendingConflictTabID = nil
+        pendingConflictAlreadyThere = []
+        pendingConflictOnSuccess = nil
+    }
+
+    func applyConflictReview(_ resolutions: [String: FileConflictResolution]) {
+        guard let plan = conflictReviewPlan,
+              let folder = pendingConflictFolder,
+              let tabID = pendingConflictTabID,
+              let tab = window.tab(withID: tabID) else {
+            cancelConflictReview()
+            showErrorMessage(String(localized: "The destination window is no longer available. Review the transfer again."))
+            return
+        }
+        guard FileConflictPlanner.isCurrent(plan) else {
+            cancelConflictReview()
+            showErrorMessage(String(localized: "A source or destination changed while conflicts were being reviewed. Review the transfer again before continuing."))
+            return
+        }
+
+        let sources = pendingConflictSources
+        let isCopy = pendingConflictIsCopy
+        let alreadyThere = pendingConflictAlreadyThere
+        let onSuccess = pendingConflictOnSuccess
+        cancelConflictReview()
+        Task {
+            await performResolvedTransfer(
+                sources,
+                into: folder,
+                in: tab,
+                isCopy: isCopy,
+                alreadyInDestination: alreadyThere,
+                resolutions: resolutions,
+                onSuccess: onSuccess
+            )
+        }
+    }
+
+    private func performResolvedTransfer(
+        _ sources: [URL],
+        into folder: URL,
+        in tab: TabModel,
+        isCopy: Bool,
+        alreadyInDestination: [URL],
+        resolutions: [String: FileConflictResolution],
+        onSuccess: (([URL]) -> Void)?
+    ) async {
+        var workItems: [ConflictTransferWorkItem] = []
+        do {
+            for source in sources {
+                let destination = folder.appendingPathComponent(source.lastPathComponent)
+                let resolution = resolutions[destination.standardizedFileURL.path] ?? .keepBoth
+                switch resolution {
+                case .skip:
+                    continue
+                case .mergeDirectories:
+                    guard isCopy,
+                          FileConflictPlanner.isMergeableDirectory(source),
+                          FileConflictPlanner.isMergeableDirectory(destination) else {
+                        throw FileOperationError.failed("Only ordinary folders can be merged during a copy.")
+                    }
+                    try appendMergedFolderContents(source, into: destination, workItems: &workItems)
+                case .keepBoth, .replace:
+                    workItems.append(
+                        ConflictTransferWorkItem(
+                            source: source,
+                            destinationFolder: folder,
+                            resolution: resolution
+                        )
+                    )
+                }
+            }
+        } catch {
+            showError(error)
+            return
+        }
+
+        guard !workItems.isEmpty else {
+            if !isCopy { onSuccess?(alreadyInDestination) }
+            return
+        }
+
+        var estimates = await FileTransferEstimator.estimateBytes(for: workItems.map(\.source))
+        let bytesTotal = workItems.reduce(Int64(0)) { total, item in
+            let shouldCountBytes: Bool
+            if isCopy || item.resolution == .replace {
+                shouldCountBytes = true
+            } else {
+                shouldCountBytes = (try? FileOperations.isSameVolume(item.source, item.destinationFolder)) == false
+            }
+            guard shouldCountBytes else { return total }
+            let estimate = estimates.removeValue(forKey: item.source) ?? 0
+            return total > Int64.max - estimate ? Int64.max : total + estimate
+        }
+
+        var completedCopies: [URL] = []
+        var completedMoves: [URL] = []
+        var undoOperations: [UndoableOperation] = []
+        var itemByPath: [String: ConflictTransferWorkItem] = [:]
+        for item in workItems {
+            itemByPath[item.source.standardizedFileURL.path] = item
+        }
+
+        let result = await fileOperationCenter.runBatchWithByteProgress(
+            title: isCopy ? "Copying items to \(folder.lastPathComponent)" : "Moving items",
+            items: workItems.map(\.source),
+            bytesTotal: bytesTotal
+        ) { url, reportBytes in
+            guard let item = itemByPath[url.standardizedFileURL.path] else {
+                throw FileOperationError.failed("The transfer queue lost its planned item.")
+            }
+            if isCopy {
+                let output: (URL, UndoableOperation) = try await Task.detached {
+                    if item.resolution == .replace {
+                        return try FileOperations().transferReplacingUndoable(
+                            item.source,
+                            into: item.destinationFolder,
+                            copy: true,
+                            onBytesCopied: reportBytes
+                        )
+                    }
+                    return try FileOperations().transferUndoable(
+                        item.source,
+                        into: item.destinationFolder,
+                        copy: true,
+                        onBytesCopied: reportBytes
+                    )
+                }.value
+                completedCopies.append(output.0)
+                undoOperations.append(output.1)
+            } else {
+                let undo = try await transferOneItem(
+                    item.source,
+                    into: item.destinationFolder,
+                    resolution: item.resolution,
+                    onBytesCopied: reportBytes
+                )
+                completedMoves.append(item.source)
+                undoOperations.append(undo)
+            }
+        }
+
+        registerUndoBatch(undoOperations, action: isCopy ? "Copy" : "Move")
+        if isCopy {
+            guard !completedCopies.isEmpty else {
+                if let message = result.errorMessage { showErrorMessage(message) }
+                return
+            }
+            recordActivity(.copy, completedCopies.map(\.lastPathComponent).joined(separator: ", "), at: folder)
+            postFolderContentsChanged(folder)
+            await refreshTab(id: tab.id)
+        } else if completedMoves.isEmpty {
+            onSuccess?(alreadyInDestination)
+        } else {
+            let completion: (([URL]) -> Void)? = onSuccess.map { callback in
+                { completed in callback(completed + alreadyInDestination) }
+            }
+            await finishTransfer(completedMoves, into: folder, in: tab, onSuccess: completion)
+        }
+        if let message = result.errorMessage {
+            showErrorMessage(message)
+        }
+    }
+
+    private func appendMergedFolderContents(
+        _ sourceFolder: URL,
+        into destinationFolder: URL,
+        workItems: inout [ConflictTransferWorkItem]
+    ) throws {
+        let children = try FileManager.default.contentsOfDirectory(
+            at: sourceFolder,
+            includingPropertiesForKeys: nil,
+            options: []
+        )
+        for child in children {
+            let destination = destinationFolder.appendingPathComponent(child.lastPathComponent)
+            if FileConflictPlanner.isMergeableDirectory(child),
+               FileConflictPlanner.isMergeableDirectory(destination) {
+                try appendMergedFolderContents(child, into: destination, workItems: &workItems)
+            } else {
+                // A nested collision is kept beside the existing item; it is never overwritten.
+                workItems.append(
+                    ConflictTransferWorkItem(
+                        source: child,
+                        destinationFolder: destinationFolder,
+                        resolution: .keepBoth
+                    )
+                )
             }
         }
     }
@@ -705,11 +899,17 @@ extension MainView {
     private func transferOneItem(
         _ url: URL,
         into folder: URL,
+        resolution: FileConflictResolution = .keepBoth,
         onBytesCopied: @escaping @Sendable (Int64) -> Void = { _ in }
     ) async throws -> UndoableOperation {
         let sourceCommentsURL = try await commentsStoreURLForFolderMove(url)
         let (destination, fileUndo) = try await Task.detached {
-            try FileOperations().transferUndoable(
+            if resolution == .replace {
+                return try FileOperations().transferReplacingUndoable(
+                    url, into: folder, copy: false, onBytesCopied: onBytesCopied
+                )
+            }
+            return try FileOperations().transferUndoable(
                 url, into: folder, copy: false, onBytesCopied: onBytesCopied
             )
         }.value
@@ -727,6 +927,7 @@ extension MainView {
         )
         return undoOperation
     }
+
 
     private func commentsStoreURLForFolderMove(_ url: URL) async throws -> URL? {
         guard FeatureFlags.commentsEnabled,

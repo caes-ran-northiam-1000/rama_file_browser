@@ -326,7 +326,8 @@ extension MainView {
         guard let durableItem, let job else { return }
         let identitiesMatch = await Task.detached(priority: .utility) {
             durableItem.sourceIdentity.matches(source)
-                && durableItem.destinationFolderIdentity.matches(destination)
+                && durableItem.sourceSnapshot?.matches(source) == true
+                && durableItem.destinationFolderIdentity.matchesStableContainer(destination)
         }.value
         guard identitiesMatch else {
             try? await DurableOperationStore.shared.markItemNeedsReview(
@@ -386,7 +387,8 @@ extension MainView {
         guard let item, let job else { return }
         let identitiesMatch = await Task.detached(priority: .utility) {
             item.sourceIdentity.matches(source)
-                && item.destinationFolderIdentity.matches(destination)
+                && item.sourceSnapshot?.matches(source) == true
+                && item.destinationFolderIdentity.matchesStableContainer(destination)
         }.value
         guard identitiesMatch else { throw DurableOperationError.sourceChanged }
         try await DurableOperationStore.shared.markItemCompleted(

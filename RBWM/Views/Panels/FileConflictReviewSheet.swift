@@ -13,17 +13,33 @@ struct FileConflictReviewSheet: View {
     @State private var commonResolution = FileConflictResolution.keepBoth
 
     private var availableResolutions: [FileConflictResolution] {
-        var values: [FileConflictResolution] = [.keepBoth, .skip, .replace]
-        let canMergeEveryConflict = allowsMerge && plan.decisions.allSatisfy { decision in
-            decision.conflict.sourceIsDirectory
-                && decision.conflict.destinationIsDirectory
-                && FileConflictPlanner.isMergeableDirectory(decision.conflict.source)
-                && FileConflictPlanner.isMergeableDirectory(decision.conflict.destination)
-        }
+        [.keepBoth, .skip, .replace]
+    }
+
+    private var commonResolutions: [FileConflictResolution] {
+        var values = availableResolutions
+        let canMergeEveryConflict = allowsMerge && !plan.decisions.isEmpty
+            && plan.decisions.allSatisfy { decision in
+                isMergeableConflict(decision.conflict)
+            }
         if canMergeEveryConflict {
             values.append(.mergeDirectories)
         }
         return values
+    }
+
+    private func isMergeableConflict(_ conflict: FileConflict) -> Bool {
+        allowsMerge
+            && conflict.sourceIsDirectory
+            && conflict.destinationIsDirectory
+            && FileConflictPlanner.isMergeableDirectory(conflict.source)
+            && FileConflictPlanner.isMergeableDirectory(conflict.destination)
+    }
+
+    private func applyCommonResolution(_ resolution: FileConflictResolution) {
+        for decision in plan.decisions {
+            resolutions[decision.conflict.id] = resolution
+        }
     }
 
     private var selectedCounts: (keep: Int, skip: Int, replace: Int, merge: Int) {
@@ -42,17 +58,19 @@ struct FileConflictReviewSheet: View {
             Divider()
             Toggle("Apply one decision to every conflict", isOn: $applyToRemaining)
                 .toggleStyle(.switch)
+                .onChange(of: applyToRemaining) { _, enabled in
+                    if enabled { applyCommonResolution(commonResolution) }
+                }
 
             if applyToRemaining {
                 Picker("Apply to all", selection: $commonResolution) {
-                    ForEach(availableResolutions, id: \.self) { resolution in
+                    ForEach(commonResolutions, id: \.self) { resolution in
                         Text(label(for: resolution)).tag(resolution)
                     }
                 }
                 .onChange(of: commonResolution) { _, selected in
-                    for decision in plan.decisions {
-                        resolutions[decision.conflict.id] = selected
-                    }
+                    guard applyToRemaining else { return }
+                    applyCommonResolution(selected)
                 }
             }
 
@@ -172,13 +190,11 @@ struct FileConflictReviewSheet: View {
     }
 
     private func availableResolutionsFor(_ decision: FileConflictDecision) -> [FileConflictResolution] {
-        availableResolutions.filter { resolution in
-            resolution != .mergeDirectories
-                || (decision.conflict.sourceIsDirectory
-                    && decision.conflict.destinationIsDirectory
-                    && FileConflictPlanner.isMergeableDirectory(decision.conflict.source)
-                    && FileConflictPlanner.isMergeableDirectory(decision.conflict.destination))
+        var values = availableResolutions
+        if isMergeableConflict(decision.conflict) {
+            values.append(.mergeDirectories)
         }
+        return values
     }
 
     private func metadataLabel(_ title: String, size: Int64?) -> some View {

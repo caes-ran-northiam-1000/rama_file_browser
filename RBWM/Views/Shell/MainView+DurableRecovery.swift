@@ -251,7 +251,7 @@ extension MainView {
                     let operation = updatedEntry.descriptor
                         .makeUndoableOperation(label: updatedEntry.label)
                         .withDurableJournalID(updatedEntry.id)
-                    await FileUndoCoordinator.shared.registerDurably(
+                    FileUndoCoordinator.shared.registerPersisted(
                         operation,
                         with: FileUndoCoordinator.shared.applicationUndoManager,
                         durableDirection: updatedEntry.direction

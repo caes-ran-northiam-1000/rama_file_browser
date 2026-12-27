@@ -2,8 +2,8 @@
 
 ## Platform baseline
 
-- Minimum deployment target: **macOS 26.0** in both project.yml and Info.plist.
-- The source compatibility baseline is macOS 26.0. The SDK version is selected by the installed Xcode and may be newer than 26; no macOS 27-only API is intentionally required.
+- Minimum deployment target: **macOS 27.0** in both project.yml and Info.plist.
+- The source compatibility baseline is macOS 27.0. Hosted verification uses the Xcode 27 toolchain and macOS 27 SDK.
 - Apple deployment targets define a minimum, not a maximum. The build is not artificially blocked on later macOS releases.
 
 ## Implementation inventory
@@ -24,7 +24,7 @@
 | M11 — Quick Actions, Activity and Settings | Implemented in source; manual verification required | Settings tabs and privacy-safe diagnostics export, live card/text/hidden-file updates, user-authored shell actions, 500-entry activity history with bounded text/details, search/type filter/formula-neutralized CSV export/clear and inspector. |
 | M12 — System integration and release | Partially implemented by design | App icon, URL/file open handling, Finder Service registration, personal-use build settings, ad-hoc archive and draft release workflow. Notarization, App Store packaging and sandboxed distribution remain out of scope. |
 | M13 — Advanced file management | Implemented in source; macOS verification required | Extended metadata inspector, expanded activity history and cancellable folder storage analysis with top file-type usage, largest-file Finder reveal and read-only exact-duplicate discovery. |
-| M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 26 Apple Silicon CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
+| M14 — Production quality | Automation authored; first CI and manual sweeps pending | macOS 27 / Xcode 27 Apple Silicon CI, opt-in accessibility UI tests, 10k/50k listing/sort measurements, release script and reconciled project documentation. |
 
 ## Safety characteristics
 
@@ -45,7 +45,7 @@ The first completed alfa workflow run (#93, commit 671eb911) failed at strict Sw
 
 Directory loading now uses cancellable, back-pressured direct-child batches. The first page is published immediately, subsequent snapshots are coalesced, and navigation cancellation stops the enumerator. The active tab still accumulates a complete FileItem snapshot, but progressive batches now append without re-copying the accumulated enumeration and presentation filtering/sorting incrementally processes appended ranges when presentation options are unchanged. An indexed collection model and full virtualization remain unimplemented. Volume fingerprint polling now adapts its interval and entry cap for local, removable and network storage. The 10k/50k performance jobs are measurement harnesses, not a performance claim until results are recorded.
 
-Run xcodegen generate and ./scripts/ci.sh on macOS 26.0+ before relying on the final bundle. The generated project.pbxproj and per-user Xcode state are regenerated from project.yml.
+Run xcodegen generate and ./scripts/ci.sh on macOS 27.0+ before relying on the final bundle. The generated project.pbxproj and per-user Xcode state are regenerated from project.yml.
 
 ## External references not present in the project
 

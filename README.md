@@ -1,6 +1,6 @@
 # Rama File Browser
 
-RBWM is a native, local-first macOS file browser built with SwiftUI. **The minimum supported operating system is macOS 26.0.** Xcode selects the SDK used for each build; the deployment target remains 26.0 even when building with a newer SDK. The source is intended to use APIs available on macOS 26.0 and does not intentionally require macOS 27-only APIs. A deployment target is a minimum, not a maximum.
+RBWM is a native, local-first macOS file browser built with SwiftUI. **The minimum supported operating system is macOS 27.0.** The project deployment target and generated app metadata are both set to 27.0. Hosted builds use the Xcode 27 toolchain on macOS 27; the deployment target is a minimum, not a maximum.
 
 ## Features
 
@@ -30,8 +30,8 @@ RBWM/App/FeatureFlags.swift records the Core feature configuration. Directory en
 
 ## Requirements
 
-- macOS 26.0 or later.
-- An Xcode release with a macOS SDK that supports deployment to macOS 26.0, plus command-line build tools.
+- macOS 27.0 or later.
+- An Xcode release with a macOS SDK that supports deployment to macOS 27.0, plus command-line build tools.
 - XcodeGen, SwiftLint, ShellCheck and Node.js 20+ with npm.
 
 Install the tools with Homebrew:
@@ -55,7 +55,7 @@ After changing `scripts/build-diff-highlighter.js`, run `npm ci && npm run build
 
 
 
-The GitHub Actions workflow runs the same build and test on macOS 26 Apple Silicon for pushes to `main`, `further_development` and `alfa`, and pull requests to `main`. CI uses a pinned Node.js toolchain and disables code signing on hosted runners; local builds retain the configured development signing identity. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
+The GitHub Actions workflow runs the same build and test on Xcode 27 on macOS 27 Apple Silicon for pushes to `main`, `further_development`, `alfa` and `1000`, and pull requests to `main`. CI uses a pinned Node.js toolchain and disables code signing on hosted runners; local builds retain the configured development signing identity. The 10,000/50,000-file performance job is opt-in through a manual workflow dispatch (run_performance=true):
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -124,4 +124,4 @@ Search operators: `ext:swift`, `-ext:generated`, `path:Sources/**/*.swift`, and 
 
 The Info inspector exposes on-demand folder sizing, large text preview, tracked-file history/blame, and ZIP browsing. The Branches panel exposes worktree operations and an opt-in read-only GitHub PR/CI status card. Quick Open is `⌘⇧P`; Print remains `⌘P`.
 
-See `TESTING.md`, `PERFORMANCE_PROFILING.md`, `ACCESSIBILITY_AUDIT.md`, and `REMOTE_STORAGE.md` for the new coverage and remaining macOS-only acceptance steps. New source code and tests are not represented as passing until the corresponding macOS 26 CI run finishes.
+See `TESTING.md`, `PERFORMANCE_PROFILING.md`, `ACCESSIBILITY_AUDIT.md`, and `REMOTE_STORAGE.md` for the new coverage and remaining macOS-only acceptance steps. New source code and tests are not represented as passing until the corresponding macOS 27 / Xcode 27 CI run finishes.

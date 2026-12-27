@@ -1,6 +1,6 @@
 # Testing and acceptance
 
-Do not mark a milestone complete from source inspection alone. Record the actual macOS version and hardware for each manual pass. The app's minimum deployment target is macOS 26.0.
+Do not mark a milestone complete from source inspection alone. Record the actual macOS version and hardware for each manual pass. The app's minimum deployment target is macOS 27.0.
 
 ## Local verification commands
 
@@ -15,9 +15,9 @@ swiftlint lint --strict
 ./scripts/ci.sh
 ~~~
 
-The CI script installs the lockfile-pinned Node dependencies, builds and tests the diff highlighter, regenerates the project, runs plist validation, Bash syntax checks, ShellCheck and strict SwiftLint, then enables code coverage and runs the RBWM scheme's unit and UI test targets. Run it on macOS 26.0+ with Xcode, XcodeGen, SwiftLint, ShellCheck and Node.js 20+ installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
+The CI script installs the lockfile-pinned Node dependencies, builds and tests the diff highlighter, regenerates the project, runs plist validation, Bash syntax checks, ShellCheck and strict SwiftLint, then enables code coverage and runs the RBWM scheme's unit and UI test targets. Run it on macOS 27.0+ with Xcode, XcodeGen, SwiftLint, ShellCheck and Node.js 20+ installed. Set RESULT_BUNDLE to preserve the .xcresult bundle.
 
-The GitHub Actions workflow runs on macOS 26 Apple Silicon and pins Node.js 22.20.0 through an immutable setup-node action reference. Hosted CI disables code signing for test and benchmark builds because the local development certificate is intentionally unavailable; normal local builds retain the project's manual signing identity. Performance tests are opt-in and run in a dedicated job:
+The GitHub Actions workflow runs on Xcode 27 on macOS 27 Apple Silicon and pins Node.js 22.20.0 through an immutable setup-node action reference. Hosted CI disables code signing for test and benchmark builds because the local development certificate is intentionally unavailable; normal local builds retain the project's manual signing identity. Performance tests are opt-in and run in a dedicated job:
 
 ~~~sh
 ./scripts/benchmark.sh
@@ -39,7 +39,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Unit and UI test targets launch and complete.
 - [ ] App launches and displays Rama File Browser.
 - [ ] App icon appears in Finder, Dock and app switcher.
-- [ ] LSMinimumSystemVersion is 26.0 and the app launches on macOS 26.0.
+- [ ] LSMinimumSystemVersion is 27.0 and the app launches on macOS 27.0.
 
 ## M1 — Window and browsing
 
@@ -170,7 +170,7 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 - [ ] Optional local content search matches allow-listed UTF-8 text files up to 2 MiB, remains off by default, and skips binary/oversized files.
 - [ ] Whole-Mac content search queries Spotlight's existing text index.
 - [ ] Hidden files follow the Show Hidden preference in browse and search.
-- [ ] Spotlight name and natural-language search are verified on macOS 26.
+- [ ] Spotlight name and natural-language search are verified on macOS 27.
 - [ ] Type/date/size/comment filters combine as AND. Git-specific filters and sort controls appear only when the active folder belongs to a repository.
 - [ ] Recents survive relaunch; stale bookmarks are pruned.
 
@@ -219,12 +219,12 @@ The benchmark script generates the 10k/50k file fixtures and stores test metrics
 
 ## M14 — Production quality
 
-- [ ] macOS CI passes on macOS 26 Apple Silicon.
+- [ ] macOS CI passes on Xcode 27 on macOS 27 Apple Silicon.
 - [ ] CI runs `plutil`, Bash syntax checks, ShellCheck and strict SwiftLint before Xcode build/test.
 - [ ] GitHub Actions dependencies are pinned to immutable commit SHAs.
 - [ ] Xcode result bundles are uploaded for failed CI runs and performance runs.
 - [ ] UI automation verifies accessibility identifiers and meaningful labels for key workflows.
-- [ ] VoiceOver, Increase Contrast, Reduce Motion and keyboard-only interaction are swept manually on macOS 26.
+- [ ] VoiceOver, Increase Contrast, Reduce Motion and keyboard-only interaction are swept manually on macOS 27.
 - [ ] 10k and 50k directory-listing and sorting measurements are recorded from the performance job.
 - [ ] Large copy/move operations do not trigger an excessive watcher reload storm.
 - [ ] Versioned persistence, release tag validation, archive, checksum and draft release are exercised.

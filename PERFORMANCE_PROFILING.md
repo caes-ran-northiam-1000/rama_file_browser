@@ -4,7 +4,7 @@ This protocol separates repeatable XCTest measurements from interactive profilin
 
 ## Reproducible benchmark passes
 
-On macOS 26:
+On macOS 27:
 
 ~~~sh
 brew install xcodegen swiftlint shellcheck

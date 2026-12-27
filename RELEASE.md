@@ -13,7 +13,7 @@ The release workflow rejects a tag whose version does not match MARKETING_VERSIO
 
 ## Automated pipeline
 
-A pushed semantic version tag (`vMAJOR.MINOR.PATCH`) triggers .github/workflows/release.yml on macOS 26. The release script validates tag syntax and requires its version to match `MARKETING_VERSION`. It:
+A pushed semantic version tag (`vMAJOR.MINOR.PATCH`) triggers .github/workflows/release.yml on macOS 27 with Xcode 27. The release script validates tag syntax and requires its version to match `MARKETING_VERSION`. It:
 
 1. Generates the Xcode project, runs strict SwiftLint, builds and runs unit/UI tests.
 2. Archives the app in Release configuration using ad-hoc signing.

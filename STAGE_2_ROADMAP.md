@@ -38,7 +38,7 @@ Stage 2 has been implemented on further_development. The items below separate so
 
 ## Exit criteria
 
-Do not call the app production-verified until CI passes on macOS 26, the manual Git/file-operation/VoiceOver/keyboard-only acceptance sweeps are recorded, 10k/50k performance results are retained, and the intended distribution/signing model is validated.
+Do not call the app production-verified until CI passes on macOS 27 / Xcode 27, the manual Git/file-operation/VoiceOver/keyboard-only acceptance sweeps are recorded, 10k/50k performance results are retained, and the intended distribution/signing model is validated.
 
 
 ## alfa handoff execution record (2026-12-26)

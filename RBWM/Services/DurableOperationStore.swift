@@ -115,6 +115,16 @@ struct PersistedFileIdentity: Codable, Equatable, Sendable {
         guard let current = FileOperations.identity(of: url) else { return false }
         return self == PersistedFileIdentity(current)
     }
+
+    /// Directory contents legitimately change during multi-item operations. Parent checks
+    /// therefore validate the directory object, not its mutable size/mtime/ctime.
+    func matchesStableContainer(_ url: URL) -> Bool {
+        guard let current = FileOperations.identity(of: url) else { return false }
+        let actual = PersistedFileIdentity(current)
+        return device == actual.device
+            && inode == actual.inode
+            && birthNanoseconds == actual.birthNanoseconds
+    }
 }
 
 struct PersistedFileOperationSnapshot: Codable, Equatable, Sendable {
@@ -706,7 +716,7 @@ enum DurableUndoExecutor {
     ) throws -> DurableUndoDescriptor {
         let access = try bookmark.resolve()
         guard expectedIdentity.matches(access.url) else { throw DurableOperationError.itemChanged }
-        guard parentIdentity.matches(access.url.deletingLastPathComponent()) else {
+        guard parentIdentity.matchesStableContainer(access.url.deletingLastPathComponent()) else {
             throw DurableOperationError.destinationChanged
         }
         let previousName = access.url.lastPathComponent
@@ -733,7 +743,7 @@ enum DurableUndoExecutor {
         let itemAccess = try itemBookmark.resolve()
         let parentAccess = try targetParent.resolve()
         guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
-        guard targetParentIdentity.matches(parentAccess.url) else {
+        guard targetParentIdentity.matchesStableContainer(parentAccess.url) else {
             throw DurableOperationError.destinationChanged
         }
         let oldParent = itemAccess.url.deletingLastPathComponent()
@@ -774,7 +784,7 @@ enum DurableUndoExecutor {
         let folderAccess = try destinationFolder.resolve()
         guard expectedSnapshot.matches(outputAccess.url) else { throw DurableOperationError.itemChanged }
         guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
-        guard destinationFolderIdentity.matches(folderAccess.url) else {
+        guard destinationFolderIdentity.matchesStableContainer(folderAccess.url) else {
             throw DurableOperationError.destinationChanged
         }
         guard let binURL = try FileOperations().trash(outputAccess.url),
@@ -807,7 +817,7 @@ enum DurableUndoExecutor {
         let folderAccess = try destinationFolder.resolve()
         guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
         guard sourceIdentity.matches(sourceAccess.url) else { throw DurableOperationError.sourceChanged }
-        guard destinationFolderIdentity.matches(folderAccess.url) else {
+        guard destinationFolderIdentity.matchesStableContainer(folderAccess.url) else {
             throw DurableOperationError.destinationChanged
         }
         let destination = folderAccess.url.appendingPathComponent(outputName)
@@ -840,7 +850,7 @@ enum DurableUndoExecutor {
         let binAccess = try binBookmark.resolve()
         let parentAccess = try originalParent.resolve()
         guard expectedIdentity.matches(binAccess.url) else { throw DurableOperationError.itemChanged }
-        guard originalParentIdentity.matches(parentAccess.url) else {
+        guard originalParentIdentity.matchesStableContainer(parentAccess.url) else {
             throw DurableOperationError.destinationChanged
         }
         let destination = parentAccess.url.appendingPathComponent(originalName)
@@ -867,7 +877,7 @@ enum DurableUndoExecutor {
         let itemAccess = try itemBookmark.resolve()
         guard expectedIdentity.matches(itemAccess.url) else { throw DurableOperationError.itemChanged }
         let parentURL = itemAccess.url.deletingLastPathComponent()
-        guard parentIdentity.matches(parentURL) else { throw DurableOperationError.destinationChanged }
+        guard parentIdentity.matchesStableContainer(parentURL) else { throw DurableOperationError.destinationChanged }
         guard let binURL = try FileOperations().trash(itemAccess.url),
               let binIdentity = FileOperations.identity(of: binURL),
               let binBookmark = try? FileAccessBookmark.capture(binURL),

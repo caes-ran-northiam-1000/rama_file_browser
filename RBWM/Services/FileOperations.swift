@@ -375,18 +375,21 @@ struct FileOperations: Sendable {
 
     private static let logger = Logger(subsystem: "com.rama.rbwm", category: "FileOperations")
 
-    /// Device and inode of the item at `url`. Undo compares it with the value recorded at creation.
+    /// Stable filesystem metadata used to reject undo when the item changed after the operation.
     static func identity(of url: URL) -> FileIdentity? {
         var info = stat()
         guard lstat(url.path, &info) == 0 else { return nil }
         let birth = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_birthtimespec.tv_nsec)
         let modification = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000
             + Int64(info.st_mtimespec.tv_nsec)
+        let change = Int64(info.st_ctimespec.tv_sec) * 1_000_000_000
+            + Int64(info.st_ctimespec.tv_nsec)
         return FileIdentity(
             device: info.st_dev,
             inode: info.st_ino,
             birthNanoseconds: birth,
             modificationNanoseconds: modification,
+            changeNanoseconds: change,
             size: info.st_size
         )
     }

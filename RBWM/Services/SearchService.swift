@@ -168,28 +168,30 @@ struct SearchService: Sendable {
         }
     }
 
-    /// Non-recursive: direct children of `root`. Returns true if the limit was hit.
+    /// Non-recursive: streams direct children of `root`. Truncation means an extra match exists.
     private static func listFolder(
         root: URL,
         matcher: SearchMatcher,
         searchOptions: SearchOptions,
         batcher: inout SearchBatcher
     ) throws -> Bool {
-        let enumerationOptions: FileManager.DirectoryEnumerationOptions = searchOptions.showHidden ? [] : [.skipsHiddenFiles]
-        let urls = try FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: nil, options: enumerationOptions
-        )
-        for url in urls {
+        var rootEnumerationError: Error?
+        let enumerator = try FileSystemService.makeEnumerator(at: root, showHidden: searchOptions.showHidden) {
+            rootEnumerationError = $0
+        }
+        while let url = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
+            enumerator.skipDescendants()
             guard matches(
                 url,
                 matcher: matcher,
                 searchContents: searchOptions.searchContents,
                 root: root
             ), let item = try? FileItem(url: url) else { continue }
-            batcher.add(item)
             if batcher.total >= searchOptions.limit { return true }
+            batcher.add(item)
         }
+        if let rootEnumerationError { throw FileSystemService.map(rootEnumerationError, root) }
         return false
     }
 
@@ -300,8 +302,8 @@ struct SearchService: Sendable {
                 searchContents: searchOptions.searchContents,
                 root: root
             ), let item = try? FileItem(url: url) {
-                batcher.add(item)
                 if batcher.total >= searchOptions.limit { return true }
+                batcher.add(item)
             }
             // Dependency and build folders are huge and rarely searched by accident. Descend into them
             // only when the search names the folder itself.
@@ -436,13 +438,13 @@ struct SearchService: Sendable {
                         root: root
                       ),
                       let item = try? FileItem(url: url) else { continue }
-                batcher.add(item)
-                produced += 1
                 if produced >= limit {
                     truncated = true
                     process.terminate()
                     break reading
                 }
+                batcher.add(item)
+                produced += 1
             }
 
             try Task.checkCancellation()

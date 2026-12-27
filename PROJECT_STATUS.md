@@ -102,3 +102,8 @@ The recently added tab/session, workspace, search-history and diagnostics UI smo
 ## alfa UI-test concurrency correction (2026-12-27)
 
 The full UI smoke-test case is now main-actor isolated and uses XCTest's async setup and teardown overrides. Assertions receive eagerly evaluated values through typed wrappers so XCUI actor-isolated properties are not captured by XCTest's nonisolated autoclosures. Frame-size and workspace-tab waits poll XCUI state on the main actor rather than capturing UI elements in unisolated NSPredicate closures. This supersedes the narrower method-only isolation attempt and awaits macOS CI.
+
+
+## alfa undo identity and bounded search refinement (2026-12-27)
+
+Undo identity and recursive subtree snapshots now include filesystem change time in addition to device, inode, birth time, modification time and size. A regression test performs a same-size in-place edit, restores the original modification timestamp, and verifies that the change-time identity still rejects the altered item. Current-folder search now walks the shared cancellable directory enumerator and stops as soon as a true extra match is observed instead of materializing every child URL. Recursive and Spotlight search also emit the truncated event only after discovering a match beyond the result cap. Regression coverage distinguishes exactly-at-limit results from genuinely truncated results.

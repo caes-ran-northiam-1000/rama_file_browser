@@ -57,6 +57,7 @@ extension FileOperations {
                 String(identity.inode),
                 String(identity.birthNanoseconds),
                 String(identity.modificationNanoseconds),
+                String(identity.changeNanoseconds),
                 String(identity.size)
             ].joined(separator: "|")
             hasher.update(data: Data(metadata.utf8))
@@ -114,13 +115,14 @@ extension FileOperations {
     }
 }
 
-/// Device, inode, birth time, modification time and size of a file system item.
-/// These fields detect replacements and ordinary content edits before a destructive undo.
+/// Device, inode, birth time, modification time, change time and size of a file system item.
+/// Change time catches edits even when a caller restores the original modification timestamp.
 struct FileIdentity: Equatable, Sendable {
     let device: dev_t
     let inode: ino_t
     let birthNanoseconds: Int64
     let modificationNanoseconds: Int64
+    let changeNanoseconds: Int64
     let size: off_t
 }
 

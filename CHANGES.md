@@ -1,5 +1,11 @@
 # Changes: hardening pass
 
+## 2026-12-27 — Undo identity and search bounds
+
+- Added filesystem change time to file identity and recursive undo snapshots, with coverage for same-size edits that restore their original modification timestamp.
+- Made current-folder search use the same cancellable, metadata-aware directory enumerator as folder browsing rather than collecting every child URL first.
+- Corrected truncation signaling across current-folder, recursive and Spotlight search so an exact result cap is not marked truncated unless another matching item is found.
+
 ## 2026-12-27 — Full UI-test actor isolation
 
 - Isolated the complete XCUI smoke-test case on the main actor and migrated setup/teardown to XCTest's async overrides.

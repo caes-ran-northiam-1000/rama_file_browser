@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 @testable import RBWM
 
@@ -58,6 +59,37 @@ final class FileOperationSafetyTests: XCTestCase {
         XCTAssertNotNil(first)
         XCTAssertEqual(FileOperations.identity(of: file), first)
         XCTAssertNil(FileOperations.identity(of: directory.appendingPathComponent("missing.txt")))
+    }
+
+    func testIdentityDetectsSameSizeEditsWhenModificationDateIsRestored() throws {
+        let file = directory.appendingPathComponent("same-size.txt")
+        try Data("one".utf8).write(to: file)
+
+        var originalMetadata = stat()
+        let metadataStatus = file.path.withCString { lstat($0, &originalMetadata) }
+        XCTAssertEqual(metadataStatus, 0)
+        let originalIdentity = try XCTUnwrap(FileOperations.identity(of: file))
+        let originalSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: file))
+        usleep(10_000)
+
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: Data("two".utf8))
+        try handle.close()
+
+        let originalTimes = [originalMetadata.st_atimespec, originalMetadata.st_mtimespec]
+        let timestampStatus = file.path.withCString { path in
+            originalTimes.withUnsafeBufferPointer { times in
+                utimensat(AT_FDCWD, path, times.baseAddress, 0)
+            }
+        }
+        XCTAssertEqual(timestampStatus, 0)
+
+        let updatedIdentity = try XCTUnwrap(FileOperations.identity(of: file))
+        let updatedSnapshot = try XCTUnwrap(FileOperations.operationSnapshot(of: file))
+        XCTAssertEqual(updatedIdentity.modificationNanoseconds, originalIdentity.modificationNanoseconds)
+        XCTAssertNotEqual(updatedIdentity.changeNanoseconds, originalIdentity.changeNanoseconds)
+        XCTAssertNotEqual(updatedSnapshot, originalSnapshot)
     }
 
     func testFingerprintChangesWhenAListedFileIsEditedInPlace() async throws {

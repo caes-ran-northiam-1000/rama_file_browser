@@ -149,6 +149,46 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertTrue(results.isEmpty)
     }
 
+    func testResultLimitTruncatesOnlyWhenAnotherMatchExists() async throws {
+        let currentFolderQuery = SearchQuery(
+            text: "readme",
+            scope: .currentFolder,
+            root: root,
+            naturalLanguage: false
+        )
+        var currentFolderCount = 0
+        var currentFolderWasTruncated = false
+        for try await event in service.stream(currentFolderQuery, limit: 1) {
+            switch event {
+            case .items(let items):
+                currentFolderCount += items.count
+            case .truncated:
+                currentFolderWasTruncated = true
+            }
+        }
+        XCTAssertEqual(currentFolderCount, 1)
+        XCTAssertFalse(currentFolderWasTruncated)
+
+        let recursiveQuery = SearchQuery(
+            text: "readme",
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false
+        )
+        var recursiveCount = 0
+        var recursiveWasTruncated = false
+        for try await event in service.stream(recursiveQuery, limit: 1) {
+            switch event {
+            case .items(let items):
+                recursiveCount += items.count
+            case .truncated:
+                recursiveWasTruncated = true
+            }
+        }
+        XCTAssertEqual(recursiveCount, 1)
+        XCTAssertTrue(recursiveWasTruncated)
+    }
+
     func testNonPositiveResultLimitsFinishWithoutEmittingMatches() async throws {
         let query = SearchQuery(text: "readme", scope: .recursive, root: root, naturalLanguage: false)
         for limit in [0, -1] {

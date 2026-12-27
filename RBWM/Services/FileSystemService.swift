@@ -122,7 +122,7 @@ struct FileSystemService: FileAccessProvider {
         }
     }
 
-    private static func makeEnumerator(
+    static func makeEnumerator(
         at directory: URL,
         showHidden: Bool,
         onRootError: @escaping (Error) -> Void

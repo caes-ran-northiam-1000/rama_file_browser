@@ -338,3 +338,16 @@ These are acceptance targets, not test results. The macOS 27 / Xcode 27 CI gate,
 - [ ] Run the complete macOS 27 / Xcode 27 build, strict lint, unit tests and UI tests. Record the exact workflow run, commit SHA, Xcode version, test counts and result bundle; do not infer a pass from source changes.
 
 The source-level regression tests now cover corrupt-journal preservation, interrupted undo intent, one-time launch reconciliation, stable directory identity, nested source changes, active-job retention, Trash undo/redo and grouped replacement undo/redo. All manual and CI checks above remain acceptance targets until a macOS run produces evidence.
+
+Additional source-level coverage and acceptance targets for the follow-through:
+
+- [ ] Perform a cross-volume move; relaunch; Undo must restore the original Bin item and remove only the verified destination copy. Redo must recreate the destination and Bin the original again.
+- [ ] Create a file, folder, duplicate and archive; relaunch; supported created-item descriptors must Undo/Redo only while the complete output snapshot remains unchanged.
+- [ ] Move a bookmarked item or copy output to a different parent after the operation. Undo must reject it rather than mutate an object that merely happens to resolve at the same URL.
+- [ ] Verify the Recovery sheet shows each unresolved copy item, its specific review reason, and working Reveal source / Reveal destination controls.
+- [ ] Trigger journal writes from two windows while one save is delayed or fails. Verify mutations remain serialized and a failed save cannot erase a later window's state.
+- [ ] Cause a journal write failure and verify the actor snapshot rolls back to the last committed version.
+- [ ] Verify the undo history cap prunes only ready records; Applying and Needs review entries remain available for safe reconciliation.
+- [ ] On a macOS APFS volume, verify persistence save synchronizes file data and parent-directory metadata; record whether F_FULLFSYNC is supported or falls back to fsync.
+
+The added source tests cover cross-volume descriptor round trips, created-item undo/redo, relocation rejection, per-item review reason persistence, undo review-entry retention and rollback after failed journal writes.

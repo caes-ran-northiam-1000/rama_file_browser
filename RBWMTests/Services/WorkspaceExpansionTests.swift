@@ -199,4 +199,3 @@ final class DuplicateCleanupPlanTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
     }
 }
-

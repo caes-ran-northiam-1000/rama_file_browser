@@ -363,56 +363,19 @@ struct SearchPanelView: View {
     }
 
     private var statusBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Color.textSecondary)
-                TextField("Search in this folder", text: $model.query, prompt: Text(prompt))
-                    .textFieldStyle(.plain)
-                    .font(MainFontCatalog.font(faceName: mainFontFace, size: 15))
-                    .submitLabel(.search)
-                    .focused($fieldFocused)
-                    .focusedValue(\.isTextInputFocused, fieldFocused ? true : nil)
-                    .accessibilityIdentifier("search.inline.query")
-                    .onSubmit { model.submit() }
-                    .onExitCommand { onClose?() }
-                if !model.query.isEmpty {
-                    Button {
-                        model.query = ""
-                        fieldFocused = true
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
-                Button(action: { onClose?() }) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .background(Color.primary.opacity(0.06), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close inline search")
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 10))
-            HStack(spacing: 8) {
-                scopePicker
-                contentSearchToggle
-                recentSearchesMenu
-                if model.phase == .searching { ProgressView().controlSize(.small) }
-                Text(statusText)
-                    .font(MainFontCatalog.font(faceName: mainFontFace, size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        InlineSearchBar(
+            query: $model.query,
+            fieldFocused: $fieldFocused,
+            fontFace: mainFontFace,
+            prompt: prompt,
+            statusText: statusText,
+            isSearching: model.phase == .searching,
+            onSubmit: { model.submit() },
+            onClose: { onClose?() },
+            scopePicker: { scopePicker },
+            contentSearchToggle: { contentSearchToggle },
+            recentSearchesMenu: { recentSearchesMenu }
+        )
     }
 
     private var scopePicker: some View {
@@ -702,53 +665,68 @@ struct SearchPanelView: View {
                 Button("Quick Look", systemImage: "eye") { quickLookURL = items.first?.url }
             }
             if items.count == 1, let item = items.first {
-                Section("Pin & Organize") {
-                    let isPinned = pinnedPaths.contains(item.url.standardizedFileURL.path)
-                    Button(isPinned ? "Unpin" : "Pin Me", systemImage: isPinned ? "pin.slash" : "pin") {
-                        Task {
-                            do {
-                                let existing = try await PinnedStore.shared.pinnedURLs()
-                                let wasPinned = existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL })
-                                try await PinnedStore.shared.setPinned(item.url, isPinned: !isPinned)
-                                if wasPinned != !isPinned {
-                                    FileUndoCoordinator.shared.register(
-                                        pinnedItemUndoCommand(item.url, currentStateIsPinned: !isPinned),
-                                        with: undoManager
-                                    )
-                                }
-                                await refreshPinnedItems()
-                            } catch {
-                                actionError = error.localizedDescription
-                            }
-                        }
-                    }
-                    if item.isDirectory {
-                        Button("Add to Favorites", systemImage: "star") {
-                            Task {
-                                do {
-                                    let existing = await SidebarStore.shared.urls()
-                                    try await SidebarStore.shared.add(item.url)
-                                    if !existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL }) {
-                                        FileUndoCoordinator.shared.register(
-                                            sidebarFavoriteUndoCommand(item.url, currentStateIsAdded: true),
-                                            with: undoManager
-                                        )
-                                    }
-                                } catch {
-                                    actionError = error.localizedDescription
-                                }
-                            }
-                        }
-                        Button("Search Inside This Folder", systemImage: "magnifyingglass") {
-                            openWindow(value: SearchWindow(root: item.url, query: model.query))
-                        }
-                    }
-                }
+                organizeContextMenu(for: item)
             }
             Section("Path") {
                 Button("Copy Path", systemImage: "link") {
                     copyText(items.map(\.url.path).joined(separator: "\n"))
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func organizeContextMenu(for item: FileItem) -> some View {
+        Section("Pin & Organize") {
+            let isPinned = pinnedPaths.contains(item.url.standardizedFileURL.path)
+            Button(isPinned ? "Unpin" : "Pin Me", systemImage: isPinned ? "pin.slash" : "pin") {
+                updatePinnedItem(item, isPinned: !isPinned)
+            }
+            if item.isDirectory {
+                Button("Add to Favorites", systemImage: "star") {
+                    addFavorite(item)
+                }
+                Button("Search Inside This Folder", systemImage: "magnifyingglass") {
+                    openWindow(value: SearchWindow(root: item.url, query: model.query))
+                }
+            }
+        }
+    }
+
+    private func updatePinnedItem(_ item: FileItem, isPinned: Bool) {
+        Task {
+            do {
+                let existing = try await PinnedStore.shared.pinnedURLs()
+                let wasPinned = existing.contains {
+                    $0.standardizedFileURL == item.url.standardizedFileURL
+                }
+                try await PinnedStore.shared.setPinned(item.url, isPinned: isPinned)
+                if wasPinned != isPinned {
+                    FileUndoCoordinator.shared.register(
+                        pinnedItemUndoCommand(item.url, currentStateIsPinned: isPinned),
+                        with: undoManager
+                    )
+                }
+                await refreshPinnedItems()
+            } catch {
+                actionError = error.localizedDescription
+            }
+        }
+    }
+
+    private func addFavorite(_ item: FileItem) {
+        Task {
+            do {
+                let existing = await SidebarStore.shared.urls()
+                try await SidebarStore.shared.add(item.url)
+                if !existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL }) {
+                    FileUndoCoordinator.shared.register(
+                        sidebarFavoriteUndoCommand(item.url, currentStateIsAdded: true),
+                        with: undoManager
+                    )
+                }
+            } catch {
+                actionError = error.localizedDescription
             }
         }
     }
@@ -800,9 +778,4 @@ struct SearchPanelView: View {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
-}
-
-
-extension Notification.Name {
-    static let rbwmFocusInlineSearch = Notification.Name("rbwm.command.focusInlineSearch")
 }

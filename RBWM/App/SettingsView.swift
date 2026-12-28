@@ -59,7 +59,6 @@ struct SettingsView: View {
     @AppStorage("rbwm.mainFontFamily") private var mainFontFamily = MainFontCatalog.systemFamily
     @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
-    @AppStorage("rbwm.search.mode") private var searchMode = SearchMode.external.rawValue
     @AppStorage("rbwm.commentsDisplayName") private var commentsDisplayName = NSUserName()
     @AppStorage("rbwm.gitPathOverride") private var gitPathOverride = ""
     @AppStorage("rbwm.git.presentation") private var gitPresentation = GitWorkspacePresentation.inline.rawValue
@@ -233,23 +232,7 @@ struct SettingsView: View {
                     .foregroundStyle(Color.themeAccent)
             }
         }
-        SettingsCard("Search experience", subtitle: "Choose where file searches open from the toolbar and Command–F.", symbol: "magnifyingglass") {
-            SettingsRow("Search mode", description: "Change this at any time; the active browser updates immediately.") {
-                Picker("Search mode", selection: $searchMode) {
-                    ForEach(SearchMode.allCases) { mode in
-                        Text(mode.title).tag(mode.rawValue)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 210)
-                .accessibilityIdentifier("settings.searchMode")
-            }
-            Text(SearchMode(rawValue: searchMode)?.explanation ?? SearchMode.external.explanation)
-                .font(.system(size: 11))
-                .foregroundStyle(Color.textSecondary)
-                .rbwmAnimate(searchMode, using: RBWMMotion.disclosure)
-        }
+        SearchModeSettingsCard()
     }
 
     private var appearanceSettings: some View {

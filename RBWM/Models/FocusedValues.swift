@@ -6,6 +6,7 @@ extension FocusedValues {
     @Entry var searchRootURL: URL?
     @Entry var windowActions: WindowActions?
     @Entry var windowCommandAvailability: WindowCommandAvailability?
+    @Entry var isTextInputFocused: Bool?
     @Entry var openQuickOpen: QuickOpenAction?
     @Entry var showOperationRecovery: OperationRecoveryAction?
 }

@@ -26,6 +26,7 @@ struct QuickOpenPanel: View {
                 TextField("Search project files", text: $query)
                     .textFieldStyle(.plain)
                     .focused($isQueryFocused)
+                    .focusedValue(\.isTextInputFocused, isQueryFocused ? true : nil)
                     .accessibilityIdentifier("quickOpen.query")
                     .onKeyPress(.downArrow) {
                         moveSelection(by: 1)

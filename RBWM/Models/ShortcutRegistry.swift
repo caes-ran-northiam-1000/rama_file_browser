@@ -64,7 +64,7 @@ struct AppShortcutSection: Identifiable, Sendable {
 
 enum ShortcutRegistry {
     static let newWindow = AppShortcut(action: "New Window", key: "n", modifiers: [.command])
-    static let open = AppShortcut(action: "Open…", key: "o", modifiers: [.command])
+    static let open = AppShortcut(action: "Open Folder…", key: "o", modifiers: [.command, .option])
     static let newTab = AppShortcut(action: "New Tab", key: "t", modifiers: [.command])
     static let nextTab = AppShortcut(action: "Next Tab", key: "tab", modifiers: [.control])
     static let previousTab = AppShortcut(action: "Previous Tab", key: "tab", modifiers: [.control, .shift])
@@ -76,7 +76,7 @@ enum ShortcutRegistry {
     static let showOriginal = AppShortcut(action: "Show Original", key: "r", modifiers: [.command])
     static let home = AppShortcut(action: "Home", key: "h", modifiers: [.command, .shift])
     static let enclosingFolder = AppShortcut(action: "Enclosing Folder", key: "up", modifiers: [.command])
-    static let openSelected = AppShortcut(action: "Open Selected", key: "down", modifiers: [.command])
+    static let openSelected = AppShortcut(action: "Open Selected", key: "o", modifiers: [.command])
     static let goBack = AppShortcut(action: "Back", key: "[", modifiers: [.command])
     static let goForward = AppShortcut(action: "Forward", key: "]", modifiers: [.command])
     static let goToFolder = AppShortcut(action: "Go to Folder", key: "g", modifiers: [.command, .shift])

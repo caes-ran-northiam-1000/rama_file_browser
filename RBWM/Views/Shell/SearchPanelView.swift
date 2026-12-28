@@ -255,6 +255,7 @@ struct SearchPanelView: View {
                     .font(MainFontCatalog.font(faceName: mainFontFace, size: 20))
                     .submitLabel(.search)
                     .focused($fieldFocused)
+                    .focusedValue(\.isTextInputFocused, fieldFocused ? true : nil)
                     .accessibilityIdentifier("search.window.query")
                     .onSubmit { model.submit() }
                     .onExitCommand {
@@ -370,6 +371,7 @@ struct SearchPanelView: View {
                     .font(MainFontCatalog.font(faceName: mainFontFace, size: 15))
                     .submitLabel(.search)
                     .focused($fieldFocused)
+                    .focusedValue(\.isTextInputFocused, fieldFocused ? true : nil)
                     .accessibilityIdentifier("search.inline.query")
                     .onSubmit { model.submit() }
                     .onExitCommand { onClose?() }

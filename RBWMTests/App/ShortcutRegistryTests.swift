@@ -46,6 +46,11 @@ final class ShortcutRegistryTests: XCTestCase {
         })
     }
 
+    func testOpenSelectedUsesCommandOAndFolderPickerIsDistinct() {
+        XCTAssertEqual(ShortcutRegistry.openSelected.combination, "command+o")
+        XCTAssertEqual(ShortcutRegistry.open.combination, "command+option+o")
+    }
+
     func testFinderLocationShortcuts() {
         XCTAssertEqual(ShortcutRegistry.desktop.combination, "command+shift+d")
         XCTAssertEqual(ShortcutRegistry.downloads.combination, "command+option+l")

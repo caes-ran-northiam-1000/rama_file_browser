@@ -192,6 +192,7 @@ struct BrowserToolbar: View {
                         .padding(.leading, 24)
                         .padding(.trailing, 6)
                         .focused($addressFocused)
+                        .focusedValue(\.isTextInputFocused, addressFocused ? true : nil)
                         .onSubmit {
                             validateAndNavigate()
                         }

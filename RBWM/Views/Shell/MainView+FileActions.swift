@@ -429,7 +429,15 @@ extension MainView {
                     // Restore the original clipboard rather than losing a retryable item list.
                     pasteboard.clearContents()
                     _ = pasteboard.writeObjects(urls.map { $0 as NSURL })
-                    if wasCut { pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut) }
+                    if wasCut {
+                        pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut)
+                        UserDefaults.standard.set(
+                            FileCutClipboard.encode(urls, pasteboardChangeCount: pasteboard.changeCount),
+                            forKey: FileCutClipboard.defaultsKey
+                        )
+                    } else {
+                        UserDefaults.standard.set("", forKey: FileCutClipboard.defaultsKey)
+                    }
                     showErrorMessage(String(localized: "The remaining clipboard items could not be restored."))
                     return
                 }

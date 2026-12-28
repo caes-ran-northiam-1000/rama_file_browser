@@ -321,7 +321,7 @@ extension MainView {
             tab: tab,
             window: window,
             onOpenSearchWindow: { naturalLanguage in
-                openSearchForTab(tab, naturalLanguage: naturalLanguage, isSecondary: isSecondary)
+                openSearchForTab(tab, naturalLanguage: naturalLanguage)
             },
             onNewTab: addTab,
             tabSwitcher: browserTabSwitcher,

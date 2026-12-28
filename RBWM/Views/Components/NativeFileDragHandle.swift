@@ -127,4 +127,14 @@ final class NativeFileDragSourceView: NSView, NSDraggingSource {
     func ignoreModifierKeys(for session: NSDraggingSession) -> Bool {
         false
     }
+
+    func draggingSession(
+        _ session: NSDraggingSession,
+        endedAt screenPoint: NSPoint,
+        operation: NSDragOperation
+    ) {
+        if activeSession === session {
+            activeSession = nil
+        }
+    }
 }

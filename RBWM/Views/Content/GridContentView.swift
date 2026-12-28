@@ -160,6 +160,21 @@ struct GridContentView: View {
                   allItems.contains(where: { $0.url == request.url }) else { return }
             quickLookURL = request.url
         }
+        .onKeyPress(.leftArrow) { moveSelection(by: -1) }
+        .onKeyPress(.upArrow) { moveSelection(by: -1) }
+        .onKeyPress(.rightArrow) { moveSelection(by: 1) }
+        .onKeyPress(.downArrow) { moveSelection(by: 1) }
+        .onKeyPress(.escape) {
+            guard !selection.isEmpty else { return .ignored }
+            selection.removeAll()
+            selectionAnchorID = nil
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard let selected = allItems.first(where: { selection.contains($0.id) }) else { return .ignored }
+            onOpen(selected)
+            return .handled
+        }
         .onKeyPress(.space) {
             guard let selectedID = selection.first,
                   let selectedItem = allItems.first(where: { $0.id == selectedID }) else { return .ignored }
@@ -189,6 +204,17 @@ struct GridContentView: View {
             for: item.url,
             selectedURLs: allItems.filter { selection.contains($0.id) }.map(\.url)
         )
+    }
+
+    private func moveSelection(by offset: Int) -> KeyPress.Result {
+        guard !allItems.isEmpty else { return .ignored }
+        let currentIndex = allItems.firstIndex { selection.contains($0.id) }
+        let nextIndex = currentIndex.map { $0 + offset } ?? (offset >= 0 ? 0 : allItems.count - 1)
+        guard allItems.indices.contains(nextIndex) else { return .handled }
+        let next = allItems[nextIndex]
+        selection = [next.id]
+        selectionAnchorID = next.id
+        return .handled
     }
 
     private func select(_ item: FileItem) {

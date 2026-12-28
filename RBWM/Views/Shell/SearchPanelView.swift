@@ -615,6 +615,11 @@ struct SearchPanelView: View {
         }
         .onKeyPress(.upArrow) { moveSelection(by: -1) }
         .onKeyPress(.downArrow) { moveSelection(by: 1) }
+        .onKeyPress(.escape) {
+            guard !model.selection.isEmpty else { return .ignored }
+            model.selection.removeAll()
+            return .handled
+        }
         .onKeyPress(.return) {
             guard !model.selection.isEmpty else { return .ignored }
             open(selectedItems)

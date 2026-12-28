@@ -18,6 +18,7 @@ struct SidebarView: View {
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undoManager
     @Environment(FolderColorStore.self) private var folderColors
     @AppStorage("rbwm.sidebar.navigationExpanded") private var navigationExpanded = true
     @AppStorage("rbwm.sidebar.devicesExpanded") private var devicesExpanded = true
@@ -213,14 +214,29 @@ struct SidebarView: View {
         }.value
     }
 
+    @MainActor
     private func addFavorites(_ urls: [URL]) async {
         var failures: [String] = []
-        for url in urls {
+        var knownPaths = Set((await favoriteStore.urls()).map { $0.standardizedFileURL.path })
+        var addedFolders: [URL] = []
+        for url in FileURLBatch(urls: urls).urls {
             do {
                 try await favoriteStore.add(url)
+                if knownPaths.insert(url.standardizedFileURL.path).inserted {
+                    addedFolders.append(url)
+                }
             } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
+        }
+        if !addedFolders.isEmpty {
+            let operations = addedFolders.map {
+                sidebarFavoriteUndoCommand($0, currentStateIsAdded: true)
+            }
+            FileUndoCoordinator.shared.register(
+                UndoableOperation.grouped(label: "Add to Favorites", operations: operations),
+                with: undoManager
+            )
         }
         await reloadFavorites()
         if !failures.isEmpty {
@@ -228,9 +244,19 @@ struct SidebarView: View {
         }
     }
 
+    @MainActor
     private func removeFavorite(_ url: URL) async {
         do {
+            let wasFavorite = (await favoriteStore.urls()).contains {
+                $0.standardizedFileURL == url.standardizedFileURL
+            }
             try await favoriteStore.remove(url)
+            if wasFavorite {
+                FileUndoCoordinator.shared.register(
+                    sidebarFavoriteUndoCommand(url, currentStateIsAdded: false),
+                    with: undoManager
+                )
+            }
             await reloadFavorites()
         } catch {
             favoriteMessage = error.localizedDescription

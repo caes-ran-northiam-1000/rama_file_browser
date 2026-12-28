@@ -21,6 +21,7 @@ struct SearchPanelView: View {
     @AppStorage("rbwm.search.resultsLayout") private var resultsLayoutRaw = SearchResultLayout.list.rawValue
     @State private var sortOrder: SearchResultSort = .relevance
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undoManager
     private let showsHeader: Bool
     private let onOpenFolder: ((URL) -> Void)?
     private let onDrop: (([URL], URL) -> Void)?
@@ -701,7 +702,15 @@ struct SearchPanelView: View {
                     Button(isPinned ? "Unpin" : "Pin Me", systemImage: isPinned ? "pin.slash" : "pin") {
                         Task {
                             do {
+                                let existing = try await PinnedStore.shared.pinnedURLs()
+                                let wasPinned = existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL })
                                 try await PinnedStore.shared.setPinned(item.url, isPinned: !isPinned)
+                                if wasPinned != !isPinned {
+                                    FileUndoCoordinator.shared.register(
+                                        pinnedItemUndoCommand(item.url, currentStateIsPinned: !isPinned),
+                                        with: undoManager
+                                    )
+                                }
                                 await refreshPinnedItems()
                             } catch {
                                 actionError = error.localizedDescription
@@ -712,7 +721,14 @@ struct SearchPanelView: View {
                         Button("Add to Favorites", systemImage: "star") {
                             Task {
                                 do {
+                                    let existing = await SidebarStore.shared.urls()
                                     try await SidebarStore.shared.add(item.url)
+                                    if !existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL }) {
+                                        FileUndoCoordinator.shared.register(
+                                            sidebarFavoriteUndoCommand(item.url, currentStateIsAdded: true),
+                                            with: undoManager
+                                        )
+                                    }
                                 } catch {
                                     actionError = error.localizedDescription
                                 }

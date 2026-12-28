@@ -85,8 +85,14 @@ struct MainView: View {
 
     var selectedTab: TabModel { window.activeBrowserTab }
 
+    private var isTextEntryModalPresented: Bool {
+        isRenamePresented || isNewFolderPresented || isNewFilePresented
+            || isConnectServerPresented || isBatchRenamePresented
+    }
+
     var body: some View {
         finalBrowserView
+            .focusedValue(\.isTextInputFocused, isTextEntryModalPresented ? true : nil)
             .transaction { transaction in
                 if reduceMotion {
                     transaction.animation = nil

@@ -341,6 +341,15 @@ final class WindowModel {
         persistSession()
     }
 
+    func moveTab(_ id: UUID, to destinationIndex: Int) {
+        guard let currentIndex = tabs.firstIndex(where: { $0.id == id }),
+              tabs.indices.contains(destinationIndex),
+              currentIndex != destinationIndex else { return }
+        let tab = tabs.remove(at: currentIndex)
+        tabs.insert(tab, at: destinationIndex)
+        persistSession()
+    }
+
     func recordClosed(_ tab: TabModel) {
         let entry = ClosedTab(snapshot: tab.snapshot)
         recentlyClosed.append(entry)

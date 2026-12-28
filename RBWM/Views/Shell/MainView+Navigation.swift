@@ -67,6 +67,7 @@ extension MainView {
             return
         }
         guard window.tabs.count > 1, let index = window.tabs.firstIndex(where: { $0.id == id }) else { return }
+        syncPinnedTabSnapshot(window.tabs[index].snapshot)
         window.recordClosed(window.tabs[index])
         window.tabs.remove(at: index)
 
@@ -232,6 +233,7 @@ extension MainView {
     func detachTab(_ id: TabModel.ID) {
         guard let index = window.tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = window.tabs[index]
+        syncPinnedTabSnapshot(tab.snapshot)
         openWindow(value: DetachedTabWindow(snapshot: tab.snapshot))
 
         if window.tabs.count > 1 {
@@ -248,6 +250,16 @@ extension MainView {
             window.selectedTabID = replacement.id
         }
         window.persistSession()
+    }
+
+    func syncPinnedTabSnapshot(_ snapshot: TabSnapshot) {
+        Task { @MainActor in
+            do {
+                try await PinnedTabStore.shared.syncSnapshots([snapshot])
+            } catch {
+                storeNotice = error.localizedDescription
+            }
+        }
     }
 
     func performSearch(

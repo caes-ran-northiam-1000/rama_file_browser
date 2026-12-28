@@ -91,6 +91,11 @@ struct RBWMApp: App {
     }
 }
 
+@MainActor
+private enum PinnedTabsLaunchState {
+    static var restoredForProcess = false
+}
+
 /// Each WindowGroup scene gets its own stable identifier and independent browser session.
 @MainActor
 private struct MainWindowRoot: View {
@@ -99,6 +104,7 @@ private struct MainWindowRoot: View {
 
     @SceneStorage("rbwm.windowSessionID") private var sessionID = UUID().uuidString
     @State private var windowModel: WindowModel?
+    @State private var pinnedTabsNotice: String?
 
     private var effectiveSessionID: String {
         #if DEBUG
@@ -126,7 +132,49 @@ private struct MainWindowRoot: View {
             try? await OperationHistoryStore.shared.markInterruptedJobs()
             try? await DurableOperationStore.shared.markInterruptedJobs()
             let initialTab = TabModel(location: startLocation, viewMode: defaultViewMode)
-            windowModel = WindowModel(initialTab: initialTab, sessionID: effectiveSessionID)
+            let model = WindowModel(initialTab: initialTab, sessionID: effectiveSessionID)
+            let arguments = ProcessInfo.processInfo.arguments
+            let isTestLaunch = arguments.contains("-rbwmStartFolder")
+                || arguments.contains("-rbwmTestSessionID")
+            if !isTestLaunch, !PinnedTabsLaunchState.restoredForProcess {
+                PinnedTabsLaunchState.restoredForProcess = true
+                await restorePinnedTabs(into: model)
+            }
+            windowModel = model
+        }
+        .alert("Pinned Tabs", isPresented: Binding(
+            get: { pinnedTabsNotice != nil },
+            set: { if !$0 { pinnedTabsNotice = nil } }
+        )) {
+            Button("OK", role: .cancel) { pinnedTabsNotice = nil }
+        } message: {
+            Text(pinnedTabsNotice ?? "")
+        }
+    }
+
+    private func restorePinnedTabs(into model: WindowModel) async {
+        do {
+            let result = try await PinnedTabStore.shared.pinnedTabs()
+            if let notice = result.notice {
+                pinnedTabsNotice = notice
+            }
+            var changed = false
+            var currentSnapshots: [TabSnapshot] = []
+            for snapshot in result.tabs {
+                if let restoredTab = model.tabs.first(where: { $0.id == snapshot.id }) {
+                    currentSnapshots.append(restoredTab.snapshot)
+                } else {
+                    model.tabs.append(TabModel(snapshot: snapshot))
+                    currentSnapshots.append(snapshot)
+                    changed = true
+                }
+            }
+            if changed {
+                model.persistSession()
+            }
+            try await PinnedTabStore.shared.syncSnapshots(currentSnapshots)
+        } catch {
+            pinnedTabsNotice = error.localizedDescription
         }
     }
 }

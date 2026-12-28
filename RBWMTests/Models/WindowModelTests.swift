@@ -128,6 +128,25 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.selectedTabID, second.id)
     }
 
+    func testMovingTabToIndexPreservesSelectionAndPersistsOrder() throws {
+        let sessionID = "tab-drop-reorder-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }
+        let window = makeWindow(sessionID: sessionID)
+        let first = window.tabs[0]
+        let second = TabModel(location: .folder(URL(fileURLWithPath: "/tmp/second")), viewMode: .grid)
+        let third = TabModel(location: .folder(URL(fileURLWithPath: "/tmp/third")), viewMode: .list)
+        window.tabs.append(contentsOf: [second, third])
+        window.selectTab(second.id)
+
+        window.moveTab(first.id, to: 2)
+
+        XCTAssertEqual(window.tabs.map(\.id), [second.id, third.id, first.id])
+        XCTAssertEqual(window.selectedTabID, second.id)
+        let restoredWindow = makeWindow(sessionID: sessionID)
+        XCTAssertEqual(restoredWindow.tabs.map(\.id), [second.id, third.id, first.id])
+        XCTAssertEqual(restoredWindow.selectedTabID, second.id)
+    }
+
     func testAdjacentTabSelectionWrapsAndPersists() {
         let sessionID = "tab-cycle-\(UUID().uuidString)"
         defer { UserDefaults.standard.removeObject(forKey: "rbwm.windowSession.\(sessionID)") }

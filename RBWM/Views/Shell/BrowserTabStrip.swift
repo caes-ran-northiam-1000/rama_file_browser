@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A compact tab-management popover with a card for every open tab.
@@ -10,9 +11,29 @@ struct BrowserTabSwitcher: View {
 
     @State private var isPresented = false
     @State private var hoveredTabID: TabModel.ID?
+    @State private var dropTargetTabID: TabModel.ID?
+    @State private var pinnedTabSnapshots: [TabSnapshot] = []
+    @State private var pinnedTabError: String?
+
+    private let minimumTabCardWidth: CGFloat = 168
+    private let tabCardSpacing: CGFloat = 9
 
     private var selectedTab: TabModel {
         window.activeTab
+    }
+
+    private var tabPanelWidth: CGFloat {
+        let screenWidth = NSScreen.main?.visibleFrame.width ?? 1_024
+        return min(740, max(320, screenWidth - 48))
+    }
+
+    private var tabGridColumns: [GridItem] {
+        let gridWidth = tabPanelWidth - 28
+        let columnCount = min(
+            4,
+            max(1, Int((gridWidth + tabCardSpacing) / (minimumTabCardWidth + tabCardSpacing)))
+        )
+        return Array(repeating: GridItem(.flexible(), spacing: tabCardSpacing), count: columnCount)
     }
 
     var body: some View {
@@ -73,10 +94,50 @@ struct BrowserTabSwitcher: View {
             }
 
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 9)], spacing: 9) {
-                    ForEach(window.tabs) { tab in
-                        let index = window.tabs.firstIndex(where: { $0.id == tab.id }) ?? 0
-                        tabCard(tab, index: index)
+                VStack(alignment: .leading, spacing: 12) {
+                    if !pinnedTabSnapshots.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label("Pinned", systemImage: "pin.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color.textSecondary)
+                                Spacer()
+                                if onDetach != nil {
+                                    Button {
+                                        openAllPinnedTabsInNewWindows()
+                                    } label: {
+                                        Label("Open All", systemImage: "macwindow")
+                                            .font(.system(size: 10, weight: .medium))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 5)
+                                            .background(
+                                                Color.themeAccent.opacity(0.1),
+                                                in: Capsule()
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Open all pinned tabs in new windows")
+                                    .accessibilityIdentifier("tabs.openAllPinned")
+                                    .help("Open all pinned tabs in new windows")
+                                }
+                                Text("\(pinnedTabSnapshots.count)/\(PinnedTabStore.maximumPinnedTabs)")
+                                    .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(Color.textSecondary)
+                            }
+                            LazyVGrid(columns: tabGridColumns, spacing: tabCardSpacing) {
+                                ForEach(pinnedTabSnapshots, id: \.id) { snapshot in
+                                    pinnedTabCard(snapshot)
+                                }
+                            }
+                        }
+                        Divider()
+                    }
+
+                    LazyVGrid(columns: tabGridColumns, spacing: tabCardSpacing) {
+                        ForEach(window.tabs) { tab in
+                            let index = window.tabs.firstIndex(where: { $0.id == tab.id }) ?? 0
+                            tabCard(tab, index: index)
+                        }
                     }
                 }
                 .padding(.vertical, 1)
@@ -114,8 +175,20 @@ struct BrowserTabSwitcher: View {
             .padding(.top, 2)
         }
         .padding(14)
-        .frame(width: 390)
+        .frame(width: tabPanelWidth)
         .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .task { await refreshPinnedTabs() }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmStorePinnedTabsChanged)) { _ in
+            Task { await refreshPinnedTabs() }
+        }
+        .alert("Pinned Tabs", isPresented: Binding(
+            get: { pinnedTabError != nil },
+            set: { if !$0 { pinnedTabError = nil } }
+        )) {
+            Button("OK", role: .cancel) { pinnedTabError = nil }
+        } message: {
+            Text(pinnedTabError ?? "")
+        }
     }
 
     private func tabCard(_ tab: TabModel, index: Int) -> some View {
@@ -123,22 +196,111 @@ struct BrowserTabSwitcher: View {
             .contextMenu {
                 tabCardMenu(tab, index: index)
             }
+            .draggable(tab.id.uuidString)
+            .dropDestination(for: String.self) { payloads, _ in
+                guard let payload = payloads.first,
+                      let draggedTabID = UUID(uuidString: payload),
+                      let destinationIndex = window.tabs.firstIndex(where: { $0.id == tab.id }) else {
+                    return false
+                }
+                guard draggedTabID != tab.id else { return true }
+                withAnimation(RBWMMotion.selection) {
+                    window.moveTab(draggedTabID, to: destinationIndex)
+                }
+                return true
+            } isTargeted: { isTargeted in
+                if isTargeted {
+                    dropTargetTabID = tab.id
+                } else if dropTargetTabID == tab.id {
+                    dropTargetTabID = nil
+                }
+            }
+    }
+
+    private func pinnedTabCard(_ snapshot: TabSnapshot) -> some View {
+        let openTab = window.tabs.first { $0.id == snapshot.id }
+        let isSelected = window.selectedTabID == snapshot.id
+        return Button {
+            openPinnedTab(snapshot)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol(for: snapshot.location))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.themeAccent)
+                    .frame(width: 28, height: 28)
+                    .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(snapshot.location.displayName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(openTab == nil ? parentPath(for: snapshot.location) : "Open in this window")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: openTab == nil ? "pin.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isSelected ? Color.themeAccent : Color.textSecondary)
+            }
+            .padding(9)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(
+                isSelected ? Color.cardSelected : Color.primary.opacity(0.025),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.themeAccent.opacity(0.58) : Color.primary.opacity(0.07),
+                        lineWidth: isSelected ? 1.2 : 1
+                    )
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(openTab == nil ? "Open in Current Window" : "Activate Tab") {
+                openPinnedTab(snapshot)
+            }
+            if onDetach != nil {
+                Button("Open in New Window", systemImage: "macwindow") {
+                    openPinnedTabInNewWindow(snapshot)
+                }
+            }
+            Divider()
+            Button("Unpin Tab", systemImage: "pin.slash", role: .destructive) {
+                setPinned(snapshot, isPinned: false)
+            }
+        }
+        .accessibilityLabel("Pinned tab \(snapshot.location.displayName)")
+        .accessibilityIdentifier("tabs.pinned.\(snapshot.id.uuidString)")
     }
 
     private func tabCardContent(_ tab: TabModel, index: Int) -> some View {
         let selected = tab.id == window.selectedTabID
         let hovered = hoveredTabID == tab.id
+        let isDropTarget = dropTargetTabID == tab.id
+        let isPinned = pinnedTabSnapshots.contains(where: { $0.id == tab.id })
+        let cardFill: Color
+        if selected {
+            cardFill = .cardSelected
+        } else if isDropTarget {
+            cardFill = Color.themeAccent.opacity(0.11)
+        } else if hovered {
+            cardFill = .cardHover
+        } else {
+            cardFill = Color.primary.opacity(0.025)
+        }
+        let borderColor = selected || isDropTarget
+            ? Color.themeAccent.opacity(isDropTarget ? 0.82 : 0.58)
+            : Color.primary.opacity(0.07)
+        let borderWidth: CGFloat = selected || isDropTarget ? 1.2 : 1
         let parentPath: String = {
-            switch tab.location {
-            case .folder(let url):
-                (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
-            case .search(let query):
-                query.root?.path ?? "Search"
-            case .pinned:
-                "Rama workspace"
-            case .recents:
-                "Recently opened"
-            }
+            self.parentPath(for: tab.location)
         }()
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -158,6 +320,24 @@ struct BrowserTabSwitcher: View {
                         .foregroundStyle(Color.themeAccent)
                         .accessibilityLabel("Selected tab")
                 }
+                Button {
+                    setPinned(tab.snapshot, isPinned: !isPinned)
+                } label: {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isPinned ? Color.themeAccent : Color.textSecondary)
+                        .frame(width: 22, height: 22)
+                        .background(Color.primary.opacity(0.055), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!isPinned && pinnedTabSnapshots.count >= PinnedTabStore.maximumPinnedTabs)
+                .accessibilityLabel(isPinned ? "Unpin tab" : "Pin tab")
+                .accessibilityIdentifier("tabs.pin.\(tab.id.uuidString)")
+                .help(
+                    !isPinned && pinnedTabSnapshots.count >= PinnedTabStore.maximumPinnedTabs
+                        ? "You can pin up to 10 tabs"
+                        : (isPinned ? "Unpin tab" : "Pin tab")
+                )
                 Button {
                     onClose(tab.id)
                 } label: {
@@ -211,15 +391,12 @@ struct BrowserTabSwitcher: View {
         }
         .padding(10)
         .background(
-            selected ? Color.cardSelected : (hovered ? Color.cardHover : Color.primary.opacity(0.025)),
+            cardFill,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    selected ? Color.themeAccent.opacity(0.58) : Color.primary.opacity(0.07),
-                    lineWidth: selected ? 1.2 : 1
-                )
+                .strokeBorder(borderColor, lineWidth: borderWidth)
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { hoveredTabID = $0 ? tab.id : (hoveredTabID == tab.id ? nil : hoveredTabID) }
@@ -228,10 +405,20 @@ struct BrowserTabSwitcher: View {
 
     @ViewBuilder
     private func tabCardMenu(_ tab: TabModel, index: Int) -> some View {
+            let isPinned = pinnedTabSnapshots.contains(where: { $0.id == tab.id })
             Button("Activate Tab") {
                 window.selectTab(tab.id)
                 isPresented = false
             }
+            Button {
+                setPinned(tab.snapshot, isPinned: !isPinned)
+            } label: {
+                Label(
+                    isPinned ? "Unpin Tab" : "Pin Tab",
+                    systemImage: isPinned ? "pin.slash" : "pin"
+                )
+            }
+            .disabled(!isPinned && pinnedTabSnapshots.count >= PinnedTabStore.maximumPinnedTabs)
             Divider()
             Button("Move Tab Left") { window.moveTab(tab.id, by: -1) }
                 .disabled(index == 0)
@@ -256,6 +443,72 @@ struct BrowserTabSwitcher: View {
             .disabled(index >= window.tabs.count - 1)
             Button("Close Tab", role: .destructive) { onClose(tab.id) }
                 .disabled(window.tabs.count <= 1)
+    }
+
+    private func parentPath(for location: Location) -> String {
+        switch location {
+        case .folder(let url):
+            (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        case .search(let query):
+            query.root?.path ?? "Search"
+        case .pinned:
+            "Rama workspace"
+        case .recents:
+            "Recently opened"
+        }
+    }
+
+    private func openPinnedTab(_ snapshot: TabSnapshot) {
+        if let existingTab = window.tabs.first(where: { $0.id == snapshot.id }) {
+            window.selectTab(existingTab.id)
+        } else {
+            let tab = TabModel(snapshot: snapshot)
+            window.tabs.append(tab)
+            window.selectTab(tab.id)
+        }
+        isPresented = false
+    }
+
+    private func openPinnedTabInNewWindow(_ snapshot: TabSnapshot) {
+        guard let onDetach else { return }
+        if !window.tabs.contains(where: { $0.id == snapshot.id }) {
+            window.tabs.append(TabModel(snapshot: snapshot))
+        }
+        onDetach(snapshot.id)
+        isPresented = false
+    }
+
+    private func openAllPinnedTabsInNewWindows() {
+        guard onDetach != nil else { return }
+        for snapshot in pinnedTabSnapshots {
+            openPinnedTabInNewWindow(snapshot)
+        }
+        isPresented = false
+    }
+
+    private func setPinned(_ snapshot: TabSnapshot, isPinned: Bool) {
+        Task { @MainActor in
+            do {
+                pinnedTabSnapshots = try await PinnedTabStore.shared.setPinned(
+                    snapshot,
+                    isPinned: isPinned
+                )
+            } catch {
+                pinnedTabError = error.localizedDescription
+            }
+        }
+    }
+
+    private func refreshPinnedTabs() async {
+        do {
+            let result = try await PinnedTabStore.shared.pinnedTabs()
+            pinnedTabSnapshots = result.tabs
+            if let notice = result.notice {
+                pinnedTabError = notice
+            }
+        } catch {
+            pinnedTabError = error.localizedDescription
+        }
     }
 
     private func symbol(for location: Location) -> String {

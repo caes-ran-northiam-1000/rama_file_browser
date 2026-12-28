@@ -93,7 +93,7 @@ struct DirectoryPresentationIndex: Sendable {
     @discardableResult
     mutating func remove(_ urls: Set<URL>) -> [URL] {
         let keys = Set(urls.map(Self.key))
-        let removed = keys.filter { values[$0] != nil }
+        let removed = Array(keys.filter { values[$0] != nil })
         for key in removed {
             if let item = values.removeValue(forKey: key) {
                 removeSecondaryIndexes(for: item, key: key)

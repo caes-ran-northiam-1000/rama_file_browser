@@ -126,7 +126,7 @@ enum DurableUndoExecutor {
         }
         return .move(
             item: newBookmark,
-            itemParentIdentity: PersistedFileIdentity(targetParentIdentity),
+            itemParentIdentity: targetParentIdentity,
             targetParent: oldParentBookmark,
             targetParentIdentity: PersistedFileIdentity(oldParentIdentity),
             targetName: oldName,

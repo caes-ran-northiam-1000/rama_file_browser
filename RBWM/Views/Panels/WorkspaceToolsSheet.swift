@@ -542,9 +542,8 @@ struct WorkspaceToolsSheet: View {
 
     @MainActor
     private func applySynchronization() async {
-        guard let syncPlan else { return }
+        guard let plan = syncPlan else { return }
         do {
-            let plan = syncPlan
             let copied = try await Task.detached(priority: .utility) {
                 try FolderComparisonService().apply(plan)
             }.value

@@ -75,6 +75,7 @@ enum FolderComparisonError: Error, Equatable, LocalizedError {
         switch self {
         case .invalidRoot(let url): "The comparison location is not a readable folder: \(url.path)"
         case .unavailable(let url): "The folder could not be enumerated: \(url.path)"
+        case .hashUnavailable(let url): "The comparison could not read a file: \(url.path)"
         }
     }
 }

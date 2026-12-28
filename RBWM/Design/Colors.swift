@@ -9,11 +9,11 @@ extension Color {
     static let textPrimary = Color("textPrimary")
     static let textSecondary = Color("textSecondary")
     static let themeAccent = Color("themeAccent")
-    static let sidePanelBackground = Color.headerBackground
+    static let sidePanelBackground = Color("sidePanelBackground")
     static let searchAddressBackground = Color("searchAddressBackground")
     static let headerBackground = Color("headerBackground")
     static let tabStripBackground = Color.headerBackground
-    static let canvasBackground = Color.headerBackground
+    static let canvasBackground = Color("canvasBackground")
 }
 
 enum AppAppearance: String, CaseIterable, Identifiable {

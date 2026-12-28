@@ -57,7 +57,7 @@ final class FileOperationCenter {
         let title: String
         let items: [URL]
         let operation: @MainActor (URL) async throws -> Void
-        let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
+        let byteOperation: (@MainActor (URL, @escaping @Sendable (Int64) -> Void) async throws -> Void)?
         let bytesTotalOverride: Int64?
         let allowsRetry: Bool
     }
@@ -120,7 +120,7 @@ final class FileOperationCenter {
         items: [URL],
         bytesTotal: Int64,
         retryFailedItems: Bool = true,
-        operation: @escaping @MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void
+        operation: @escaping @MainActor (URL, @escaping @Sendable (Int64) -> Void) async throws -> Void
     ) async -> FileOperationProgress {
         await enqueue(BatchRequest(
             title: title,
@@ -169,7 +169,7 @@ final class FileOperationCenter {
         let operation: @MainActor (URL) async throws -> Void
         let preparation: BatchPreparation
         let startedAt: Date
-        let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
+        let byteOperation: (@MainActor (URL, @escaping @Sendable (Int64) -> Void) async throws -> Void)?
         let allowsRetry: Bool
     }
 
@@ -185,7 +185,7 @@ final class FileOperationCenter {
         let title: String
         let items: [URL]
         let operation: @MainActor (URL) async throws -> Void
-        let byteOperation: (@MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void)?
+        let byteOperation: (@MainActor (URL, @escaping @Sendable (Int64) -> Void) async throws -> Void)?
     }
 
     private struct ProgressUpdate {
@@ -274,14 +274,14 @@ final class FileOperationCenter {
             do {
                 if let byteOperation = context.byteOperation {
                     try await processByteOperation(byteOperation, item: item, context: context) { delta in
-                        outcome.bytesProcessed = saturatedAdd(outcome.bytesProcessed, delta)
-                        publishProgress(ProgressUpdate(
+                        outcome.bytesProcessed = self.saturatedAdd(outcome.bytesProcessed, delta)
+                        self.publishProgress(ProgressUpdate(
                             id: context.id,
                             title: context.title,
                             completed: outcome.completed,
                             processed: outcome.processed,
                             total: context.items.count,
-                            state: currentOperationState,
+                            state: self.currentOperationState,
                             bytesProcessed: outcome.bytesProcessed,
                             bytesTotal: context.preparation.bytesTotal,
                             startedAt: context.startedAt,
@@ -320,7 +320,7 @@ final class FileOperationCenter {
     }
 
     private func processByteOperation(
-        _ operation: @escaping @MainActor (URL, @Sendable (Int64) -> Void) async throws -> Void,
+        _ operation: @escaping @MainActor (URL, @escaping @Sendable (Int64) -> Void) async throws -> Void,
         item: URL,
         context: BatchContext,
         onByteDelta: @escaping @MainActor (Int64) -> Void

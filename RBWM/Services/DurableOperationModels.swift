@@ -187,13 +187,13 @@ enum DurableCopyReviewReason: String, Codable, Equatable, Sendable {
         guard let durableError = error as? DurableOperationError else { return .ambiguousOutcome }
         switch durableError {
         case .sourceChanged, .itemChanged:
-            .sourceChanged
+            return .sourceChanged
         case .destinationChanged, .destinationOccupied:
-            .destinationChanged
+            return .destinationChanged
         case .staleBookmark, .accessUnavailable:
-            .accessUnavailable
+            return .accessUnavailable
         case .unsupportedOperation, .undoNeedsReview, .staleUndoAction:
-            .ambiguousOutcome
+            return .ambiguousOutcome
         }
     }
 }
@@ -433,7 +433,7 @@ enum DurableUndoExecutionState: String, Codable, Equatable, Sendable {
 
 struct DurableUndoEntry: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
-    let label: String
+    var label: String
     var direction: DurableUndoDirection
     var descriptor: DurableUndoDescriptor
     let createdAt: Date

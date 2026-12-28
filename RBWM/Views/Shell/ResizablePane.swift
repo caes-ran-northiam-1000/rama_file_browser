@@ -39,7 +39,6 @@ struct ResizablePane<Content: View>: View {
     private var handle: some View {
         ZStack {
             Color.clear
-            Divider().allowsHitTesting(false)
             Capsule()
                 .fill(Color.secondary.opacity(isHoveringHandle ? 0.7 : 0.35))
                 .frame(width: 2, height: isHoveringHandle ? 34 : 18)
@@ -47,7 +46,6 @@ struct ResizablePane<Content: View>: View {
             PaneResizeHandle(width: $width, range: range, edge: handleEdge)
         }
         .frame(width: 10)
-        .background(isHoveringHandle ? Color.secondary.opacity(0.08) : Color.clear)
         .contentShape(Rectangle())
         .onHover { isHoveringHandle = $0 }
         .accessibilityElement(children: .ignore)

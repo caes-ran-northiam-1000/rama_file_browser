@@ -343,7 +343,7 @@ struct ContentArea: View {
     private var contentBackground: some View {
         switch window.backgroundStyle {
         case .default:
-            Color.cardBackground
+            Color.sidePanelBackground
         case .colour:
             Color(hex: window.backgroundColor) ?? .white
         case .picture:
@@ -377,11 +377,7 @@ struct ContentArea: View {
                         files: preparedItems.files,
                         tabID: tab.id,
                         selection: selection,
-                        cardSize: cardSize,
-                        cornerStyle: window.cornerStyle,
                         gridSpacing: window.gridSpacing,
-                        labelPosition: window.labelPosition,
-                        showItemInfo: window.showItemInfo,
                         showIconPreview: window.showIconPreview,
                         pinnedPaths: pinnedPaths,
                         pinnedHomepageGroups: tab.location == .pinned,

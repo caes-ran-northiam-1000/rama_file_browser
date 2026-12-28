@@ -7,10 +7,19 @@ extension FocusedValues {
     @Entry var windowActions: WindowActions?
     @Entry var windowCommandAvailability: WindowCommandAvailability?
     @Entry var openQuickOpen: QuickOpenAction?
-    @Entry var showOperationRecovery: (() -> Void)?
+    @Entry var showOperationRecovery: OperationRecoveryAction?
 }
 
 struct QuickOpenAction: Equatable {
+    let id: UUID
+    let perform: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+struct OperationRecoveryAction: Equatable {
     let id: UUID
     let perform: () -> Void
 

@@ -12,6 +12,12 @@ struct DuplicateFileCandidate: Identifiable, Equatable, Sendable {
     var name: String { url.lastPathComponent }
 }
 
+private struct DuplicateHashResult: Equatable, Sendable {
+    let digest: String
+    let bytesRead: Int64
+    let identity: FileIdentity
+}
+
 struct DuplicateFileGroup: Identifiable, Equatable, Sendable {
     let digest: String
     let sizePerFile: Int64

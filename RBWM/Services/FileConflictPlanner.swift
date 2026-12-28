@@ -72,7 +72,7 @@ enum FileConflictPlanner {
                 destinationSnapshot: FileOperations.operationSnapshot(of: destination)
             )
             let allowedResolution = defaultResolution == .mergeDirectories
-                && (!sourceIsDirectory || !destinationIsDirectory)
+                && (!sourceIsDirectory.boolValue || !destinationIsDirectory.boolValue)
                 ? .skip
                 : defaultResolution
             let resolvedDestination: URL?

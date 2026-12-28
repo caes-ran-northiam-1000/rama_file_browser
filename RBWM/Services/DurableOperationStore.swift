@@ -88,7 +88,7 @@ actor DurableOperationStore {
             throw DurableOperationError.accessUnavailable
         }
         let outputBookmark = try FileAccessBookmark.capture(outputURL)
-        try await mutateItem(jobID: jobID, itemID: itemID) { item in
+        try mutateItem(jobID: jobID, itemID: itemID) { item in
             item.state = .completed
             item.outputBookmark = outputBookmark
             item.outputIdentity = PersistedFileIdentity(outputIdentity)

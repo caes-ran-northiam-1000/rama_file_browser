@@ -9,7 +9,7 @@ private struct GridItemFramePreferenceKey: PreferenceKey {
     }
 }
 
-/// Icon grid with separate folder and file sections, marquee selection and folder drop targets.
+/// Responsive item-card grid with marquee selection and folder drop targets.
 struct GridContentView: View {
     private struct PinnedParentGroup: Identifiable {
         let parentURL: URL
@@ -26,11 +26,7 @@ struct GridContentView: View {
     let files: [FileItem]
     var tabID: UUID = UUID()
     @Binding var selection: Set<FileItem.ID>
-    var cardSize: CardSizePreset = .medium
-    var cornerStyle: CornerStyle = .medium
     var gridSpacing: CGFloat = Metrics.gridGap
-    var labelPosition: LabelPosition = .bottom
-    var showItemInfo = false
     var showIconPreview = false
     var pinnedPaths: Set<String> = []
     var pinnedHomepageGroups = false
@@ -47,6 +43,7 @@ struct GridContentView: View {
     @State private var dragCurrent: CGPoint?
     @State private var selectionBeforeDrag = Set<FileItem.ID>()
     @FocusState private var contentFocused: Bool
+    @Environment(FolderColorStore.self) private var folderColors
 
     private var allItems: [FileItem] { folders + files }
     private var selectionCoordinateSpace: String { "rbwm-grid-selection-\\(tabID.uuidString)" }
@@ -76,11 +73,8 @@ struct GridContentView: View {
                     : comparison == .orderedAscending
             }
     }
-    private var folderColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: Metrics.folderIconCell.width * cardSize.scale), spacing: gridSpacing)]
-    }
-    private var fileColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: Metrics.fileIconCell.width * cardSize.scale), spacing: gridSpacing)]
+    private var cardColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 188), spacing: 12)]
     }
     private var dragSelectionRect: CGRect? {
         guard let dragOrigin, let dragCurrent else { return nil }
@@ -97,25 +91,25 @@ struct GridContentView: View {
             VStack(alignment: .leading, spacing: gridSpacing) {
                 if pinnedHomepageGroups {
                     ForEach(pinnedParentGroups) { group in
-                        gridSection(title: group.title, items: group.items, columns: folderColumns) { item in
+                        gridSection(title: group.title, items: group.items, columns: cardColumns) { item in
                             card(for: item)
                         }
                     }
-                } else if !pinnedItems.isEmpty {
-                    gridSection(title: "Pinned", items: pinnedItems, columns: folderColumns) { item in
-                        card(for: item)
+                } else {
+                    if !pinnedItems.isEmpty {
+                        gridSection(
+                            title: String(localized: "grid.pinned", defaultValue: "Pinned"),
+                            items: pinnedItems,
+                            columns: cardColumns
+                        ) { item in
+                            card(for: item)
+                        }
                     }
-                }
-                if !unpinnedFolders.isEmpty {
-                    gridSection(title: String(localized: "grid.folders", defaultValue: "Folders"),
-                                items: unpinnedFolders, columns: folderColumns) { item in
-                        card(for: item)
-                    }
-                }
-                if !unpinnedFiles.isEmpty {
-                    gridSection(title: String(localized: "grid.files", defaultValue: "Files"),
-                                items: unpinnedFiles, columns: fileColumns) { item in
-                        card(for: item)
+                    let unpinnedItems = unpinnedFolders + unpinnedFiles
+                    if !unpinnedItems.isEmpty {
+                        gridSection(title: nil, items: unpinnedItems, columns: cardColumns) { item in
+                            card(for: item)
+                        }
                     }
                 }
             }
@@ -209,13 +203,15 @@ struct GridContentView: View {
 
     // swiftlint:disable:next function_body_length
     private func gridSection<Card: View>(
-        title: String,
+        title: String?,
         items: [FileItem],
         columns: [GridItem],
         @ViewBuilder card: @escaping (FileItem) -> Card
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline).foregroundStyle(Color.textSecondary)
+            if let title {
+                Text(title).font(.headline).foregroundStyle(Color.textSecondary)
+            }
             LazyVGrid(columns: columns, spacing: gridSpacing) {
                 ForEach(items) { item in
                     card(item)
@@ -271,26 +267,13 @@ struct GridContentView: View {
 
     @ViewBuilder
     private func card(for item: FileItem) -> some View {
-        if item.isDirectory {
-            FolderCard(
-                item: item,
-                isSelected: selection.contains(item.id),
-                cardSize: cardSize,
-                cornerStyle: cornerStyle,
-                labelPosition: labelPosition,
-                showItemInfo: showItemInfo
-            )
-        } else {
-            FileCard(
-                item: item,
-                isSelected: selection.contains(item.id),
-                cardSize: cardSize,
-                cornerStyle: cornerStyle,
-                labelPosition: labelPosition,
-                showItemInfo: showItemInfo,
-                showIconPreview: showIconPreview
-            )
-        }
+        FileItemGridCard(
+            item: item,
+            isSelected: selection.contains(item.id),
+            isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path),
+            showIconPreview: showIconPreview,
+            folderColor: item.isDirectory ? folderColors.color(for: item.url) : nil
+        )
     }
 }
 

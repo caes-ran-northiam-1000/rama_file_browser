@@ -142,7 +142,7 @@ struct SidebarView: View {
             using: RBWMMotion.disclosure
         )
         .background(
-            Color.cardBackground,
+            Color.sidePanelBackground,
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))

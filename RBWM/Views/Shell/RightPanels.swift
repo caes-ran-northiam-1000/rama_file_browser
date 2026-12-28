@@ -29,7 +29,7 @@ struct RightPanels: View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return GitPanel(folderURL: folderURL)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.cardBackground, in: shape)
+            .background(Color.sidePanelBackground, in: shape)
             .clipShape(shape)
             .overlay {
                 shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)

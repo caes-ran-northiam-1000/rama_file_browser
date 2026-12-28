@@ -18,12 +18,15 @@ extension MainView {
                 \.openQuickOpen,
                 QuickOpenAction(id: quickOpenActionID) { isQuickOpenPresented = true }
             )
-            .focusedValue(\.showOperationRecovery, {
-                Task {
-                    await loadDurableOperationRecovery(showPrompt: false)
-                    isDurableRecoveryPresented = true
+            .focusedValue(
+                \.showOperationRecovery,
+                OperationRecoveryAction(id: UUID()) {
+                    Task {
+                        await loadDurableOperationRecovery(showPrompt: false)
+                        isDurableRecoveryPresented = true
+                    }
                 }
-            })
+            )
             .sheet(isPresented: $isQuickOpenPresented) {
                 QuickOpenPanel(
                     startingFolderURL: folderURL(of: selectedTab)
@@ -302,7 +305,7 @@ extension MainView {
         )
         .padding(8)
         .background(
-            Color.cardBackground,
+            Color.sidePanelBackground,
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))

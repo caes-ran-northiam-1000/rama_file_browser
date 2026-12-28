@@ -11,4 +11,6 @@ extension Notification.Name {
     static let rbwmGitSettingsChanged = Notification.Name("rbwm.git.settingsChanged")
     static let rbwmGitHubConnectionChanged = Notification.Name("rbwm.git.githubConnectionChanged")
     static let rbwmGitStatusChanged = Notification.Name("rbwm.git.statusChanged")
+    static let rbwmFolderViewProfileChanged = Notification.Name("rbwm.folderViewProfile.changed")
+    static let rbwmSmartFoldersChanged = Notification.Name("rbwm.smartFolders.changed")
 }

@@ -14,7 +14,6 @@ struct PinMeWindowRoot: View {
         Group {
             if let windowModel {
                 MainView(window: windowModel, isPinMeWindow: true)
-                    .environment(\.undoManager, FileUndoCoordinator.shared.applicationUndoManager)
             } else {
                 ProgressView("Opening Pin Me…")
                     .frame(minWidth: Metrics.windowMinWidth, minHeight: Metrics.windowMinHeight)

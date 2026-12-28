@@ -39,7 +39,7 @@ struct ListContentView: View {
                     }
                 }
                 .draggable(dragPayload(for: item))
-                .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
+                .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
                     onDrop(urls, item.url)
                 }
             }

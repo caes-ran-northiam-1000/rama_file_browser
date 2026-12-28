@@ -96,7 +96,13 @@ struct SidebarView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
 
                     sectionHeader("Favorites", expanded: $favoritesExpanded)
-                        .rbwmFileDropTarget { urls in
+                        .rbwmFileDropTarget(validateDrop: { urls in
+                            urls.allSatisfy { url in
+                                var isDirectory: ObjCBool = false
+                                return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+                                    && isDirectory.boolValue
+                            }
+                        }) { urls in
                             Task { await addFavorites(urls) }
                         }
                     Group {
@@ -328,7 +334,17 @@ struct SidebarView: View {
             if let folderURL {
                 row
                     .draggable(FileURLBatch(urls: [folderURL]))
-                    .rbwmFileDropTarget { urls in
+                    .rbwmFileDropTarget(
+                        destination: folderURL,
+                        validateDrop: { urls in
+                            urls.allSatisfy { source in
+                                if isCustomFavorite && customFavorites.contains(source.standardizedFileURL) {
+                                    return true
+                                }
+                                return (try? FileOperations.validateTransfer(source, into: folderURL)) != nil
+                            }
+                        }
+                    ) { urls in
                         _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite)
                     }
             } else {

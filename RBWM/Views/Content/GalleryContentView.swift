@@ -136,7 +136,7 @@ struct GalleryContentView: View {
             for: item.url,
             selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
         ))
-        .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
+        .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
         }
     }
@@ -236,7 +236,7 @@ struct GalleryContentView: View {
             for: item.url,
             selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
         ))
-        .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
+        .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
         }
         .contextMenu {

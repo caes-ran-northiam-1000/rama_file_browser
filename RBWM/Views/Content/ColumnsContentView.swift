@@ -159,7 +159,7 @@ struct ColumnsContentView: View {
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
         .draggable(dragPayload(for: item))
-        .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
+        .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })

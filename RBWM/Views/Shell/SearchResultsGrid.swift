@@ -74,7 +74,7 @@ private struct SearchResultCard<MenuContent: View>: View {
         .onTapGesture { onSelect() }
         .onTapGesture(count: 2) { onOpen() }
         .contextMenu { menuContent() }
-        .rbwmFileDropTarget(isEnabled: item.isDirectory && onDrop != nil) { urls in
+        .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory && onDrop != nil) { urls in
             onDrop?(urls, item.url)
         }
         .accessibilityElement(children: .combine)

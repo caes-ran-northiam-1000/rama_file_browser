@@ -52,7 +52,7 @@ private struct FileURLDropTarget: ViewModifier {
     }
 
     private var copyModifierHeld: Bool {
-        NSApp.currentEvent?.modifierFlags.contains(.option) == true
+        NSEvent.modifierFlags.contains(.option)
     }
 
     private func accept(_ urls: [URL]) -> Bool {

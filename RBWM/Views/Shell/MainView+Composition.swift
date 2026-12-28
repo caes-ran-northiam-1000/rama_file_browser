@@ -317,16 +317,17 @@ extension MainView {
     }
 
     private func browserToolbar(for tab: TabModel) -> BrowserToolbar {
-        BrowserToolbar(
+        let isSecondary = window.isDualPaneEnabled && window.activePaneSide == .secondary
+        return BrowserToolbar(
             tab: tab,
             window: window,
             onOpenSearchWindow: { naturalLanguage in
-                openSearchForTab(tab, naturalLanguage: naturalLanguage)
+                openSearchForTab(tab, naturalLanguage: naturalLanguage, isSecondary: isSecondary)
             },
             onNewTab: addTab,
             tabSwitcher: browserTabSwitcher,
             processActivityHub: processActivityHub,
-            optionsPanel: optionsPanel(for: tab),
+            optionsPanel: optionsPanel(for: tab, isSecondary: isSecondary),
             canGoBack: !tab.backStack.isEmpty,
             canGoForward: !tab.forwardStack.isEmpty,
             onBack: { tab.goBack() },
@@ -357,7 +358,7 @@ extension MainView {
         )
     }
 
-    private func optionsPanel(for tab: TabModel) -> OptionsPanel {
+    private func optionsPanel(for tab: TabModel, isSecondary: Bool = false) -> OptionsPanel {
         let home = FileManager.default.homeDirectoryForCurrentUser
         return OptionsPanel(
             isShowing: $window.showingOptionsPanel,
@@ -380,7 +381,7 @@ extension MainView {
                 }
             },
             openSearch: {
-                openSearchForTab(tab, naturalLanguage: false)
+                openSearchForTab(tab, naturalLanguage: false, isSecondary: isSecondary)
             }
         )
     }
@@ -397,6 +398,7 @@ extension MainView {
     }
 
     private func makeWindowActions(for tab: TabModel) -> WindowActions {
+        let isSecondary = window.isDualPaneEnabled && window.activePaneSide == .secondary
         let home = FileManager.default.homeDirectoryForCurrentUser
         return WindowActions(
             newTab: addTab,
@@ -422,7 +424,7 @@ extension MainView {
             },
             openFolder: presentOpenPanel,
             openSearchWindow: { naturalLanguage in
-                openSearchForTab(tab, naturalLanguage: naturalLanguage)
+                openSearchForTab(tab, naturalLanguage: naturalLanguage, isSecondary: isSecondary)
             },
             perform: { performBrowserCommand($0, in: tab) }
         )

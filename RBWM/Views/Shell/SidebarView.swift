@@ -380,7 +380,7 @@ struct SidebarView: View {
                             }
                         },
                         onDrop: { urls in
-                            let copy = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                            let copy = NSEvent.modifierFlags.contains(.option)
                             _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite, copy: copy)
                         }
                     )

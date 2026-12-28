@@ -231,75 +231,14 @@ struct GitMyRepositoriesPanel: View {
 
     private func repositoryCard(_ repository: GitHubAccountRepository) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: repository.isArchived ? "archivebox" : (repository.isFork ? "arrow.triangle.branch" : "book.closed"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.themeAccent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(repository.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                    Text(repository.isArchived ? "Archived" : (repository.isFork ? "Fork" : "Public repository"))
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.textSecondary)
-                }
-                Spacer(minLength: 4)
-                Button {
-                    NSWorkspace.shared.open(repository.htmlURL)
-                } label: {
-                    Image(systemName: "arrow.up.right")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Open \(repository.fullName) on GitHub")
-            }
-            Text(repository.description?.isEmpty == false ? repository.description! : "No description added.")
+            repositoryCardHeading(repository)
+            Text(repositoryDescription(repository))
                 .font(.system(size: 11))
                 .foregroundStyle(Color.textSecondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
-            HStack(spacing: 11) {
-                if let language = repository.language {
-                    Label(language, systemImage: "circle.fill")
-                }
-                Label(repository.stargazersCount.formatted(), systemImage: "star")
-                Label(repository.forksCount.formatted(), systemImage: "tuningfork")
-                Label(repository.openIssuesCount.formatted(), systemImage: "exclamationmark.bubble")
-            }
-            .font(.system(size: 10))
-            .foregroundStyle(Color.textSecondary)
-            HStack {
-                Text("Pushed \(repository.pushedAt?.formatted(.relative(presentation: .named)) ?? "—")")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.textSecondary)
-                Spacer()
-                Menu {
-                    Button("Open on GitHub", systemImage: "arrow.up.right") {
-                        NSWorkspace.shared.open(repository.htmlURL)
-                    }
-                    Button("Copy HTTPS clone URL", systemImage: "doc.on.doc") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(repository.cloneURL.absoluteString, forType: .string)
-                    }
-                    if let sshURL = repository.sshURL {
-                        Button("Copy SSH clone URL", systemImage: "terminal") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(sshURL, forType: .string)
-                        }
-                    }
-                    Divider()
-                    Button("Edit repository details…", systemImage: "slider.horizontal.3") {
-                        editTarget = .edit(repository)
-                    }
-                    .disabled(repository.isArchived || repository.isDisabled)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 28, height: 25)
-                        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-                }
-                .menuStyle(.borderlessButton)
-                .accessibilityLabel("Actions for \(repository.name)")
-            }
+            repositoryCardMetrics(repository)
+            repositoryCardFooter(repository)
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -310,6 +249,87 @@ struct GitMyRepositoriesPanel: View {
         }
         .rbwmSurfaceMotion()
         .accessibilityIdentifier("git.myRepo.\(repository.id)")
+    }
+
+    private func repositoryCardHeading(_ repository: GitHubAccountRepository) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: repository.isArchived ? "archivebox" : (repository.isFork ? "arrow.triangle.branch" : "book.closed"))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.themeAccent)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(repository.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                Text(repository.isArchived ? "Archived" : (repository.isFork ? "Fork" : "Public repository"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+            }
+            Spacer(minLength: 4)
+            Button {
+                NSWorkspace.shared.open(repository.htmlURL)
+            } label: {
+                Image(systemName: "arrow.up.right")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Open \(repository.fullName) on GitHub")
+        }
+    }
+
+    private func repositoryDescription(_ repository: GitHubAccountRepository) -> String {
+        repository.description.flatMap { $0.isEmpty ? nil : $0 } ?? "No description added."
+    }
+
+    private func repositoryCardMetrics(_ repository: GitHubAccountRepository) -> some View {
+        HStack(spacing: 11) {
+            if let language = repository.language {
+                Label(language, systemImage: "circle.fill")
+            }
+            Label(repository.stargazersCount.formatted(), systemImage: "star")
+            Label(repository.forksCount.formatted(), systemImage: "tuningfork")
+            Label(repository.openIssuesCount.formatted(), systemImage: "exclamationmark.bubble")
+        }
+        .font(.system(size: 10))
+        .foregroundStyle(Color.textSecondary)
+    }
+
+    private func repositoryCardFooter(_ repository: GitHubAccountRepository) -> some View {
+        HStack {
+            Text("Pushed \(repository.pushedAt?.formatted(.relative(presentation: .named)) ?? "—")")
+                .font(.system(size: 10))
+                .foregroundStyle(Color.textSecondary)
+            Spacer()
+            repositoryActionsMenu(repository)
+        }
+    }
+
+    private func repositoryActionsMenu(_ repository: GitHubAccountRepository) -> some View {
+        Menu {
+            Button("Open on GitHub", systemImage: "arrow.up.right") {
+                NSWorkspace.shared.open(repository.htmlURL)
+            }
+            Button("Copy HTTPS clone URL", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(repository.cloneURL.absoluteString, forType: .string)
+            }
+            if let sshURL = repository.sshURL {
+                Button("Copy SSH clone URL", systemImage: "terminal") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(sshURL, forType: .string)
+                }
+            }
+            Divider()
+            Button("Edit repository details…", systemImage: "slider.horizontal.3") {
+                editTarget = .edit(repository)
+            }
+            .disabled(repository.isArchived || repository.isDisabled)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 25)
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .menuStyle(.borderlessButton)
+        .accessibilityLabel("Actions for \(repository.name)")
     }
 
     private func refresh() async {

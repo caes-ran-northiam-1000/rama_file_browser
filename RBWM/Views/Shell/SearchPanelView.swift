@@ -25,6 +25,7 @@ struct SearchPanelView: View {
     private let showsHeader: Bool
     private let onOpenFolder: ((URL) -> Void)?
     private let onDrop: (([URL], URL) -> Void)?
+    private let onSearchInsideFolder: ((URL, String, Bool) -> Void)?
     private let onClose: (() -> Void)?
     private let browserTab: TabModel?
 
@@ -37,6 +38,7 @@ struct SearchPanelView: View {
         showsHeader = true
         onOpenFolder = nil
         onDrop = nil
+        onSearchInsideFolder = nil
         onClose = nil
         browserTab = nil
     }
@@ -47,12 +49,14 @@ struct SearchPanelView: View {
         browserTab: TabModel? = nil,
         onDrop: (([URL], URL) -> Void)? = nil,
         onOpenFolder: ((URL) -> Void)? = nil,
+        onSearchInsideFolder: ((URL, String, Bool) -> Void)? = nil,
         onClose: (() -> Void)? = nil
     ) {
         _model = State(initialValue: model)
         self.showsHeader = showsHeader
         self.onOpenFolder = onOpenFolder
         self.onDrop = onDrop
+        self.onSearchInsideFolder = onSearchInsideFolder
         self.onClose = onClose
         self.browserTab = browserTab
     }
@@ -637,7 +641,11 @@ struct SearchPanelView: View {
                     addFavorite(item)
                 }
                 Button("Search Inside This Folder", systemImage: "magnifyingglass") {
-                    openWindow(value: SearchWindow(root: item.url, query: model.query))
+                    if let onSearchInsideFolder {
+                        onSearchInsideFolder(item.url, model.query, model.searchContents)
+                    } else {
+                        openWindow(value: SearchWindow(root: item.url, query: model.query))
+                    }
                 }
             }
         }

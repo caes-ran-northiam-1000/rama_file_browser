@@ -61,8 +61,15 @@ struct ContentArea: View {
                         browserTab: tab,
                         onDrop: { urls, folder in onDrop(urls, folder) },
                         onOpenFolder: { tab.navigate(to: .folder($0)) },
+                        onSearchInsideFolder: { folder, query, searchContents in
+                            let nextModel = SearchModel(root: folder, query: query)
+                            nextModel.scope = .recursive
+                            nextModel.searchContents = searchContents
+                            toolbarSearchModel = nextModel
+                        },
                         onClose: { toolbarSearchModel = nil }
                     )
+                    .id(ObjectIdentifier(toolbarSearchModel))
                     .transition(.opacity)
                 } else {
                     stateView

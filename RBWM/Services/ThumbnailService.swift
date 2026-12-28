@@ -12,7 +12,7 @@ enum ThumbnailService {
         size: CGSize,
         scale: CGFloat = 2,
         cacheVersion: String = ""
-    ) async -> CGImage? {
+    ) async -> ThumbnailImage? {
         guard !Task.isCancelled else { return nil }
 
         let pointSize = CGSize(
@@ -40,15 +40,16 @@ enum ThumbnailService {
         )
         let generator = QLThumbnailGenerator.shared
 
-        let generatedImage: CGImage? = await withTaskCancellationHandler {
+        let generatedImage: ThumbnailImage? = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 generator.generateBestRepresentation(for: request) { representation, _ in
                     guard let image = representation?.cgImage else {
                         continuation.resume(returning: nil)
                         return
                     }
-                    cache.insert(image, for: cacheKey)
-                    continuation.resume(returning: image)
+                    let thumbnail = ThumbnailImage(cgImage: image)
+                    cache.insert(thumbnail, for: cacheKey)
+                    continuation.resume(returning: thumbnail)
                 }
             }
         } onCancel: {
@@ -62,31 +63,27 @@ enum ThumbnailService {
 
 /// NSCache is thread-safe; this wrapper makes that guarantee explicit to Swift concurrency.
 private final class ThumbnailImageCache: @unchecked Sendable {
-    private let storage = NSCache<NSString, ThumbnailImageBox>()
+    private let storage = NSCache<NSString, ThumbnailImage>()
 
     init() {
         storage.countLimit = 96
         storage.totalCostLimit = 64 * 1_024 * 1_024
     }
 
-    func image(for key: String) -> CGImage? {
-        storage.object(forKey: key as NSString)?.image
+    func image(for key: String) -> ThumbnailImage? {
+        storage.object(forKey: key as NSString)
     }
 
-    func insert(_ image: CGImage, for key: String) {
-        let cost = image.bytesPerRow * image.height
-        storage.setObject(
-            ThumbnailImageBox(image: image),
-            forKey: key as NSString,
-            cost: cost
-        )
+    func insert(_ image: ThumbnailImage, for key: String) {
+        let cost = image.cgImage.bytesPerRow * image.cgImage.height
+        storage.setObject(image, forKey: key as NSString, cost: cost)
     }
 }
 
-private final class ThumbnailImageBox: NSObject, @unchecked Sendable {
-    let image: CGImage
+final class ThumbnailImage: @unchecked Sendable {
+    let cgImage: CGImage
 
-    init(image: CGImage) {
-        self.image = image
+    init(cgImage: CGImage) {
+        self.cgImage = cgImage
     }
 }

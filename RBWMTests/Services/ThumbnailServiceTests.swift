@@ -19,8 +19,8 @@ final class ThumbnailServiceTests: XCTestCase {
             cacheVersion: "test-v1"
         )
         let first = try XCTUnwrap(firstResult)
-        XCTAssertGreaterThan(first.width, 0)
-        XCTAssertGreaterThan(first.height, 0)
+        XCTAssertGreaterThan(first.cgImage.width, 0)
+        XCTAssertGreaterThan(first.cgImage.height, 0)
 
         let cachedResult = await ThumbnailService.thumbnailImage(
             for: file,
@@ -28,8 +28,8 @@ final class ThumbnailServiceTests: XCTestCase {
             cacheVersion: "test-v1"
         )
         let cached = try XCTUnwrap(cachedResult)
-        XCTAssertEqual(cached.width, first.width)
-        XCTAssertEqual(cached.height, first.height)
+        XCTAssertEqual(cached.cgImage.width, first.cgImage.width)
+        XCTAssertEqual(cached.cgImage.height, first.cgImage.height)
     }
 
     @MainActor

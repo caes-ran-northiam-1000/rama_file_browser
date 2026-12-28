@@ -6,7 +6,7 @@ struct ThumbnailView: View {
     let item: FileItem
     var size: CGFloat = 40
 
-    @State private var thumbnailImage: CGImage?
+    @State private var thumbnailImage: ThumbnailImage?
 
     private var requestID: String {
         "\(item.url.standardizedFileURL.path)|\(item.size ?? -1)|\(item.modified?.timeIntervalSince1970 ?? 0)|\(size)"
@@ -15,7 +15,7 @@ struct ThumbnailView: View {
     var body: some View {
         Group {
             if let thumbnailImage {
-                Image(decorative: thumbnailImage, scale: 1)
+                Image(decorative: thumbnailImage.cgImage, scale: 1)
                     .resizable()
                     .scaledToFit()
                     .frame(width: size, height: size)

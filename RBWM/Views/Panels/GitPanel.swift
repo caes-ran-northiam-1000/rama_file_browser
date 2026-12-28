@@ -34,7 +34,11 @@ struct GitPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: isStandalone ? 16 : 10) {
             gitHeader
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             sectionPicker
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if selectedSection == .myRepo {
                 GitMyRepositoriesPanel()
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -349,10 +353,10 @@ struct GitPanel: View {
             if let errorMessage, status != nil {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
             }
-            Spacer(minLength: 0)
         }
         .padding(isStandalone ? 22 : 12)
         .frame(minWidth: isStandalone ? 900 : nil, minHeight: isStandalone ? 680 : nil)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(isStandalone ? Color.canvasBackground : Color.sidePanelBackground)
         .rbwmAnimate(selectedDiffRequest?.id ?? "", using: RBWMMotion.disclosure)
         .confirmationDialog(
@@ -478,13 +482,32 @@ struct GitPanel: View {
     }
 
     private var sectionPicker: some View {
-        Picker("Git workspace section", selection: $selectedSection) {
-            Text("Changes").tag(GitPanelSection.changes)
-            Text("Branches").tag(GitPanelSection.branches)
-            Text("History").tag(GitPanelSection.history)
-            Text("My Repo").tag(GitPanelSection.myRepo)
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 92), spacing: 6)],
+            alignment: .leading,
+            spacing: 6
+        ) {
+            ForEach(GitPanelSection.allCases) { section in
+                Button {
+                    selectedSection = section
+                } label: {
+                    Text(section.title)
+                        .font(.system(size: 12, weight: selectedSection == section ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .foregroundStyle(selectedSection == section ? Color.white : Color.textPrimary)
+                        .background(
+                            selectedSection == section ? Color.themeAccent : Color.primary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("git.panel.section.\(section.rawValue)")
+                .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
+            }
         }
-        .pickerStyle(.segmented)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("git.panel.section")
         .rbwmAnimate(selectedSection, using: RBWMMotion.disclosure)
     }
@@ -627,11 +650,22 @@ struct GitPanel: View {
     }
 }
 
-private enum GitPanelSection: String, Hashable {
+private enum GitPanelSection: String, CaseIterable, Hashable, Identifiable {
     case changes
     case branches
     case history
     case myRepo
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .changes: "Changes"
+        case .branches: "Branches"
+        case .history: "History"
+        case .myRepo: "My Repo"
+        }
+    }
 }
 
 private struct GitFileDiffRequest: Identifiable {

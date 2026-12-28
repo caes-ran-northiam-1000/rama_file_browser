@@ -47,6 +47,14 @@ actor OperationHistoryStore {
         return records.sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    func dismiss(_ id: UUID) async throws {
+        try await load()
+        let updatedRecords = records.filter { $0.id != id }
+        guard updatedRecords.count != records.count else { return }
+        records = updatedRecords
+        try await store.save(records, to: Self.fileName)
+    }
+
     /// Marks a previously active job interrupted once per process launch. This never retries
     /// filesystem mutations: only a serializable operation descriptor with fresh security
     /// bookmarks can safely support automatic recovery.

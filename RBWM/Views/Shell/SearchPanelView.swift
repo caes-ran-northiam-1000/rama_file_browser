@@ -22,6 +22,7 @@ struct SearchPanelView: View {
     @Environment(\.openWindow) private var openWindow
     private let showsHeader: Bool
     private let onOpenFolder: ((URL) -> Void)?
+    private let onDrop: (([URL], URL) -> Void)?
     private let browserTab: TabModel?
 
     init(initial: SearchWindow) {
@@ -32,6 +33,7 @@ struct SearchPanelView: View {
         _model = State(initialValue: searchModel)
         showsHeader = true
         onOpenFolder = nil
+        onDrop = nil
         browserTab = nil
     }
 
@@ -39,11 +41,13 @@ struct SearchPanelView: View {
         model: SearchModel,
         showsHeader: Bool = false,
         browserTab: TabModel? = nil,
+        onDrop: (([URL], URL) -> Void)? = nil,
         onOpenFolder: ((URL) -> Void)? = nil
     ) {
         _model = State(initialValue: model)
         self.showsHeader = showsHeader
         self.onOpenFolder = onOpenFolder
+        self.onDrop = onDrop
         self.browserTab = browserTab
     }
 
@@ -506,6 +510,13 @@ struct SearchPanelView: View {
                     }
                     Text(item.name).lineLimit(1)
                 }
+                .draggable(FileURLBatch.dragPayload(
+                    for: item.url,
+                    selectedURLs: selectedItems.map(\.url)
+                ))
+                .rbwmFileDropTarget(isEnabled: item.isDirectory && onDrop != nil) { urls in
+                    onDrop?(urls, item.url)
+                }
             }
             .width(min: 160, ideal: 260)
 
@@ -531,7 +542,7 @@ struct SearchPanelView: View {
             .width(min: 60, ideal: 80)
         } rows: {
             ForEach(displayedResults) { item in
-                TableRow(item).itemProvider { NSItemProvider(object: item.url as NSURL) }
+                TableRow(item)
             }
         }
         .contextMenu(forSelectionType: FileItem.ID.self) { ids in
@@ -558,6 +569,7 @@ struct SearchPanelView: View {
             results: displayedResults,
             selection: $model.selection,
             pinnedPaths: pinnedPaths,
+            onDrop: onDrop,
             onOpen: { open([$0]) },
             menuContent: { items in contextMenu(for: items) }
         )

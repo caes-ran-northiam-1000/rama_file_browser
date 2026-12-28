@@ -56,9 +56,12 @@ struct ContentArea: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if let toolbarSearchModel {
-                    SearchPanelView(model: toolbarSearchModel, browserTab: tab) {
-                        tab.navigate(to: .folder($0))
-                    }
+                    SearchPanelView(
+                        model: toolbarSearchModel,
+                        browserTab: tab,
+                        onDrop: { urls, folder in onDrop(urls, folder) },
+                        onOpenFolder: { tab.navigate(to: .folder($0)) }
+                    )
                     .transition(.opacity)
                 } else {
                     stateView
@@ -74,17 +77,9 @@ struct ContentArea: View {
                     .clipped()
             }
             .background(Color.clear.contentShape(Rectangle()))
-            .dropDestination(for: FileURLBatch.self) { batches, _ in
-                guard let destination = currentFolderURL else { return false }
-                let urls = batches.flatMap(\.urls)
-                guard !urls.isEmpty else { return false }
+            .rbwmFileDropTarget(isEnabled: currentFolderURL != nil) { urls in
+                guard let destination = currentFolderURL else { return }
                 onDrop(urls, destination)
-                return true
-            }
-            .dropDestination(for: URL.self) { urls, _ in
-                guard let destination = currentFolderURL, !urls.isEmpty else { return false }
-                onDrop(urls, destination)
-                return true
             }
             .contextMenu {
                 if let folderURL = currentFolderURL {

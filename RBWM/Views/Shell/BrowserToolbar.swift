@@ -8,6 +8,7 @@ struct BrowserToolbar: View {
     let onOpenSearchWindow: (Bool) -> Void
     let onNewTab: () -> Void
     let tabSwitcher: BrowserTabSwitcher
+    let processActivityHub: ProcessActivityHub
     let optionsPanel: OptionsPanel
     let canGoBack: Bool
     let canGoForward: Bool
@@ -39,6 +40,7 @@ struct BrowserToolbar: View {
                 }
                 tabSwitcher
                     .frame(width: tabSwitcherWidth(for: geometry.size.width))
+                processActivityHub
                 Spacer(minLength: 4)
                 toolbarActions
             }
@@ -426,6 +428,7 @@ private struct GitStatusPill: View {
         onOpenSearchWindow: { _ in },
         onNewTab: {},
         tabSwitcher: BrowserTabSwitcher(window: window, onClose: { _ in }, onReopen: {}, onNewTab: {}),
+        processActivityHub: ProcessActivityHub(operationCenter: .shared, onManageRecovery: {}),
         optionsPanel: OptionsPanel(
             isShowing: .constant(true),
             window: window,
@@ -435,6 +438,7 @@ private struct GitStatusPill: View {
             onRefresh: {},
             onNewFolder: {},
             onOpenFolderInTerminal: {},
+            onOpenGit: {},
             openSearch: {}
         ),
         canGoBack: false,

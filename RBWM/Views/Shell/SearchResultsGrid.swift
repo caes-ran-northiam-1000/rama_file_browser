@@ -7,6 +7,7 @@ struct SearchResultsGrid<MenuContent: View>: View {
     let results: [FileItem]
     @Binding var selection: Set<FileItem.ID>
     let pinnedPaths: Set<String>
+    let onDrop: (([URL], URL) -> Void)?
     let onOpen: (FileItem) -> Void
     let menuContent: ([FileItem]) -> MenuContent
 
@@ -22,6 +23,11 @@ struct SearchResultsGrid<MenuContent: View>: View {
                         item: item,
                         isSelected: selection.contains(item.id),
                         isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path),
+                        onDrop: onDrop,
+                        dragPayload: FileURLBatch.dragPayload(
+                            for: item.url,
+                            selectedURLs: selectedItems.map(\.url)
+                        ),
                         onSelect: { select(item) },
                         onOpen: { onOpen(item) },
                         menuContent: { menuContent(contextItems(for: item)) }
@@ -56,6 +62,8 @@ private struct SearchResultCard<MenuContent: View>: View {
     let item: FileItem
     let isSelected: Bool
     let isPinned: Bool
+    let onDrop: (([URL], URL) -> Void)?
+    let dragPayload: FileURLBatch
     let onSelect: () -> Void
     let onOpen: () -> Void
     let menuContent: () -> MenuContent
@@ -66,12 +74,15 @@ private struct SearchResultCard<MenuContent: View>: View {
         .onTapGesture { onSelect() }
         .onTapGesture(count: 2) { onOpen() }
         .contextMenu { menuContent() }
+        .rbwmFileDropTarget(isEnabled: item.isDirectory && onDrop != nil) { urls in
+            onDrop?(urls, item.url)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.name), \(item.isDirectory ? "folder" : item.kind), \(locationText)")
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityIdentifier("search.result.\(item.id)")
         .help("Click to select · Double-click to open")
-        .draggable(item.url)
+        .draggable(dragPayload)
         .rbwmAnimate(isSelected, using: RBWMMotion.selection)
     }
 

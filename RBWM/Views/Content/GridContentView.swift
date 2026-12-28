@@ -184,9 +184,10 @@ struct GridContentView: View {
     }
 
     private func dragPayload(for item: FileItem) -> FileURLBatch {
-        let selected = allItems.filter { selection.contains($0.id) }
-        return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
-                            ? selected.map(\.url) : [item.url])
+        FileURLBatch.dragPayload(
+            for: item.url,
+            selectedURLs: allItems.filter { selection.contains($0.id) }.map(\.url)
+        )
     }
 
     private func select(_ item: FileItem) {
@@ -201,7 +202,6 @@ struct GridContentView: View {
         selectionAnchorID = update.anchorID
     }
 
-    // swiftlint:disable:next function_body_length
     private func gridSection<Card: View>(
         title: String?,
         items: [FileItem],
@@ -248,17 +248,8 @@ struct GridContentView: View {
                             )
                         }
                         .draggable(dragPayload(for: item))
-                        .dropDestination(for: FileURLBatch.self) { batches, _ in
-                            guard item.isDirectory else { return false }
-                            let urls = batches.flatMap(\.urls)
-                            guard !urls.isEmpty else { return false }
+                        .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
                             onDrop(urls, item.url)
-                            return true
-                        }
-                        .dropDestination(for: URL.self) { urls, _ in
-                            guard item.isDirectory, !urls.isEmpty else { return false }
-                            onDrop(urls, item.url)
-                            return true
                         }
                 }
             }

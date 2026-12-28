@@ -636,4 +636,18 @@ final class SmokeTests: XCTestCase {
         expectTrue(exportEnabled)
     }
 
+    func testSettingsAboutNavigationOpensProductInformation() throws {
+        let app = XCUIApplication()
+        try launchInTemporaryFolder(app)
+        app.typeKey(",", modifierFlags: .command)
+
+        let aboutButton = app.buttons["settings.nav.about"]
+        assertExists(aboutButton)
+        aboutButton.click()
+
+        assertExists(app.otherElements["settings.detail.about"])
+        assertExists(app.staticTexts["Browse and organize"])
+        assertExists(app.staticTexts["Manage files with safeguards"])
+    }
+
 }

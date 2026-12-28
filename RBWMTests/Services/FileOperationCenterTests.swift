@@ -166,7 +166,7 @@ final class FileOperationCenterTests: XCTestCase {
 
     func testDismissClearsTerminalOperation() async {
         let center = FileOperationCenter()
-        await center.runBatch(title: "Working", items: [URL(fileURLWithPath: "/tmp/item")]) { _ in }
+        _ = await center.runBatch(title: "Working", items: [URL(fileURLWithPath: "/tmp/item")]) { _ in }
         center.dismiss()
         XCTAssertNil(center.progress)
     }

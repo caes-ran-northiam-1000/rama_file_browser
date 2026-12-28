@@ -13,7 +13,7 @@ private struct SidebarVolume: Identifiable, Sendable {
 struct SidebarView: View {
     let current: Location
     let onSelect: (Location) -> Void
-    let onDropIntoFavorite: ([URL], URL) -> Void
+    let onDropIntoFavorite: ([URL], URL, Bool) -> Void
 
     @Environment(\.rbwmTextScale) private var textScale
     @Environment(\.rbwmFontFace) private var fontFace
@@ -345,7 +345,8 @@ struct SidebarView: View {
                             }
                         }
                     ) { urls in
-                        _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite)
+                        let copy = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                        _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite, copy: copy)
                     }
             } else {
                 row
@@ -405,14 +406,15 @@ struct SidebarView: View {
     private func handleDrop(
         _ urls: [URL],
         on location: Location,
-        isCustomFavorite: Bool
+        isCustomFavorite: Bool,
+        copy: Bool
     ) -> Bool {
         guard let destination = Self.folderURL(for: location), !urls.isEmpty else { return false }
         if isCustomFavorite, urls.count == 1,
            customFavorites.contains(urls[0].standardizedFileURL) {
             Task { await moveFavorite(urls[0], before: destination) }
         } else {
-            onDropIntoFavorite(urls, destination)
+            onDropIntoFavorite(urls, destination, copy)
         }
         return true
     }
@@ -446,7 +448,7 @@ struct SidebarView: View {
 
 #if DEBUG
 #Preview {
-    SidebarView(current: PreviewFixtures.location, onSelect: { _ in }, onDropIntoFavorite: { _, _ in })
+    SidebarView(current: PreviewFixtures.location, onSelect: { _ in }, onDropIntoFavorite: { _, _, _ in })
         .environment(FolderColorStore.shared)
         .frame(width: 250, height: 600)
 }

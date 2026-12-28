@@ -275,12 +275,18 @@ extension MainView {
     }
 
     func duplicateSelection(in tab: TabModel) {
-        let items = selectedItems(in: tab)
-        guard !items.isEmpty else { return }
+        duplicateItems(selectedItems(in: tab).map(\.url), in: tab)
+    }
+
+    /// Duplicates arbitrary file URLs with the same unique-name, metadata and undo behavior as the selection command.
+    func duplicateItems(_ urls: [URL], in tab: TabModel) {
+        var seen = Set<String>()
+        let uniqueURLs = urls.filter { seen.insert($0.standardizedFileURL.path).inserted }
+        guard !uniqueURLs.isEmpty else { return }
         Task {
             var successful: [URL] = []
             var undoOperations: [UndoableOperation] = []
-            let result = await fileOperationCenter.runBatch(title: "Duplicating items", items: items.map(\.url)) { url in
+            let result = await fileOperationCenter.runBatch(title: "Duplicating items", items: uniqueURLs) { url in
                 let (duplicateURL, undoOperation) = try await Task.detached {
                     try FileOperations().duplicateUndoable(url)
                 }.value
@@ -634,10 +640,38 @@ extension MainView {
         transfer(urls, into: destinationFolder, in: destinationTab)
     }
 
-    func transfer(_ urls: [URL], into folder: URL, in tab: TabModel, onSuccess: (([URL]) -> Void)? = nil) {
+    func transfer(
+        _ urls: [URL],
+        into folder: URL,
+        in tab: TabModel,
+        onSuccess: (([URL]) -> Void)? = nil,
+        copy: Bool = false
+    ) {
         guard !urls.isEmpty else { return }
         var seenPaths = Set<String>()
         let uniqueURLs = urls.filter { seenPaths.insert($0.standardizedFileURL.path).inserted }
+
+        if copy {
+            let sameFolderItems = uniqueURLs.filter { FileOperations.isAlreadyInFolder($0, in: folder) }
+            let itemsToCopy = uniqueURLs.filter { !FileOperations.isAlreadyInFolder($0, in: folder) }
+            if !sameFolderItems.isEmpty {
+                duplicateItems(sameFolderItems, in: tab)
+            }
+            guard !itemsToCopy.isEmpty else {
+                onSuccess?([])
+                return
+            }
+            beginTransferReview(TransferReviewRequest(
+                sources: itemsToCopy,
+                folder: folder,
+                tab: tab,
+                isCopy: true,
+                alreadyInDestination: [],
+                onSuccess: onSuccess
+            ))
+            return
+        }
+
         let alreadyInDestination = uniqueURLs.filter { FileOperations.isAlreadyInFolder($0, in: folder) }
         let alreadyInDestinationPaths = Set(alreadyInDestination.map { $0.standardizedFileURL.path })
         let urlsToMove = uniqueURLs.filter { !alreadyInDestinationPaths.contains($0.standardizedFileURL.path) }

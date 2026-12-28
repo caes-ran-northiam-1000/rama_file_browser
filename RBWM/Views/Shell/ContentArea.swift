@@ -78,7 +78,7 @@ struct ContentArea: View {
                     .clipped()
             }
             .background(Color.clear.contentShape(Rectangle()))
-            .rbwmFileDropTarget(isEnabled: currentFolderURL != nil) { urls in
+            .rbwmFileDropTarget(destination: currentFolderURL, isEnabled: currentFolderURL != nil) { urls in
                 guard let destination = currentFolderURL else { return }
                 onDrop(urls, destination)
             }

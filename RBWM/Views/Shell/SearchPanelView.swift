@@ -561,7 +561,7 @@ struct SearchPanelView: View {
                     for: item.url,
                     selectedURLs: selectedItems.map(\.url)
                 ))
-                .rbwmFileDropTarget(isEnabled: item.isDirectory && onDrop != nil) { urls in
+                .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory && onDrop != nil) { urls in
                     onDrop?(urls, item.url)
                 }
             }
@@ -604,8 +604,6 @@ struct SearchPanelView: View {
         }
         .onKeyPress(.upArrow) { moveSelection(by: -1) }
         .onKeyPress(.downArrow) { moveSelection(by: 1) }
-        .onKeyPress(.upArrow) { moveSelection(by: -1) }
-        .onKeyPress(.downArrow) { moveSelection(by: 1) }
         .onKeyPress(.return) {
             guard !model.selection.isEmpty else { return .ignored }
             open(selectedItems)
@@ -629,6 +627,8 @@ struct SearchPanelView: View {
             quickLookURL = selectedItems.first?.url
             return .handled
         }
+        .onKeyPress(.upArrow) { moveSelection(by: -1) }
+        .onKeyPress(.downArrow) { moveSelection(by: 1) }
         .onKeyPress(.return) {
             guard !model.selection.isEmpty else { return .ignored }
             open(selectedItems)

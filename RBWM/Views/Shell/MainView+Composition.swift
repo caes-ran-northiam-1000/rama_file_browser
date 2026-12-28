@@ -178,7 +178,9 @@ extension MainView {
                         onSelect: { location in
                             current.navigate(to: location)
                         },
-                        onDropIntoFavorite: { urls, folder in transfer(urls, into: folder, in: current) }
+                        onDropIntoFavorite: { urls, folder, copy in
+                            transfer(urls, into: folder, in: current, copy: copy)
+                        }
                     )
                     .frame(width: sidebarWidth)
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -295,7 +297,10 @@ extension MainView {
             },
             onAction: { handle($0, action: $1, in: tab) },
             onBackgroundAction: { handleBackgroundAction($0, in: $1, tab: tab) },
-            onDrop: { urls, folder in transfer(urls, into: folder, in: tab) },
+            onDrop: { urls, folder in
+                let copy = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                transfer(urls, into: folder, in: tab, copy: copy)
+            },
             toolbarSearchModel: searchBinding
         )
         .padding(8)

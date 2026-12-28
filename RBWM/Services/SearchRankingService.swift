@@ -28,7 +28,7 @@ enum SearchRankingService {
             .split(whereSeparator: \.isWhitespace)
             .map { $0.lowercased() }
             .filter { !$0.isEmpty }
-        let rootPath = query.root?.standardizedFileURL.path ?? ""
+        let rootPath = query.root?.standardizedFileURL.path.lowercased() ?? ""
         let scored = items.enumerated().map { index, item in
             (item, score(item, terms: terms, rootPath: rootPath, pinnedURLs: pinnedURLs, now: now), index)
         }
@@ -119,9 +119,8 @@ enum SearchRankingService {
             }
         }
         if !rootPath.isEmpty {
-            let normalizedRoot = rootPath.lowercased()
-            if path.hasPrefix(normalizedRoot) {
-                let relativeDepth = path.dropFirst(min(path.count, normalizedRoot.count))
+            if path.hasPrefix(rootPath) {
+                let relativeDepth = path.dropFirst(min(path.count, rootPath.count))
                     .filter { $0 == "/" }.count
                 result += max(0, 80 - relativeDepth * 8)
             }

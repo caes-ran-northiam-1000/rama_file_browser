@@ -14,9 +14,7 @@ func sidebarFavoriteUndoCommand(
             $0.standardizedFileURL == folder.standardizedFileURL
         }
         guard existing == currentStateIsAdded else {
-            throw FileOperationError.failed(
-                "Favorite status for \(folder.lastPathComponent) changed outside this undo action."
-            )
+            throw DurableOperationError.staleUndoAction
         }
         if currentStateIsAdded {
             try await SidebarStore.shared.remove(folder)
@@ -37,9 +35,7 @@ func pinnedItemUndoCommand(
         let existing = try await PinnedStore.shared.pinnedURLs()
         let isPinned = existing.contains { $0.standardizedFileURL == url.standardizedFileURL }
         guard isPinned == currentStateIsPinned else {
-            throw FileOperationError.failed(
-                "Pin status for \(url.lastPathComponent) changed outside this undo action."
-            )
+            throw DurableOperationError.staleUndoAction
         }
         try await PinnedStore.shared.setPinned(url, isPinned: !currentStateIsPinned)
         return pinnedItemUndoCommand(url, currentStateIsPinned: !currentStateIsPinned)

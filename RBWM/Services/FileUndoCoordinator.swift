@@ -263,7 +263,7 @@ final class FileUndoCoordinator: NSObject {
                 )
             }
         case .stale:
-            let message = "This native Undo/Redo action is out of date. Open Tools → Operation Recovery to use the current saved action."
+            let message = "This Undo/Redo action no longer matches the current file or favorite state. It was not applied."
             lastError = message
             NotificationCenter.default.post(name: .rbwmUndoFailed, object: message)
         }

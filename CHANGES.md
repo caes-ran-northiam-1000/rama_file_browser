@@ -2,6 +2,8 @@
 
 ## 2026-12-28 — Speed and interaction-flow optimization
 
+- Moved search filter application, relevance ranking, facet aggregation and alternate sorting into a cancellable utility task. A result revision tracks streamed SearchModel batches; each view update consumes one prepared presentation snapshot instead of rerunning rank/facet work from multiple computed properties on the main actor.
+
 - Removed repeated whole-selection filtering/deduplication from every visible Grid, List, Columns, Gallery and Search row. Each presentation now prepares one reusable drag-selection payload and performs constant-time path membership per item.
 - Cached decoded cut-clipboard paths by serialized clipboard state and pasteboard generation, avoiding repeated string splitting and linear path scans while rendering large lists.
 - Kept Quick Look thumbnails as bounded cached CGImages, eliminating the intermediate PNG encode/decode cycle before SwiftUI rendering.

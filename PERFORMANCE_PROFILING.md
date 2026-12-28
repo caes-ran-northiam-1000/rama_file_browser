@@ -45,6 +45,7 @@ Inspect Foundation URL resource-value work, FileItem construction, SwiftUI body 
 - Quick Look thumbnails remain as cached CGImages; the previous PNG encode followed by immediate NSImage decode has been removed. Cache limits remain bounded by count and estimated decoded image memory.
 - File metadata resource keys are stored as one static Set and unused creation-date metadata was removed from the browser's FileItem request.
 - Search table sorting and drag selection are captured once per table construction rather than recomputed from row closures.
+- Search filter application, ranking, facet aggregation and alternate sort modes execute on a cancellable background task. SearchModel result revisions invalidate the presentation snapshot when streamed batches arrive, avoiding repeated main-actor ranking from status, facets, Quick Look and result views.
 - Opt-in 50k-row microbenchmarks cover drag-selection and cut-state lookup. These are structural changes, not measured speed claims: run the documented three-pass benchmark suite on a known Mac, then profile Grid/List/Gallery and thumbnail decode in Instruments before setting timing budgets.
 
 ## Results

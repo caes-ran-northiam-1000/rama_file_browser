@@ -139,6 +139,26 @@ final class FilePerformanceTests: XCTestCase {
         }
     }
 
+    func testSearchRankingAndFacetAggregationFiveThousandItemsPerformance() throws {
+        try requirePerformanceRun()
+        let items = Self.previewItems(count: 5_000)
+        let root = URL(fileURLWithPath: "/rbwm-performance-preview", isDirectory: true)
+        let query = SearchQuery(
+            text: "file",
+            scope: .recursive,
+            root: root,
+            naturalLanguage: false,
+            searchContents: false
+        )
+
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
+            let ranked = SearchRankingService.rank(items, for: query)
+            let facets = SearchRankingService.facets(for: items)
+            XCTAssertEqual(ranked.count, 5_000)
+            XCTAssertFalse(facets.facets.isEmpty)
+        }
+    }
+
     private static func previewItems(count: Int) -> [FileItem] {
         let root = URL(fileURLWithPath: "/rbwm-performance-preview", isDirectory: true)
         return (0..<count).map { index in

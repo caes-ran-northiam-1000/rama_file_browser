@@ -27,6 +27,7 @@ final class SearchModel {
     }
 
     private(set) var results: [FileItem] = []
+    private(set) var resultsRevision = 0
     var selection = Set<FileItem.ID>()
     private(set) var phase: Phase = .idle
     private(set) var isTruncated = false
@@ -129,7 +130,10 @@ final class SearchModel {
                         replacePrevious = false
                     }
                     let fresh = batch.filter { seen.insert($0.id).inserted }
-                    results.append(contentsOf: fresh)
+                    if !fresh.isEmpty {
+                        results.append(contentsOf: fresh)
+                        resultsRevision += 1
+                    }
                 case .truncated:
                     isTruncated = true
                 }
@@ -155,6 +159,7 @@ final class SearchModel {
 
     private func clearResults() {
         results = []
+        resultsRevision += 1
         selection.removeAll()
         seen = []
     }

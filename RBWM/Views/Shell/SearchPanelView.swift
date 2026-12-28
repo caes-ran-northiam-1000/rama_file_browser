@@ -6,9 +6,94 @@ import SwiftUI
 ///
 /// By default it searches the folder that opened the window (and its subfolders). Turning on
 /// "Global" searches the whole Mac with Spotlight instead. Searching starts as you type.
+private struct SearchPresentation: Sendable {
+    let filteredSourceResults: [FileItem]
+    let visibleResults: [FileItem]
+    let displayedResults: [FileItem]
+    let facets: [SearchFacet]
+
+    static let empty = SearchPresentation(
+        filteredSourceResults: [],
+        visibleResults: [],
+        displayedResults: [],
+        facets: []
+    )
+}
+
+private struct SearchPresentationInput: Sendable {
+    let items: [FileItem]
+    let query: SearchQuery
+    let pinnedPaths: Set<String>
+    let selectedFacets: [String: Set<String>]
+    let sortOrder: SearchResultSort
+    let filters: FilterSet
+}
+
+private struct SearchPresentationKey: Equatable {
+    let resultsRevision: Int
+    let text: String
+    let scope: SearchScope
+    let naturalLanguage: Bool
+    let searchContents: Bool
+    let pinnedPaths: Set<String>
+    let selectedFacets: [String: Set<String>]
+    let sortOrder: SearchResultSort
+    let filters: FilterSet
+}
+
+private enum SearchPresentationBuilder {
+    static func build(_ input: SearchPresentationInput) -> SearchPresentation? {
+        guard !Task.isCancelled else { return nil }
+        let filtered = FilterSetFiltering.apply(
+            input.items,
+            filters: input.filters,
+            gitEnabled: false,
+            commentsEnabled: false
+        )
+        guard !Task.isCancelled else { return nil }
+
+        let pinnedURLs = Set(input.pinnedPaths.map {
+            URL(fileURLWithPath: $0).standardizedFileURL
+        })
+        let ranked = SearchRankingService.rank(
+            filtered,
+            for: input.query,
+            pinnedURLs: pinnedURLs
+        )
+        let visible = ranked.filter {
+            SearchRankingService.matchesFacets($0, selected: input.selectedFacets)
+        }
+        guard !Task.isCancelled else { return nil }
+
+        let displayed: [FileItem]
+        switch input.sortOrder {
+        case .relevance:
+            displayed = visible
+        case .name:
+            displayed = visible.sorted {
+                $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+        case .modified:
+            displayed = visible.sorted {
+                ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast)
+            }
+        case .size:
+            displayed = visible.sorted { ($0.size ?? -1) > ($1.size ?? -1) }
+        }
+
+        return SearchPresentation(
+            filteredSourceResults: filtered,
+            visibleResults: visible,
+            displayedResults: displayed,
+            facets: SearchRankingService.facets(for: filtered).facets
+        )
+    }
+}
+
 @MainActor
 struct SearchPanelView: View {
     @State private var model: SearchModel
+    @State private var presentation = SearchPresentation.empty
     @State private var quickLookURL: URL?
     @State private var pinnedPaths = Set<String>()
     @State private var actionError: String?
@@ -70,52 +155,33 @@ struct SearchPanelView: View {
     }
 
     private var filteredSourceResults: [FileItem] {
-        guard let browserTab else { return model.results }
-        return FilterSetFiltering.apply(
-            model.results,
-            filters: browserTab.filters,
-            gitEnabled: false,
-            commentsEnabled: false
-        )
+        presentation.filteredSourceResults
     }
 
     private var visibleResults: [FileItem] {
-        let query = SearchQuery(
-            text: trimmedQuery,
-            scope: model.scope,
-            root: model.scope == .global ? nil : model.root,
-            naturalLanguage: model.naturalLanguage,
-            searchContents: model.searchContents
-        )
-        let pinnedURLs = Set(pinnedPaths.map { URL(fileURLWithPath: $0).standardizedFileURL })
-        return SearchRankingService.rank(
-            filteredSourceResults,
-            for: query,
-            pinnedURLs: pinnedURLs
-        ).filter {
-            SearchRankingService.matchesFacets($0, selected: selectedFacets)
-        }
+        presentation.visibleResults
     }
 
     private var displayedResults: [FileItem] {
-        switch sortOrder {
-        case .relevance:
-            visibleResults
-        case .name:
-            visibleResults.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        case .modified:
-            visibleResults.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
-        case .size:
-            visibleResults.sorted { ($0.size ?? -1) > ($1.size ?? -1) }
-        }
-    }
-
-    private var resultsLayout: SearchResultLayout {
-        SearchResultLayout(rawValue: resultsLayoutRaw) ?? .list
+        presentation.displayedResults
     }
 
     private var availableFacets: [SearchFacet] {
-        SearchRankingService.facets(for: filteredSourceResults).facets
+        presentation.facets
+    }
+
+    private var presentationKey: SearchPresentationKey {
+        SearchPresentationKey(
+            resultsRevision: model.resultsRevision,
+            text: trimmedQuery,
+            scope: model.scope,
+            naturalLanguage: model.naturalLanguage,
+            searchContents: model.searchContents,
+            pinnedPaths: pinnedPaths,
+            selectedFacets: selectedFacets,
+            sortOrder: sortOrder,
+            filters: browserTab?.filters ?? FilterSet()
+        )
     }
 
     private var facetCategories: [String] {
@@ -209,6 +275,39 @@ struct SearchPanelView: View {
         .task(id: model.runKey(showHidden: showHidden)) {
             selectedFacets.removeAll()
             await runSearchAndRecord(showHidden: showHidden)
+        }
+        .task(id: presentationKey) {
+            let key = presentationKey
+            let input = SearchPresentationInput(
+                items: model.results,
+                query: SearchQuery(
+                    text: trimmedQuery,
+                    scope: model.scope,
+                    root: model.scope == .global ? nil : model.root,
+                    naturalLanguage: model.naturalLanguage,
+                    searchContents: model.searchContents
+                ),
+                pinnedPaths: pinnedPaths,
+                selectedFacets: selectedFacets,
+                sortOrder: sortOrder,
+                filters: browserTab?.filters ?? FilterSet()
+            )
+            do {
+                try await Task.sleep(for: .milliseconds(35))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            let worker = Task.detached(priority: .userInitiated) {
+                SearchPresentationBuilder.build(input)
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled, key == presentationKey, let result else { return }
+            presentation = result
         }
         .task {
             if showsHeader || browserTab != nil { fieldFocused = true }

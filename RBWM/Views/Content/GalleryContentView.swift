@@ -128,7 +128,7 @@ struct GalleryContentView: View {
             for: item.url,
             selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
         )
-        ZStack {
+        return ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.cardBackground)
             if item.isDirectory {

@@ -203,39 +203,40 @@ struct SettingsView: View {
     }
 
     private var generalSettings: some View {
-        SettingsCard("Browsing defaults", subtitle: "Choose the starting view and what appears in every folder.", symbol: "folder") {
-            SettingsRow("Default folder layout", description: "Used when opening a folder for the first time.") {
-                Picker("Default view", selection: $defaultViewMode) {
-                    Text("Grid").tag(ViewMode.grid.rawValue)
-                    Text("List").tag(ViewMode.list.rawValue)
-                    Text("Columns").tag(ViewMode.columns.rawValue)
-                    Text("Gallery").tag(ViewMode.gallery.rawValue)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 310)
-                .accessibilityIdentifier("settings.defaultView")
-            }
-            Divider().overlay(Color.primary.opacity(0.05))
-            SettingsRow("Show hidden files", description: "Include dotfiles and other hidden filesystem items in folder views.") {
-                Toggle("Show hidden files", isOn: $showHidden)
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsCard("Browsing defaults", subtitle: "Choose the starting view and what appears in every folder.", symbol: "folder") {
+                SettingsRow("Default folder layout", description: "Used when opening a folder for the first time.") {
+                    Picker("Default view", selection: $defaultViewMode) {
+                        Text("Grid").tag(ViewMode.grid.rawValue)
+                        Text("List").tag(ViewMode.list.rawValue)
+                        Text("Columns").tag(ViewMode.columns.rawValue)
+                        Text("Gallery").tag(ViewMode.gallery.rawValue)
+                    }
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .accessibilityIdentifier("settings.showHidden")
+                    .pickerStyle(.segmented)
+                    .frame(width: 310)
+                    .accessibilityIdentifier("settings.defaultView")
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                SettingsRow("Show hidden files", description: "Include dotfiles and other hidden filesystem items in folder views.") {
+                    Toggle("Show hidden files", isOn: $showHidden)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.showHidden")
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                Label {
+                    Text("Preferences and local metadata are stored in your Application Support folder. Your files remain in their original locations.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.textSecondary)
+                } icon: {
+                    Image(systemName: "lock.shield")
+                        .foregroundStyle(Color.themeAccent)
+                }
             }
-            Divider().overlay(Color.primary.opacity(0.05))
-            Label {
-                Text("Preferences and local metadata are stored in your Application Support folder. Your files remain in their original locations.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.textSecondary)
-            } icon: {
-                Image(systemName: "lock.shield")
-                    .foregroundStyle(Color.themeAccent)
-            }
+            SearchModeSettingsCard()
         }
-        SearchModeSettingsCard()
     }
-
     private var appearanceSettings: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsCard("Appearance", subtitle: "Keep the interface comfortable in different environments.", symbol: "circle.lefthalf.filled") {

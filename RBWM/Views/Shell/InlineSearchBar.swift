@@ -57,8 +57,8 @@ struct InlineSearchBar<ScopePicker: View, ContentToggle: View, HistoryMenu: View
                     .accessibilityIdentifier("search.inline.query")
                     .onKeyPress(.upArrow) { onMoveSelection(-1) }
                     .onKeyPress(.downArrow) { onMoveSelection(1) }
-                    .onSubmit(perform: onSubmit)
-                    .onExitCommand(perform: onClose)
+                    .onSubmit { onSubmit() }
+                    .onExitCommand { onClose() }
                 if !query.isEmpty {
                     Button {
                         query = ""

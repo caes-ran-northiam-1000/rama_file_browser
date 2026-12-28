@@ -31,6 +31,7 @@ final class NativeFileDragSourceView: NSView, NSDraggingSource {
     private var activeSession: NSDraggingSession?
 
     override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize { NSSize(width: 22, height: 22) }
     override var acceptsFirstResponder: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 

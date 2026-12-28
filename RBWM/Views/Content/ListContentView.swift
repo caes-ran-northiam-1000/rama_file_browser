@@ -38,6 +38,7 @@ struct ListContentView: View {
                         Image(systemName: "pin.fill")
                             .foregroundStyle(Color.textSecondary)
                     }
+                    NativeFileDragHandle(urls: payload.urls)
                 }
                 .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
                 .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in

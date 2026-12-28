@@ -135,6 +135,10 @@ struct GalleryContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            NativeFileDragHandle(urls: payload.urls)
+                .padding(10)
+        }
         .accessibilityIdentifier("gallery.preview")
         .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in

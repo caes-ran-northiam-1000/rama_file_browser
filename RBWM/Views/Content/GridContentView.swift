@@ -216,6 +216,10 @@ struct GridContentView: View {
                 ForEach(items) { item in
                     let payload = dragPayload(for: item)
                     card(item)
+                        .overlay(alignment: .topTrailing) {
+                            NativeFileDragHandle(urls: payload.urls)
+                                .padding(6)
+                        }
                         .contentShape(Rectangle())
                         .id(item.id)
                         .background {

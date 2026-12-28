@@ -141,6 +141,7 @@ struct ColumnsContentView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                NativeFileDragHandle(urls: payload.urls)
                 if item.isDirectory {
                     Image(systemName: "chevron.right")
                         .font(.caption2)

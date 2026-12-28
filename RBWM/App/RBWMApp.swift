@@ -25,6 +25,7 @@ struct RBWMApp: App {
                     NotificationCenter.default.post(name: .rbwmOpenURLs, object: [url])
                 }
         }
+        // Commands are app-wide; repeating this on auxiliary scenes duplicates menu entries.
         .commands {
             AppCommands()
         }
@@ -37,9 +38,6 @@ struct RBWMApp: App {
                 EmptyView()
             }
         }
-        .commands {
-            AppCommands()
-        }
 
         WindowGroup("Tab", for: DetachedTabWindow.self) { $target in
             if let target {
@@ -47,9 +45,6 @@ struct RBWMApp: App {
             } else {
                 EmptyView()
             }
-        }
-        .commands {
-            AppCommands()
         }
 
         // Independent search windows
@@ -61,9 +56,6 @@ struct RBWMApp: App {
             }
         }
         .defaultSize(width: 1_160, height: 780)
-        .commands {
-            AppCommands()
-        }
 
         // Dedicated Git diff windows use their own resizable canvas and layout controls.
         WindowGroup("Git Diff", for: GitDiffWindow.self) { $target in
@@ -78,9 +70,6 @@ struct RBWMApp: App {
             }
         }
         .defaultSize(width: 1_180, height: 760)
-        .commands {
-            AppCommands()
-        }
 
         // Pin Me is a standalone browsing workspace, not merely a virtual folder tab.
         WindowGroup("Pin Me", for: PinMeWindow.self) { $target in
@@ -91,9 +80,6 @@ struct RBWMApp: App {
             }
         }
         .defaultSize(width: 1_180, height: 820)
-        .commands {
-            AppCommands()
-        }
 
         Settings {
             SettingsView()

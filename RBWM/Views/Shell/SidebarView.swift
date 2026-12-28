@@ -96,16 +96,8 @@ struct SidebarView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
 
                     sectionHeader("Favorites", expanded: $favoritesExpanded)
-                        .dropDestination(for: FileURLBatch.self) { batches, _ in
-                            let urls = batches.flatMap(\.urls)
-                            guard !urls.isEmpty else { return false }
+                        .rbwmFileDropTarget { urls in
                             Task { await addFavorites(urls) }
-                            return true
-                        }
-                        .dropDestination(for: URL.self) { urls, _ in
-                            guard !urls.isEmpty else { return false }
-                            Task { await addFavorites(urls) }
-                            return true
                         }
                     Group {
                         if favoritesExpanded {
@@ -336,13 +328,8 @@ struct SidebarView: View {
             if let folderURL {
                 row
                     .draggable(FileURLBatch(urls: [folderURL]))
-                    .dropDestination(for: FileURLBatch.self) { batches, _ in
-                        _ = handleDrop(batches.flatMap(\.urls), on: location, isCustomFavorite: isCustomFavorite)
-                        return true
-                    }
-                    .dropDestination(for: URL.self) { urls, _ in
+                    .rbwmFileDropTarget { urls in
                         _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite)
-                        return true
                     }
             } else {
                 row

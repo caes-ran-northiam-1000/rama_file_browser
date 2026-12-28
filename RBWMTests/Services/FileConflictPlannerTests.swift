@@ -37,7 +37,7 @@ final class FileConflictPlannerTests: XCTestCase {
         XCTAssertEqual(plan.decisions.count, 1)
         XCTAssertTrue(FileConflictPlanner.isCurrent(plan))
 
-        try write("report.txt", in: destinationFolder, contents: "changed after review")
+        _ = try write("report.txt", in: destinationFolder, contents: "changed after review")
         XCTAssertFalse(FileConflictPlanner.isCurrent(plan))
         XCTAssertEqual(destination.lastPathComponent, "report.txt")
     }
@@ -49,6 +49,32 @@ final class FileConflictPlannerTests: XCTestCase {
 
         XCTAssertTrue(FileConflictPlanner.isMergeableDirectory(folder))
         XCTAssertFalse(FileConflictPlanner.isMergeableDirectory(file))
+    }
+
+    func testPlanRejectsMovingSelectedFolderIntoItsDescendantBeforeExecution() throws {
+        let parent = root.appendingPathComponent("parent", isDirectory: true)
+        let child = parent.appendingPathComponent("child", isDirectory: true)
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try FileConflictPlanner.plan(sources: [parent], into: child)) {
+            XCTAssertEqual($0 as? FileOperationError, .invalidTransfer)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: parent.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: child.path))
+    }
+
+    func testPlanRejectsUnavailableSourceBeforePlanningTheBatch() throws {
+        let sourceFolder = root.appendingPathComponent("source", isDirectory: true)
+        let destinationFolder = root.appendingPathComponent("destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let available = try write("available.txt", in: sourceFolder, contents: "payload")
+        let missing = sourceFolder.appendingPathComponent("missing.txt")
+
+        XCTAssertThrowsError(
+            try FileConflictPlanner.plan(sources: [available, missing], into: destinationFolder)
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destinationFolder.appendingPathComponent("available.txt").path))
     }
 
     func testPlanDetectsNestedFileChangesInDirectoryConflicts() throws {

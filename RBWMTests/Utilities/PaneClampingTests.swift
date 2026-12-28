@@ -20,6 +20,23 @@ final class PaneClampingTests: XCTestCase {
         XCTAssertTrue(Metrics.inspectorRange.contains(Metrics.inspectorDefaultWidth))
     }
 
+    func testInlineInspectorShrinksToPreserveMinimumBrowserWidth() {
+        let range = Metrics.inlineInspectorRange(containerWidth: 900, sidebarWidth: 180)
+
+        XCTAssertEqual(range.lowerBound, Metrics.inspectorRange.lowerBound)
+        XCTAssertEqual(range.upperBound, 348)
+        XCTAssertEqual(
+            180 + Metrics.contentMinWidth + range.upperBound + Metrics.paneResizeHandleWidth,
+            900
+        )
+    }
+
+    func testInlineInspectorDoesNotExceedConfiguredMaximum() {
+        let range = Metrics.inlineInspectorRange(containerWidth: 1_600, sidebarWidth: 320)
+
+        XCTAssertEqual(range.upperBound, Metrics.inspectorRange.upperBound)
+    }
+
     func testSidebarIdealIsInsideItsRange() {
         XCTAssertTrue(Metrics.sidebarRange.contains(Metrics.sidebarIdealWidth))
     }

@@ -129,7 +129,11 @@ extension MainView {
     func beginTransferReview(_ request: TransferReviewRequest) {
         Task {
             do {
-                let plan = try FileConflictPlanner.plan(sources: request.sources, into: request.folder)
+                let sources = request.sources
+                let destinationFolder = request.folder
+                let plan = try await Task.detached(priority: .userInitiated) {
+                    try FileConflictPlanner.plan(sources: sources, into: destinationFolder)
+                }.value
                 guard !plan.decisions.isEmpty else {
                     await performResolvedTransfer(TransferExecutionRequest(
                         sources: request.sources,
@@ -160,13 +164,20 @@ extension MainView {
     func performResolvedTransfer(_ request: TransferExecutionRequest) async {
         let workItems: [ConflictTransferWorkItem]
         do {
-            workItems = try makeConflictTransferWorkItems(
-                sources: request.sources,
-                into: request.folder,
-                isCopy: request.isCopy,
-                resolutions: request.resolutions,
-                conflicts: request.conflicts
-            )
+            let sources = request.sources
+            let destinationFolder = request.folder
+            let isCopy = request.isCopy
+            let resolutions = request.resolutions
+            let conflicts = request.conflicts
+            workItems = try await Task.detached(priority: .userInitiated) {
+                try makeConflictTransferWorkItems(
+                    sources: sources,
+                    into: destinationFolder,
+                    isCopy: isCopy,
+                    resolutions: resolutions,
+                    conflicts: conflicts
+                )
+            }.value
         } catch {
             showError(error)
             return

@@ -34,19 +34,22 @@ struct ResizablePane<Content: View>: View {
                 .frame(maxHeight: .infinity)
             if handleEdge == .trailing { handle }
         }
+        .frame(maxHeight: .infinity)
     }
 
     private var handle: some View {
         ZStack {
             Color.clear
             Capsule()
-                .fill(Color.secondary.opacity(isHoveringHandle ? 0.7 : 0.35))
-                .frame(width: 2, height: isHoveringHandle ? 34 : 18)
+                .fill(Color.secondary.opacity(isHoveringHandle ? 0.9 : 0.58))
+                .frame(width: isHoveringHandle ? 4 : 3, height: isHoveringHandle ? 40 : 28)
                 .allowsHitTesting(false)
             PaneResizeHandle(width: $width, range: range, edge: handleEdge)
         }
-        .frame(width: 10)
+        .frame(width: Metrics.paneResizeHandleWidth)
+        .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
+        .rbwmAnimate(width, using: RBWMMotion.panel)
         .onHover { isHoveringHandle = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Resize pane")

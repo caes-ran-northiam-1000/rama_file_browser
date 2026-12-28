@@ -8,12 +8,15 @@ struct BrowserToolbar: View {
     let onOpenSearchWindow: (Bool) -> Void
     let onNewTab: () -> Void
     let tabSwitcher: BrowserTabSwitcher
+    let processActivityHub: ProcessActivityHub
     let optionsPanel: OptionsPanel
     let canGoBack: Bool
     let canGoForward: Bool
     let onBack: () -> Void
     let onForward: () -> Void
     var gitStatus: GitStatus?
+    @AppStorage("rbwm.git.presentation") private var gitWorkspacePresentation = GitWorkspacePresentation.inline.rawValue
+    @Environment(\.openWindow) private var openWindow
     @State private var addressText = ""
     @State private var isEditingAddress = false
     @State private var addressError = false
@@ -37,6 +40,7 @@ struct BrowserToolbar: View {
                 }
                 tabSwitcher
                     .frame(width: tabSwitcherWidth(for: geometry.size.width))
+                processActivityHub
                 Spacer(minLength: 4)
                 toolbarActions
             }
@@ -96,7 +100,11 @@ struct BrowserToolbar: View {
             searchButton
             if let gitStatus {
                 GitStatusPill(status: gitStatus) {
-                    window.rightPanel = window.rightPanel == .git ? nil : .git
+                    if GitWorkspacePresentation(rawValue: gitWorkspacePresentation) == .standalone {
+                        openWindow(value: GitWorkspaceWindow(root: gitStatus.root))
+                    } else {
+                        window.rightPanel = window.rightPanel == .git ? nil : .git
+                    }
                 }
             }
             Button {
@@ -420,6 +428,7 @@ private struct GitStatusPill: View {
         onOpenSearchWindow: { _ in },
         onNewTab: {},
         tabSwitcher: BrowserTabSwitcher(window: window, onClose: { _ in }, onReopen: {}, onNewTab: {}),
+        processActivityHub: ProcessActivityHub(operationCenter: .shared, onManageRecovery: {}),
         optionsPanel: OptionsPanel(
             isShowing: .constant(true),
             window: window,
@@ -429,6 +438,7 @@ private struct GitStatusPill: View {
             onRefresh: {},
             onNewFolder: {},
             onOpenFolderInTerminal: {},
+            onOpenGit: {},
             openSearch: {}
         ),
         canGoBack: false,

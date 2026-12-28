@@ -4,6 +4,8 @@ import SwiftUI
 /// Repository status and conservative Git actions. Discard never invokes `git clean`.
 struct GitPanel: View {
     let folderURL: URL?
+    var isStandalone = false
+    var onOpenStandalone: (() -> Void)?
 
     @State private var status: GitStatus?
     @State private var branches: [GitBranch] = []
@@ -14,6 +16,9 @@ struct GitPanel: View {
     @State private var errorMessage: String?
     @State private var commitMessage = ""
     @State private var isBusy = false
+    @State private var isRefreshing = false
+    @State private var refreshGeneration = 0
+    @State private var lastLoadedFolderPath: String?
     @State private var pendingTrackedDiscard: GitEntry?
     @State private var pendingUntrackedTrash: GitEntry?
     @State private var selectedDiffRequest: GitFileDiffRequest?
@@ -27,23 +32,17 @@ struct GitPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Git").font(.headline)
-                Spacer()
-                Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Refresh Git status")
-                    .disabled(isBusy)
-            }
-            Picker("Git panel section", selection: $selectedSection) {
-                Text("Changes").tag(GitPanelSection.changes)
-                Text("Branches").tag(GitPanelSection.branches)
-                Text("History").tag(GitPanelSection.history)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("git.panel.section")
-            if let status {
+        VStack(alignment: .leading, spacing: isStandalone ? 16 : 10) {
+            gitHeader
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            sectionPicker
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if selectedSection == .myRepo {
+                GitMyRepositoriesPanel()
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if let status {
                 if selectedSection == .branches {
                     GitBranchesPanel(
                         status: status,
@@ -325,8 +324,15 @@ struct GitPanel: View {
                     }
                     .frame(maxHeight: .infinity)
                 }
+            } else if isRefreshing {
+                ProgressView("Checking this folder for a Git repository…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let errorMessage {
-                Text(errorMessage).font(.callout).foregroundStyle(.secondary)
+                ContentUnavailableView(
+                    "Git status unavailable",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(errorMessage)
+                )
             } else {
                 ContentUnavailableView(
                     "No Git repository",
@@ -347,9 +353,11 @@ struct GitPanel: View {
             if let errorMessage, status != nil {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
             }
-            Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(isStandalone ? 22 : 12)
+        .frame(minWidth: isStandalone ? 900 : nil, minHeight: isStandalone ? 680 : nil)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(isStandalone ? Color.canvasBackground : Color.sidePanelBackground)
         .rbwmAnimate(selectedDiffRequest?.id ?? "", using: RBWMMotion.disclosure)
         .confirmationDialog(
             "Discard unstaged changes to \(pendingTrackedDiscard?.path ?? "this file")?",
@@ -411,12 +419,97 @@ struct GitPanel: View {
             Text("RBWM moves untracked files to the macOS Bin. It never runs git clean.")
         }
         .task(id: folderURL?.path) { await refresh() }
+        .onDisappear {
+            refreshGeneration &+= 1
+            isRefreshing = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitSettingsChanged)) { _ in
             Task { await refresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitHubConnectionChanged)) { _ in
             refreshGitHubConnection()
         }
+    }
+
+    private var gitHeader: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: isStandalone ? 22 : 15, weight: .semibold))
+                .foregroundStyle(Color.themeAccent)
+                .frame(width: isStandalone ? 46 : 32, height: isStandalone ? 46 : 32)
+                .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isStandalone ? "Git Workspace" : "Git")
+                    .font(isStandalone ? .title2.weight(.bold) : .headline)
+                if let status {
+                    Text(status.root.path)
+                        .font(.system(size: isStandalone ? 11 : 9))
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                } else {
+                    Text("Repository changes, branches, history and GitHub")
+                        .font(.system(size: isStandalone ? 11 : 9))
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            Spacer(minLength: 6)
+            if !isStandalone, let onOpenStandalone {
+                Button(action: onOpenStandalone) {
+                    Image(systemName: "macwindow")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 30, height: 28)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("Open Git in a standalone window")
+                .help("Open full Git workspace")
+            }
+            Button {
+                Task { await refresh() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 30, height: 28)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("Refresh Git status")
+            .disabled(isBusy || isRefreshing)
+        }
+        .padding(.bottom, isStandalone ? 2 : 0)
+        .rbwmSurfaceMotion()
+    }
+
+    private var sectionPicker: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 92), spacing: 6)],
+            alignment: .leading,
+            spacing: 6
+        ) {
+            ForEach(GitPanelSection.allCases) { section in
+                Button {
+                    selectedSection = section
+                } label: {
+                    Text(section.title)
+                        .font(.system(size: 12, weight: selectedSection == section ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .foregroundStyle(selectedSection == section ? Color.white : Color.textPrimary)
+                        .background(
+                            selectedSection == section ? Color.themeAccent : Color.primary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("git.panel.section.\(section.rawValue)")
+                .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("git.panel.section")
+        .rbwmAnimate(selectedSection, using: RBWMMotion.disclosure)
     }
 
     private func showDiff(for entry: GitEntry, in root: URL) {
@@ -441,32 +534,94 @@ struct GitPanel: View {
         .contentShape(Rectangle())
     }
 
+    @MainActor
     private func refresh() async {
         refreshGitHubConnection()
-        guard let folderURL else {
-            status = nil
-            branches = []
-            remotes = []
+        refreshGeneration &+= 1
+        let requestGeneration = refreshGeneration
+        guard let requestedFolder = folderURL?.standardizedFileURL else {
+            clearGitState()
+            lastLoadedFolderPath = nil
+            isRefreshing = false
             return
         }
+
+        resetForFolderTransition(to: requestedFolder)
+        isRefreshing = true
+        defer { finishRefresh(generation: requestGeneration) }
+
         do {
-            let updatedStatus = try await service.status(for: folderURL, overridePath: gitOverridePath)
-            status = updatedStatus
-            if let updatedStatus {
-                branches = try await service.branches(in: updatedStatus.root, overridePath: gitOverridePath)
-                remotes = try await service.remotes(in: updatedStatus.root, overridePath: gitOverridePath)
-            } else {
-                branches = []
-                remotes = []
-            }
-            errorMessage = updatedStatus == nil ? "This folder is not inside a Git repository." : nil
-            NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
+            let snapshot = try await loadGitSnapshot(for: requestedFolder)
+            guard isCurrentRefresh(requestGeneration) else { return }
+            publish(snapshot)
         } catch {
-            status = nil
-            branches = []
-            remotes = []
-            errorMessage = error.localizedDescription
+            guard isCurrentRefresh(requestGeneration) else { return }
+            clearGitSnapshot(error: error.localizedDescription)
         }
+    }
+
+    private func resetForFolderTransition(to folder: URL) {
+        guard lastLoadedFolderPath != folder.path else { return }
+        // Never leave actions for the previous folder active while a new repository is resolving.
+        lastLoadedFolderPath = folder.path
+        clearGitSnapshot(error: nil)
+        selectedDiffRequest = nil
+        pendingTrackedDiscard = nil
+        pendingUntrackedTrash = nil
+    }
+
+    private func clearGitState() {
+        clearGitSnapshot(error: nil)
+        selectedDiffRequest = nil
+        pendingTrackedDiscard = nil
+        pendingUntrackedTrash = nil
+    }
+
+    private func clearGitSnapshot(error: String?) {
+        status = nil
+        branches = []
+        remotes = []
+        errorMessage = error
+    }
+
+    private func finishRefresh(generation: Int) {
+        if generation == refreshGeneration {
+            isRefreshing = false
+        }
+    }
+
+    @MainActor
+    private func isCurrentRefresh(_ generation: Int) -> Bool {
+        generation == refreshGeneration && !Task.isCancelled
+    }
+
+    private func loadGitSnapshot(for folder: URL) async throws -> GitPanelSnapshot {
+        guard let updatedStatus = try await service.status(
+            for: folder,
+            overridePath: gitOverridePath
+        ) else {
+            return GitPanelSnapshot(status: nil, branches: [], remotes: [])
+        }
+
+        async let fetchedBranches = service.branches(
+            in: updatedStatus.root,
+            overridePath: gitOverridePath
+        )
+        async let fetchedRemotes = service.remotes(
+            in: updatedStatus.root,
+            overridePath: gitOverridePath
+        )
+        let (branches, remotes) = try await (fetchedBranches, fetchedRemotes)
+        return GitPanelSnapshot(status: updatedStatus, branches: branches, remotes: remotes)
+    }
+
+    private func publish(_ snapshot: GitPanelSnapshot) {
+        status = snapshot.status
+        branches = snapshot.branches
+        remotes = snapshot.remotes
+        // A nil status is a normal folder, not a Git status failure.
+        errorMessage = nil
+        NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
     }
 
     private func refreshGitHubConnection() {
@@ -495,10 +650,22 @@ struct GitPanel: View {
     }
 }
 
-private enum GitPanelSection: Hashable {
+private enum GitPanelSection: String, CaseIterable, Hashable, Identifiable {
     case changes
     case branches
     case history
+    case myRepo
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .changes: "Changes"
+        case .branches: "Branches"
+        case .history: "History"
+        case .myRepo: "My Repo"
+        }
+    }
 }
 
 private struct GitFileDiffRequest: Identifiable {
@@ -506,6 +673,12 @@ private struct GitFileDiffRequest: Identifiable {
     let root: URL
 
     var id: String { entry.id }
+}
+
+private struct GitPanelSnapshot {
+    let status: GitStatus?
+    let branches: [GitBranch]
+    let remotes: [String]
 }
 
 #if DEBUG

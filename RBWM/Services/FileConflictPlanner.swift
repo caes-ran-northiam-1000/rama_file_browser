@@ -52,6 +52,8 @@ enum FileConflictPlanner {
             throw FileOperationError.invalidTransfer
         }
 
+        try validateSources(sources, into: destinationFolder)
+
         let decisions = sources.compactMap { source -> FileConflictDecision? in
             let destination = destinationFolder.appendingPathComponent(source.lastPathComponent)
             guard existsWithoutFollowingLinks(destination) else { return nil }
@@ -92,6 +94,15 @@ enum FileConflictPlanner {
             )
         }
         return FileConflictPlan(destinationFolder: destinationFolder, decisions: decisions)
+    }
+
+    private static func validateSources(_ sources: [URL], into destinationFolder: URL) throws {
+        for source in sources {
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                throw FileOperationError.failed("A source item is no longer available.")
+            }
+            try FileOperations.validateTransfer(source, into: destinationFolder)
+        }
     }
 
     /// Rechecks the identities captured during planning before any replace or merge runs.

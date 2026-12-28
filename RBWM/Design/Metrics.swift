@@ -16,6 +16,21 @@ enum Metrics {
     static let inspectorRange: ClosedRange<CGFloat> = 260...480 // default 320
     static let inspectorDefaultWidth: CGFloat = 320
     static let sidebarIdealWidth: CGFloat = 250
+    static let paneResizeHandleWidth: CGFloat = 12
+    static func inlineInspectorRange(
+        containerWidth: CGFloat,
+        sidebarWidth: CGFloat,
+        handleWidth: CGFloat = paneResizeHandleWidth
+    ) -> ClosedRange<CGFloat> {
+        let maximum = min(
+            inspectorRange.upperBound,
+            max(
+                inspectorRange.lowerBound,
+                containerWidth - sidebarWidth - contentMinWidth - handleWidth
+            )
+        )
+        return inspectorRange.lowerBound...maximum
+    }
     static let terminalMinWidth: CGFloat = 200                  // max is 50% of window
     static let terminalMaxFraction: CGFloat = 0.5
 

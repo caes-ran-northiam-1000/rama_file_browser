@@ -106,7 +106,6 @@ extension MainView {
             )
             .accessibilityIdentifier("store.notice.banner")
             browserMainArea(for: current)
-            operationProgressBanner
         }
         .onChange(of: current.location) { _, _ in window.inspectedFolderURL = nil }
         .onChange(of: current.selection) { _, selection in
@@ -131,30 +130,6 @@ extension MainView {
         }
     }
 
-    @ViewBuilder
-    private var operationProgressBanner: some View {
-        if let progress = fileOperationCenter.progress {
-            FileOperationBanner(
-                progress: progress,
-                queuedCount: fileOperationCenter.queuedCount,
-                retryableFailedItemCount: fileOperationCenter.retryableFailedItemCount,
-                onTogglePause: {
-                    if progress.state == .paused {
-                        fileOperationCenter.resumeCurrent()
-                    } else {
-                        fileOperationCenter.pauseCurrent()
-                    }
-                },
-                onCancel: { fileOperationCenter.cancelCurrent() },
-                onRetry: { fileOperationCenter.retryFailedItems() },
-                onDismiss: { fileOperationCenter.dismiss() }
-            )
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-    }
-
     private var combinedStoreNotice: String? {
         let messages = [window.sessionRecoveryNotice, storeNotice]
             .compactMap { $0 }
@@ -171,10 +146,13 @@ extension MainView {
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
             } else {
-                browserTabSwitcher
-                    .frame(width: 210, height: 36, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
+                HStack(spacing: 8) {
+                    browserTabSwitcher
+                        .frame(width: 210, height: 36, alignment: .leading)
+                    processActivityHub
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
                     .frame(height: 44)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -184,6 +162,15 @@ extension MainView {
 
     private func browserMainArea(for current: TabModel) -> some View {
         GeometryReader { geometry in
+            let sidebarWidth = window.showSidebar ? geometry.size.width * 0.2 : 0
+            let inspectorRange = Metrics.inlineInspectorRange(
+                containerWidth: geometry.size.width,
+                sidebarWidth: sidebarWidth
+            )
+            let responsivePanelWidth = Binding(
+                get: { panelWidth.clamped(to: inspectorRange) },
+                set: { panelWidth = $0.clamped(to: inspectorRange) }
+            )
             HStack(spacing: 0) {
                 if window.showSidebar {
                     SidebarView(
@@ -193,12 +180,17 @@ extension MainView {
                         },
                         onDropIntoFavorite: { urls, folder in transfer(urls, into: folder, in: current) }
                     )
-                    .frame(width: geometry.size.width * 0.2)
+                    .frame(width: sidebarWidth)
                     .transition(.move(edge: .leading).combined(with: .opacity))
                 }
                 browserPanes(for: current)
+                    .frame(minWidth: Metrics.contentMinWidth, maxWidth: .infinity, maxHeight: .infinity)
                 if let panel = window.rightPanel {
-                    ResizablePane(width: $panelWidth, range: Metrics.inspectorRange, handleEdge: .leading) {
+                    ResizablePane(
+                        width: responsivePanelWidth,
+                        range: inspectorRange,
+                        handleEdge: .leading
+                    ) {
                         RightPanels(
                             panel: panel,
                             selectedItem: selectedItems(in: current).first,
@@ -331,12 +323,25 @@ extension MainView {
             },
             onNewTab: addTab,
             tabSwitcher: browserTabSwitcher,
+            processActivityHub: processActivityHub,
             optionsPanel: optionsPanel(for: tab),
             canGoBack: !tab.backStack.isEmpty,
             canGoForward: !tab.forwardStack.isEmpty,
             onBack: { tab.goBack() },
             onForward: { tab.goForward() },
             gitStatus: gitStatus
+        )
+    }
+
+    private var processActivityHub: ProcessActivityHub {
+        ProcessActivityHub(
+            operationCenter: fileOperationCenter,
+            onManageRecovery: {
+                Task {
+                    await loadDurableOperationRecovery(showPrompt: false)
+                    isDurableRecoveryPresented = true
+                }
+            }
         )
     }
 
@@ -361,6 +366,17 @@ extension MainView {
             onRefresh: { Task { await load(tab, recordRecent: false) } },
             onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
             onOpenFolderInTerminal: { openFolderInTerminal(in: tab) },
+            onOpenGit: {
+                let presentation = GitWorkspacePresentation(
+                    rawValue: UserDefaults.standard.string(forKey: "rbwm.git.presentation")
+                        ?? GitWorkspacePresentation.inline.rawValue
+                ) ?? .inline
+                if presentation == .standalone {
+                    openWindow(value: GitWorkspaceWindow(root: folderURL(of: tab) ?? home))
+                } else {
+                    window.rightPanel = window.rightPanel == .git ? nil : .git
+                }
+            },
             openSearch: {
                 openWindow(value: SearchWindow(
                     root: folderURL(of: tab) ?? home,

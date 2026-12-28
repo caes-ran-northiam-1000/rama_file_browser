@@ -101,6 +101,28 @@ final class OperationHistoryStoreTests: XCTestCase {
         XCTAssertEqual(records.first?.bytesProcessed, 80)
     }
 
+    func testDismissedHistoryRecordStaysDismissedAfterReload() async throws {
+        let directory = try makeStoreDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = OperationHistoryStore(store: PersistenceStore(directory: directory))
+        let recordID = UUID()
+        try await store.record(FileOperationProgress(
+            id: recordID,
+            title: "Copy",
+            completed: 1,
+            processed: 1,
+            total: 1,
+            state: .completed
+        ))
+
+        try await store.dismiss(recordID)
+        let reloadedStore = OperationHistoryStore(store: PersistenceStore(directory: directory))
+        let records = try await reloadedStore.recentRecords()
+
+        XCTAssertTrue(records.isEmpty)
+    }
+
     func testConcurrentLaunchReconciliationSharesOneRecoveryPass() async throws {
         let directory = try makeStoreDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

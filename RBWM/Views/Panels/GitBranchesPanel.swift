@@ -22,6 +22,7 @@ struct GitBranchesPanel: View {
     @State private var comparisonsByBranch: [String: [GitBranchComparison]] = [:]
     @State private var comparisonErrors: [String: String] = [:]
     @State private var loadingComparisonIDs: Set<String> = []
+    @State private var comparisonRequestIDs: [String: UUID] = [:]
     @State private var worktrees: [GitWorktree] = []
     @State private var worktreePath = ""
     @State private var worktreeBranch = ""
@@ -29,6 +30,7 @@ struct GitBranchesPanel: View {
     @State private var githubRepositoryStatus: GitHubRepositoryStatus?
     @State private var githubStatusError: String?
     @State private var isLoadingGitHubStatus = false
+    @State private var githubStatusRequestID = UUID()
     private let service = GitService()
     private let worktreeService = GitWorktreeService()
 
@@ -130,7 +132,19 @@ struct GitBranchesPanel: View {
             await refreshWorktrees()
         }
         .task(id: localBranchComparisonKey) {
-            await loadLocalBranchComparisons()
+            resetBranchComparisonSnapshots()
+        }
+        .onDisappear {
+            comparisonRequestIDs.removeAll()
+            loadingComparisonIDs.removeAll()
+            githubStatusRequestID = UUID()
+            isLoadingGitHubStatus = false
+        }
+        .onChange(of: status.branch) { _, _ in
+            invalidateGitHubStatusRequest()
+        }
+        .onChange(of: status.root.standardizedFileURL.path) { _, _ in
+            invalidateGitHubStatusRequest()
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -340,33 +354,73 @@ struct GitBranchesPanel: View {
         }
     }
 
+    @MainActor
     private func refreshWorktrees() async {
+        let requestedRoot = status.root.standardizedFileURL
         do {
-            worktrees = try await worktreeService.list(in: status.root, overridePath: gitOverridePath)
+            let updatedWorktrees = try await worktreeService.list(
+                in: requestedRoot,
+                overridePath: gitOverridePath
+            )
+            guard !Task.isCancelled, status.root.standardizedFileURL == requestedRoot else { return }
+            worktrees = updatedWorktrees
         } catch {
+            guard !Task.isCancelled, status.root.standardizedFileURL == requestedRoot else { return }
             errorMessage = error.localizedDescription
             worktrees = []
         }
     }
 
+    private func invalidateGitHubStatusRequest() {
+        githubStatusRequestID = UUID()
+        isLoadingGitHubStatus = false
+        githubRepositoryStatus = nil
+        githubStatusError = nil
+    }
+
     private func refreshGitHubStatus() {
-        guard let branch = status.branch else { return }
+        guard let branch = status.branch else {
+            invalidateGitHubStatusRequest()
+            return
+        }
+        let requestedRoot = status.root.standardizedFileURL
+        let requestID = UUID()
+        githubStatusRequestID = requestID
         isLoadingGitHubStatus = true
         githubStatusError = nil
         githubRepositoryStatus = nil
+
         Task {
-            defer { isLoadingGitHubStatus = false }
+            defer {
+                if githubStatusRequestID == requestID {
+                    isLoadingGitHubStatus = false
+                }
+            }
             do {
                 let remote = try await service.runGitOutput(
                     ["remote", "get-url", "origin"],
-                    in: status.root,
+                    in: requestedRoot,
                     overridePath: gitOverridePath
                 )
-                githubRepositoryStatus = try await GitHubStatusService().lookup(
+                guard githubStatusRequestID == requestID,
+                      !Task.isCancelled,
+                      status.root.standardizedFileURL == requestedRoot,
+                      status.branch == branch else { return }
+                let result = try await GitHubStatusService().lookup(
                     remoteURL: remote.trimmingCharacters(in: .whitespacesAndNewlines),
                     branch: branch
                 )
+                guard githubStatusRequestID == requestID,
+                      !Task.isCancelled,
+                      status.root.standardizedFileURL == requestedRoot,
+                      status.branch == branch else { return }
+                githubRepositoryStatus = result
+                githubStatusError = nil
             } catch {
+                guard githubStatusRequestID == requestID,
+                      !Task.isCancelled,
+                      status.root.standardizedFileURL == requestedRoot,
+                      status.branch == branch else { return }
                 githubStatusError = error.localizedDescription
             }
         }
@@ -495,6 +549,7 @@ struct GitBranchesPanel: View {
                     .stroke(Color.themeAccent.opacity(0.45), lineWidth: 1)
             }
         }
+        .rbwmSurfaceMotion()
     }
 
     private func branchCardHeading(_ branch: GitBranch) -> some View {
@@ -572,37 +627,60 @@ struct GitBranchesPanel: View {
         .padding(.leading, 20)
     }
 
-    private func loadLocalBranchComparisons() async {
-        let requestKey = localBranchComparisonKey
-        let branchesToCompare = localBranches
-        comparisonsByBranch = [:]
-        comparisonErrors = [:]
-        loadingComparisonIDs = Set(branchesToCompare.map(\.id))
+    private func startLocalBranchComparisons(for branch: GitBranch) {
+        let requestID = UUID()
+        comparisonRequestIDs[branch.id] = requestID
+        loadingComparisonIDs.insert(branch.id)
+        comparisonErrors[branch.id] = nil
+        Task { await loadLocalBranchComparisons(for: branch, requestID: requestID) }
+    }
 
-        for branch in branchesToCompare {
-            var comparisons: [GitBranchComparison] = []
-            do {
-                for other in branchesToCompare where other.id != branch.id {
-                    try Task.checkCancellation()
-                    comparisons.append(
-                        try await service.compareBranch(
-                            branch,
-                            to: other,
-                            in: status.root,
-                            overridePath: gitOverridePath
-                        )
-                    )
-                }
-                guard !Task.isCancelled, localBranchComparisonKey == requestKey else { return }
-                comparisonsByBranch[branch.id] = comparisons
-            } catch is CancellationError {
-                return
-            } catch {
-                guard localBranchComparisonKey == requestKey else { return }
-                comparisonErrors[branch.id] = error.localizedDescription
+    private func resetBranchComparisonSnapshots() {
+        comparisonRequestIDs.removeAll()
+        loadingComparisonIDs.removeAll()
+        comparisonsByBranch.removeAll()
+        comparisonErrors.removeAll()
+        for branch in localBranches {
+            startLocalBranchComparisons(for: branch)
+        }
+    }
+
+    private func loadLocalBranchComparisons(for branch: GitBranch, requestID: UUID) async {
+        guard comparisonRequestIDs[branch.id] == requestID else { return }
+        let requestKey = localBranchComparisonKey
+        defer {
+            if comparisonRequestIDs[branch.id] == requestID {
+                loadingComparisonIDs.remove(branch.id)
+                comparisonRequestIDs[branch.id] = nil
             }
-            guard localBranchComparisonKey == requestKey else { return }
-            loadingComparisonIDs.remove(branch.id)
+        }
+        do {
+            var comparisons: [GitBranchComparison] = []
+            for other in localBranches where other.id != branch.id {
+                try Task.checkCancellation()
+                guard comparisonRequestIDs[branch.id] == requestID,
+                      localBranchComparisonKey == requestKey else { return }
+                let comparison = try await service.compareBranch(
+                    branch,
+                    to: other,
+                    in: status.root,
+                    overridePath: gitOverridePath
+                )
+                guard comparisonRequestIDs[branch.id] == requestID,
+                      localBranchComparisonKey == requestKey else { return }
+                comparisons.append(comparison)
+            }
+            guard !Task.isCancelled,
+                  comparisonRequestIDs[branch.id] == requestID,
+                  localBranchComparisonKey == requestKey else { return }
+            comparisonsByBranch[branch.id] = comparisons
+            comparisonErrors[branch.id] = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            guard comparisonRequestIDs[branch.id] == requestID,
+                  localBranchComparisonKey == requestKey else { return }
+            comparisonErrors[branch.id] = error.localizedDescription
         }
     }
 

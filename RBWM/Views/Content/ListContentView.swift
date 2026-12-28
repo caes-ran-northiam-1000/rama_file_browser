@@ -39,17 +39,8 @@ struct ListContentView: View {
                     }
                 }
                 .draggable(dragPayload(for: item))
-                .dropDestination(for: FileURLBatch.self) { batches, _ in
-                    guard item.isDirectory else { return false }
-                    let urls = batches.flatMap(\.urls)
-                    guard !urls.isEmpty else { return false }
+                .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
                     onDrop(urls, item.url)
-                    return true
-                }
-                .dropDestination(for: URL.self) { urls, _ in
-                    guard item.isDirectory, !urls.isEmpty else { return false }
-                    onDrop(urls, item.url)
-                    return true
                 }
             }
             .width(min: 180 * cardSize.scale, ideal: 260 * cardSize.scale)
@@ -118,9 +109,10 @@ struct ListContentView: View {
     }
 
     private func dragPayload(for item: FileItem) -> FileURLBatch {
-        let selected = displayItems.filter { selection.contains($0.id) }
-        return FileURLBatch(urls: selection.contains(item.id) && !selected.isEmpty
-                            ? selected.map(\.url) : [item.url])
+        FileURLBatch.dragPayload(
+            for: item.url,
+            selectedURLs: displayItems.filter { selection.contains($0.id) }.map(\.url)
+        )
     }
 
     private static func gitLabel(_ entry: GitEntry?) -> String {

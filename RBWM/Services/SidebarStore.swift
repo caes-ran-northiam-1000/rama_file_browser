@@ -45,7 +45,6 @@ actor SidebarStore {
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw SidebarStoreError.foldersOnly
         }
-        let path = folder.standardizedFileURL.path
         guard !favorites.contains(where: { Self.matches($0, folder) }) else { return false }
         favorites.append(try RecentsStore.makeRef(for: folder))
         try await save()
@@ -55,7 +54,6 @@ actor SidebarStore {
     @discardableResult
     func remove(_ folder: URL) async throws -> Bool {
         try await load()
-        let path = folder.standardizedFileURL.path
         let previousCount = favorites.count
         favorites.removeAll { Self.matches($0, folder) }
         guard favorites.count != previousCount else { return false }

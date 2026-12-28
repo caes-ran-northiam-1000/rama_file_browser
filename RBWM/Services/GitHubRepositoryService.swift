@@ -268,6 +268,7 @@ actor GitHubRepositoryService {
         var repositories: [GitHubAccountRepository] = []
         var page = 1
         while page <= 1_000 {
+            try Task.checkCancellation()
             var components = URLComponents(string: "https://api.github.com/user/repos")
             components?.queryItems = [
                 URLQueryItem(name: "visibility", value: "public"),
@@ -390,6 +391,8 @@ actor GitHubRepositoryService {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
 
+        request.timeoutInterval = 30
+        try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw GitHubRepositoryAPIError.invalidResponse

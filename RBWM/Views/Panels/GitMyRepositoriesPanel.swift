@@ -67,7 +67,7 @@ struct GitMyRepositoriesPanel: View {
     private var forkTotal: Int { repositories.reduce(0) { $0 + $1.forksCount } }
     private var issueTotal: Int { repositories.reduce(0) { $0 + $1.openIssuesCount } }
     private var languageSummary: String {
-        let languages = repositories.compactMap(\.language)
+        let languages = visibleRepositories.compactMap(\.language)
         guard let top = Dictionary(grouping: languages, by: { $0 })
             .max(by: { $0.value.count < $1.value.count }) else { return "No language data" }
         return "\(top.key) · \(top.value.count) repositories"
@@ -114,11 +114,15 @@ struct GitMyRepositoriesPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if visibleRepositories.isEmpty {
                     ContentUnavailableView(
-                        searchText.isEmpty ? "No public repositories yet" : "No matching repositories",
+                        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? "No public repositories yet"
+                            : "No matching repositories",
                         systemImage: "shippingbox",
-                        description: Text(searchText.isEmpty
-                            ? "Create your first public repository or refresh this view."
-                            : "Try another repository name, language or topic.")
+                        description: Text(
+                            searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? "Create your first public repository or refresh this view."
+                                : "Try another repository name, language or topic."
+                        )
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -285,7 +289,9 @@ struct GitMyRepositoriesPanel: View {
     }
 
     private func repositoryDescription(_ repository: GitHubAccountRepository) -> String {
-        repository.description.flatMap { $0.isEmpty ? nil : $0 } ?? "No description added."
+        repository.description
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "No description added."
     }
 
     private func repositoryCardMetrics(_ repository: GitHubAccountRepository) -> some View {
@@ -347,54 +353,65 @@ struct GitMyRepositoriesPanel: View {
         let requestGeneration = refreshGeneration
         isLoading = true
         loadError = nil
-        defer {
-            if requestGeneration == refreshGeneration {
-                isLoading = false
-            }
-        }
-
-        let connection: GitHubConnection?
-        do {
-            connection = try GitHubCredentialStore.currentConnection()
-        } catch {
-            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-            isConnected = false
-            profile = nil
-            repositories = []
-            loadError = error.localizedDescription
-            return
-        }
-
-        guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-        guard connection != nil else {
-            isConnected = false
-            profile = nil
-            repositories = []
-            return
-        }
-        isConnected = true
+        defer { finishRefresh(generation: requestGeneration) }
 
         do {
-            async let accountTask = service.accountProfile()
-            async let repositoriesTask = service.listOwnedPublicRepositories()
-            let (account, fetchedRepositories) = try await (accountTask, repositoriesTask)
-            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-            profile = account
-            repositories = fetchedRepositories
-        } catch {
-            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-            loadError = error.localizedDescription
-            if let apiError = error as? GitHubRepositoryAPIError {
-                switch apiError {
-                case .missingCredential, .authenticationFailed:
-                    isConnected = false
-                    profile = nil
-                    repositories = []
-                default:
-                    break
-                }
+            let hasConnection = try GitHubCredentialStore.currentConnection() != nil
+            guard isCurrentRefresh(requestGeneration) else { return }
+            guard hasConnection else {
+                clearAccountState()
+                return
             }
+            isConnected = true
+            try await loadAccountAndRepositories(generation: requestGeneration)
+        } catch {
+            guard isCurrentRefresh(requestGeneration) else { return }
+            applyRefreshError(error)
         }
+    }
+
+    @MainActor
+    private func loadAccountAndRepositories(generation: Int) async throws {
+        async let accountTask = service.accountProfile()
+        async let repositoriesTask = service.listOwnedPublicRepositories()
+        let (account, fetchedRepositories) = try await (accountTask, repositoriesTask)
+        guard isCurrentRefresh(generation) else { return }
+        profile = account
+        repositories = fetchedRepositories
+    }
+
+    @MainActor
+    private func applyRefreshError(_ error: Error) {
+        loadError = error.localizedDescription
+        guard let apiError = error as? GitHubRepositoryAPIError else {
+            clearAccountState()
+            return
+        }
+        switch apiError {
+        case .missingCredential, .authenticationFailed:
+            clearAccountState()
+        default:
+            break
+        }
+    }
+
+    @MainActor
+    private func clearAccountState() {
+        isConnected = false
+        profile = nil
+        repositories = []
+    }
+
+    @MainActor
+    private func finishRefresh(generation: Int) {
+        if generation == refreshGeneration {
+            isLoading = false
+        }
+    }
+
+    @MainActor
+    private func isCurrentRefresh(_ generation: Int) -> Bool {
+        generation == refreshGeneration && !Task.isCancelled
     }
 }
 

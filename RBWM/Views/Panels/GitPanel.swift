@@ -517,71 +517,88 @@ struct GitPanel: View {
         refreshGeneration &+= 1
         let requestGeneration = refreshGeneration
         guard let requestedFolder = folderURL?.standardizedFileURL else {
+            clearGitState()
             lastLoadedFolderPath = nil
-            status = nil
-            branches = []
-            remotes = []
-            selectedDiffRequest = nil
-            pendingTrackedDiscard = nil
-            pendingUntrackedTrash = nil
-            errorMessage = nil
             isRefreshing = false
             return
         }
 
-        if lastLoadedFolderPath != requestedFolder.path {
-            // Never leave actions for the previous folder active while a new repository is resolving.
-            lastLoadedFolderPath = requestedFolder.path
-            status = nil
-            branches = []
-            remotes = []
-            selectedDiffRequest = nil
-            pendingTrackedDiscard = nil
-            pendingUntrackedTrash = nil
-            errorMessage = nil
-        }
+        resetForFolderTransition(to: requestedFolder)
         isRefreshing = true
-        defer {
-            if requestGeneration == refreshGeneration {
-                isRefreshing = false
-            }
-        }
+        defer { finishRefresh(generation: requestGeneration) }
 
         do {
-            let updatedStatus = try await service.status(
-                for: requestedFolder,
-                overridePath: gitOverridePath
-            )
-            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-
-            var updatedBranches: [GitBranch] = []
-            var updatedRemotes: [String] = []
-            if let updatedStatus {
-                updatedBranches = try await service.branches(
-                    in: updatedStatus.root,
-                    overridePath: gitOverridePath
-                )
-                guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-                updatedRemotes = try await service.remotes(
-                    in: updatedStatus.root,
-                    overridePath: gitOverridePath
-                )
-            }
-            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-
-            // Publish one coherent snapshot only after every Git query for this root succeeds.
-            status = updatedStatus
-            branches = updatedBranches
-            remotes = updatedRemotes
-            errorMessage = nil
-            NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
+            let snapshot = try await loadGitSnapshot(for: requestedFolder)
+            guard isCurrentRefresh(requestGeneration) else { return }
+            publish(snapshot)
         } catch {
-            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
-            status = nil
-            branches = []
-            remotes = []
-            errorMessage = error.localizedDescription
+            guard isCurrentRefresh(requestGeneration) else { return }
+            clearGitSnapshot(error: error.localizedDescription)
         }
+    }
+
+    private func resetForFolderTransition(to folder: URL) {
+        guard lastLoadedFolderPath != folder.path else { return }
+        // Never leave actions for the previous folder active while a new repository is resolving.
+        lastLoadedFolderPath = folder.path
+        clearGitSnapshot(error: nil)
+        selectedDiffRequest = nil
+        pendingTrackedDiscard = nil
+        pendingUntrackedTrash = nil
+    }
+
+    private func clearGitState() {
+        clearGitSnapshot(error: nil)
+        selectedDiffRequest = nil
+        pendingTrackedDiscard = nil
+        pendingUntrackedTrash = nil
+    }
+
+    private func clearGitSnapshot(error: String?) {
+        status = nil
+        branches = []
+        remotes = []
+        errorMessage = error
+    }
+
+    private func finishRefresh(generation: Int) {
+        if generation == refreshGeneration {
+            isRefreshing = false
+        }
+    }
+
+    @MainActor
+    private func isCurrentRefresh(_ generation: Int) -> Bool {
+        generation == refreshGeneration && !Task.isCancelled
+    }
+
+    private func loadGitSnapshot(for folder: URL) async throws -> GitPanelSnapshot {
+        guard let updatedStatus = try await service.status(
+            for: folder,
+            overridePath: gitOverridePath
+        ) else {
+            return GitPanelSnapshot(status: nil, branches: [], remotes: [])
+        }
+
+        async let fetchedBranches = service.branches(
+            in: updatedStatus.root,
+            overridePath: gitOverridePath
+        )
+        async let fetchedRemotes = service.remotes(
+            in: updatedStatus.root,
+            overridePath: gitOverridePath
+        )
+        let (branches, remotes) = try await (fetchedBranches, fetchedRemotes)
+        return GitPanelSnapshot(status: updatedStatus, branches: branches, remotes: remotes)
+    }
+
+    private func publish(_ snapshot: GitPanelSnapshot) {
+        status = snapshot.status
+        branches = snapshot.branches
+        remotes = snapshot.remotes
+        // A nil status is a normal folder, not a Git status failure.
+        errorMessage = nil
+        NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
     }
 
     private func refreshGitHubConnection() {
@@ -622,6 +639,12 @@ private struct GitFileDiffRequest: Identifiable {
     let root: URL
 
     var id: String { entry.id }
+}
+
+private struct GitPanelSnapshot {
+    let status: GitStatus?
+    let branches: [GitBranch]
+    let remotes: [String]
 }
 
 #if DEBUG

@@ -79,7 +79,6 @@ struct FileItemGridCard: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .rbwmAnimate(isSelected, using: RBWMMotion.selection)
-        .rbwmSurfaceMotion()
     }
 
     @ViewBuilder

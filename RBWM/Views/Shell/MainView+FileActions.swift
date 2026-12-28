@@ -264,6 +264,10 @@ extension MainView {
         if cut {
             pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut)
         }
+        UserDefaults.standard.set(
+            cut ? FileCutClipboard.encode(urls.map { $0 as URL }, pasteboardChangeCount: pasteboard.changeCount) : "",
+            forKey: FileCutClipboard.defaultsKey
+        )
     }
 
     func pasteSelection(in tab: TabModel, moving: Bool = false) {
@@ -402,7 +406,10 @@ extension MainView {
                 let movedSet = Set(moved.map(\.standardizedFileURL))
                 let remaining = urls.filter { !movedSet.contains($0.standardizedFileURL) }
                 pasteboard.clearContents()
-                guard !remaining.isEmpty else { return }
+                guard !remaining.isEmpty else {
+                    UserDefaults.standard.set("", forKey: FileCutClipboard.defaultsKey)
+                    return
+                }
                 if !pasteboard.writeObjects(remaining.map { $0 as NSURL }) {
                     // Restore the original clipboard rather than losing a retryable item list.
                     pasteboard.clearContents()
@@ -411,7 +418,15 @@ extension MainView {
                     showErrorMessage(String(localized: "The remaining clipboard items could not be restored."))
                     return
                 }
-                if wasCut { pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut) }
+                if wasCut {
+                    pasteboard.setData(Data([1]), forType: BrowserPasteboardType.cut)
+                    UserDefaults.standard.set(
+                        FileCutClipboard.encode(remaining, pasteboardChangeCount: pasteboard.changeCount),
+                        forKey: FileCutClipboard.defaultsKey
+                    )
+                } else {
+                    UserDefaults.standard.set("", forKey: FileCutClipboard.defaultsKey)
+                }
             }
             return
         }

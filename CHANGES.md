@@ -9,7 +9,7 @@
 - Added cut-state tracking with pasteboard-generation validation and dimmed source items, plus stale-state recovery when clipboard restoration fails.
 - Corrected Cmd+O to open the selection, moved the folder picker to Cmd+Option+O, assigned F2 to rename, added Escape-to-clear selection and text-field/modal focus scoping, and completed keyboard navigation across Grid, List, Columns, Gallery and Search.
 - Registered Favorite and pinned-item changes with the native UndoManager using state checks; filesystem operations continue to use the existing identity-checked durable undo journal.
-- Added regression tests for Search Mode settings persistence and cut-clipboard generation/path tracking. Native macOS drag sessions and filesystem UI gestures still require a hands-on macOS 27 pass.
+- Added regression tests for Search Mode settings persistence and cut-clipboard generation/path tracking. Active-pane routing now covers the toolbar, Cmd-F and Options panel. Native macOS drag sessions and filesystem UI gestures still require the documented hands-on macOS 27 pass.
 
 ## 2026-12-27 — Duplicate-results view binding
 

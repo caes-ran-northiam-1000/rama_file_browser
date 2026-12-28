@@ -362,3 +362,18 @@ The added source tests cover cross-volume descriptor round trips, created-item u
 - Open Pin Me from the sidebar, verify stats track pinned items, run a whole-Mac lexical search, navigate into nested folders, use existing file/folder actions, return to pins and use Open in Rama. Repeat with more than one Pin Me window and with bookmarked external-volume locations.
 
 Automated source tests cover the new preference enums and Codable window values. These manual scenarios remain required after a completed macOS CI run.
+
+## M15 — Drag/drop, search presentation and keyboard polish
+
+- [ ] Switch Search Mode in Settings between Inline and External. Confirm toolbar search, Command-F, Natural-Language Search and the Options-panel search action follow the choice. External must remain the upgrade default.
+- [ ] Enable Dual Pane, focus the secondary pane, and invoke each search entry point. Verify the query appears only in the active pane, uses that pane's folder root and closes without clearing the other pane's search state. Repeat in the primary pane.
+- [ ] In Inline mode, verify the query field autofocuses, typing starts cancellable streaming search, current-folder/recursive/whole-Mac scope and content-search controls remain available, Down/Up moves through results, Return opens, Escape closes, and the clear/close controls behave independently.
+- [ ] In External mode, verify the resizable Search window retains query, recent searches, facets, sort, List/Grid layout, multi-selection, Quick Look, context actions and whole-Mac Spotlight behavior.
+- [ ] Drag multiple selected files/folders onto folders in Grid, List, Columns, Gallery, Search results, the background and custom Favorites. Verify normal drag moves, Option-drag copies, same-folder Option-drag creates a uniquely named duplicate, and collision review/no-replace behavior is preserved.
+- [ ] Drag a selected group using the native external-drag handle into Finder, Desktop and another file-URL accepting app. Verify every selected URL arrives, the external operation is copy-only, and the app's source items remain in place.
+- [ ] Attempt to drop a folder onto itself or one of its descendants. The target must reject the operation with invalid-drop feedback and the filesystem must remain unchanged. Drop a file onto Favorites and verify it is rejected; drop a folder and verify duplicate favorite entries are not created.
+- [ ] Cut files, confirm the source items are visibly dimmed, paste all and partial selections, then replace the system clipboard and verify stale cut styling clears on the next UI refresh. Confirm failed/partial paste leaves only the remaining cut URLs marked.
+- [ ] In each content layout, verify arrow navigation, Return-to-open, F2-to-rename, Space Quick Look, Escape selection clearing and Cmd+A. Type into address, search, Quick Open and modal fields and confirm browser shortcuts do not steal text-entry commands.
+- [ ] Pin/unpin an item and add/remove Favorites; Undo and Redo must reverse the change. Change the same item's pin/favorite state externally or in another window and verify stale undo refuses to overwrite the newer state.
+- [ ] Complete the full XcodeGen, macOS 27 / Xcode 27 strict lint, build, unit and UI test workflow. Record the exact successful run and commit before treating this acceptance section as passed.
+

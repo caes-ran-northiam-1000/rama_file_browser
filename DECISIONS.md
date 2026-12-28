@@ -12,7 +12,7 @@ D8  Comments are local to this Mac in private Application Support JSON, keyed by
 D9  Toolbar glyphs are sidebar toggle, View Options and Settings. SF Symbols: sidebar.left, slider.horizontal.3, gearshape.
 D10 NAVIGATION is a collapsible sidebar header row.
 D12 Text scaling is an in-app Text Size preference, applied through the rbwmTextScale environment value.
-D13 Natural-language search (Cmd-Shift-F) runs in RBWM through Spotlight mdfind -interpret; local filename search remains available.
+D13 Natural-language search is a distinct Search action and uses Spotlight mdfind -interpret; regular Cmd-F follows the persisted Inline/External Search Mode preference.
 D14  The embedded SwiftTerm PTY drawer is excluded from Core. A separate top-toolbar action opens Terminal.app at the active folder through `/usr/bin/open` with the folder path passed as a distinct argument; no shell command or automatic `cd` is constructed. Embedded PTY sessions, if reintroduced in a Developer Edition, need their own lifecycle decision.
 D15 Comments are oldest first. Edit and Delete are available only for comments authored by the current local user. Replies are one level deep.
 D16 Historical Developer Edition dependency: SwiftTerm 1.19.0. SwiftTerm is not an active Core target dependency; terminal source is retained but excluded. SwiftLint is a development tool, not a runtime dependency.
@@ -28,13 +28,13 @@ D25 Custom favorites can be removed. Built-in rows cannot be deleted.
 D26 Custom Favorites order and references are stored in sidebar.json using bookmarks.
 D27 project.yml is the source of truth for XcodeGen settings. Personal build keeps ad-hoc signing, Hardened Runtime OFF and App Sandbox OFF.
 D28 XcodeGen-owned project files (project.pbxproj, user state and the generated shared scheme) are ignored and regenerated from project.yml; Package.resolved is committed to preserve the dependency graph.
-D29 Minimum deployment target is macOS 26.0 in XcodeGen and LSMinimumSystemVersion. No feature requiring a post-26 SDK/API is intentionally used. Deployment target is a minimum, not a maximum-version gate.
+D29 Minimum deployment target is macOS 27.0 in XcodeGen and LSMinimumSystemVersion. Hosted verification uses Xcode 27 on macOS 27; deployment target is a minimum, not a maximum-version gate.
 D30 Custom Quick Actions are user-authored shell commands run through /bin/zsh -lc with the user's macOS permissions. Selected paths are supplied in RBWM_SELECTED_PATHS (newline-delimited) and RBWM_SELECTED_PATHS_JSON (JSON array), not string-interpolated into the command. The UI warns users to add only trusted commands.
 D31 Finder file Services and URL opening forward file URLs to the active RBWM window.
 D33 The Get Info metadata service reads Foundation resource values and file attributes without reading document content. Unsupported metadata is unavailable rather than inferred.
-D34 Split-pane browsing is intentionally excluded. Independent tabs and windows are the only multi-location workspace model; avoid duplicate pane focus, assignment and session state.
+D34 Dual-pane browsing is supported with explicit primary/secondary pane ownership, independent navigation and view state, a single active-pane focus source, and persisted secondary snapshots. Do not introduce a competing pane-selection or session-state model.
 D35 Activity history retains at most 500 local events, with action text capped at 512 characters, paths at 4,096 and details at 2,048, including legacy data loaded from disk. It stores category, timestamp, short action text and optional path/detail, never file contents or comment text. CSV export quotes and neutralizes formula-like values; exported local paths are sensitive metadata. Clearing requires confirmation.
-D36 CI targets macOS 26 Apple Silicon. It runs strict SwiftLint and Xcode unit/UI tests and preserves result bundles.
+D36 CI targets macOS 27 Apple Silicon using Xcode 27. It runs strict SwiftLint and Xcode unit/UI tests and preserves result bundles; performance measurements remain opt-in.
 D37 Performance tests are opt-in and use generated 10k/50k directory fixtures plus sorting metrics. They record results but do not enforce timing thresholds until stable baselines exist.
 D38 Release automation creates a draft personal-use release only. Artifacts are ad-hoc signed, unnotarized ZIPs with SHA-256 checksums; the workflow does not enable public or enterprise distribution.
 

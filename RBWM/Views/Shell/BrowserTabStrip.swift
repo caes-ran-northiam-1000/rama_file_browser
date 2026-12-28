@@ -262,13 +262,6 @@ struct BrowserTabSwitcher: View {
         .frame(maxWidth: .infinity, minHeight: 58)
         .background(isSelected ? Color.cardSelected : Color.primary.opacity(0.025),
                     in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.themeAccent.opacity(0.58) : Color.primary.opacity(0.07),
-                    lineWidth: isSelected ? 1.2 : 1
-                )
-        }
         .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
@@ -320,13 +313,6 @@ struct BrowserTabSwitcher: View {
             isSelected ? Color.cardSelected : Color.primary.opacity(0.025),
             in: RoundedRectangle(cornerRadius: 11, style: .continuous)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.themeAccent.opacity(0.58) : Color.primary.opacity(0.07),
-                    lineWidth: isSelected ? 1.2 : 1
-                )
-        }
         .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
@@ -336,9 +322,6 @@ struct BrowserTabSwitcher: View {
         let dropTarget = dropTargetTabID == tab.id
         let pinned = pinnedTabSnapshots.contains { $0.id == tab.id }
         let fill = tabCardFill(selected: selected, hovered: hovered, dropTarget: dropTarget)
-        let border = selected || dropTarget
-            ? Color.themeAccent.opacity(dropTarget ? 0.82 : 0.58)
-            : Color.primary.opacity(0.07)
         return VStack(alignment: .leading, spacing: 8) {
             tabCardHeader(tab, selected: selected, pinned: pinned)
             tabCardTitle(tab)
@@ -346,10 +329,6 @@ struct BrowserTabSwitcher: View {
         }
         .padding(10)
         .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(border, lineWidth: selected || dropTarget ? 1.2 : 1)
-        }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { hoveredTabID = $0 ? tab.id : (hoveredTabID == tab.id ? nil : hoveredTabID) }
         .rbwmAnimate(selected, using: RBWMMotion.selection)
@@ -457,15 +436,6 @@ struct BrowserTabSwitcher: View {
             return .cardHover
         }
         return Color.primary.opacity(0.025)
-    }
-
-    private func tabCardBorder(selected: Bool, isDropTarget: Bool) -> some View {
-        let borderColor = selected || isDropTarget
-            ? Color.themeAccent.opacity(isDropTarget ? 0.82 : 0.58)
-            : Color.primary.opacity(0.07)
-        let borderWidth: CGFloat = selected || isDropTarget ? 1.2 : 1
-        return RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(borderColor, lineWidth: borderWidth)
     }
 
     private func tabCardHeader(_ tab: TabModel, selected: Bool, isPinned: Bool) -> some View {

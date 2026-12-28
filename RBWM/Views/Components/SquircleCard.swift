@@ -12,11 +12,6 @@ struct SquircleCard: ViewModifier {
         content
             .background(fill, in: shape)
             .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
-            .overlay {
-                if isSelected {
-                    shape.strokeBorder(Color.themeAccent.opacity(0.9), lineWidth: 1.5)
-                }
-            }
             .contentShape(shape)
     }
 

@@ -70,13 +70,6 @@ struct FileItemGridCard: View {
             isSelected ? Color.cardSelected : Color.cardBackground,
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.themeAccent.opacity(0.65) : Color.primary.opacity(0.07),
-                    lineWidth: isSelected ? 1.3 : 1
-                )
-        }
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .rbwmAnimate(isSelected, using: RBWMMotion.selection)
     }

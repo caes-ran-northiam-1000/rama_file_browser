@@ -31,8 +31,9 @@ struct RightPanels: View {
         return GitPanel(
             folderURL: folderURL,
             onOpenStandalone: {
-                guard let folderURL else { return }
-                openWindow(value: GitWorkspaceWindow(root: folderURL))
+                openWindow(value: GitWorkspaceWindow(
+                    root: folderURL ?? FileManager.default.homeDirectoryForCurrentUser
+                ))
             }
         )
             .frame(maxWidth: .infinity, maxHeight: .infinity)

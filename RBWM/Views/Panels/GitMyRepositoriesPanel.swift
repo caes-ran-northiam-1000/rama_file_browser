@@ -37,6 +37,7 @@ struct GitMyRepositoriesPanel: View {
     @State private var isLoading = false
     @State private var loadError: String?
     @State private var isConnected = false
+    @State private var refreshGeneration = 0
     @State private var editTarget: GitRepositoryEditTarget?
     @State private var service = GitHubRepositoryService()
 
@@ -75,13 +76,21 @@ struct GitMyRepositoriesPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             accountHeader
-            if !isConnected {
+            if !isConnected && isLoading {
+                ProgressView("Checking GitHub connection…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if !isConnected {
                 VStack(spacing: 10) {
                     ContentUnavailableView(
                         "Connect GitHub",
                         systemImage: "person.crop.circle.badge.exclamationmark",
                         description: Text("Connect your GitHub account in Settings → Git & GitHub to browse and manage public repositories.")
                     )
+                    SettingsLink {
+                        Label("Open Git & GitHub Settings", systemImage: "gearshape")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("git.myRepo.settings")
                     if let loadError {
                         Label(loadError, systemImage: "exclamationmark.triangle")
                             .font(.caption)
@@ -125,17 +134,17 @@ struct GitMyRepositoriesPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task { await refresh() }
+        .onDisappear {
+            refreshGeneration &+= 1
+            isLoading = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitHubConnectionChanged)) { _ in
             Task { await refresh() }
         }
         .sheet(item: $editTarget) { target in
             GitHubRepositoryEditorSheet(target: target) { draft in
                 if let repository = target.repository {
-                    _ = try await service.updatePublicRepository(
-                        owner: repository.owner.login,
-                        repository: repository.name,
-                        draft: draft
-                    )
+                    _ = try await service.updatePublicRepository(repository, draft: draft)
                 } else {
                     _ = try await service.createPublicRepository(draft)
                 }
@@ -186,7 +195,7 @@ struct GitMyRepositoriesPanel: View {
             GitRepositoryMetric(title: "Public repos", value: repositories.count.formatted(), symbol: "folder.badge.gearshape")
             GitRepositoryMetric(title: "Stars", value: starTotal.formatted(), symbol: "star")
             GitRepositoryMetric(title: "Forks", value: forkTotal.formatted(), symbol: "tuningfork")
-            GitRepositoryMetric(title: "Open issues", value: issueTotal.formatted(), symbol: "exclamationmark.bubble")
+            GitRepositoryMetric(title: "Open issues & PRs", value: issueTotal.formatted(), symbol: "exclamationmark.bubble")
         }
     }
 
@@ -332,29 +341,58 @@ struct GitMyRepositoriesPanel: View {
         .accessibilityLabel("Actions for \(repository.name)")
     }
 
+    @MainActor
     private func refresh() async {
+        refreshGeneration &+= 1
+        let requestGeneration = refreshGeneration
         isLoading = true
         loadError = nil
-        defer { isLoading = false }
-        do {
-            guard try GitHubCredentialStore.currentConnection() != nil else {
-                isConnected = false
-                profile = nil
-                repositories = []
-                return
+        defer {
+            if requestGeneration == refreshGeneration {
+                isLoading = false
             }
-            isConnected = true
+        }
+
+        let connection: GitHubConnection?
+        do {
+            connection = try GitHubCredentialStore.currentConnection()
+        } catch {
+            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
+            isConnected = false
+            profile = nil
+            repositories = []
+            loadError = error.localizedDescription
+            return
+        }
+
+        guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
+        guard connection != nil else {
+            isConnected = false
+            profile = nil
+            repositories = []
+            return
+        }
+        isConnected = true
+
+        do {
             async let accountTask = service.accountProfile()
             async let repositoriesTask = service.listOwnedPublicRepositories()
             let (account, fetchedRepositories) = try await (accountTask, repositoriesTask)
+            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
             profile = account
             repositories = fetchedRepositories
         } catch {
+            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
             loadError = error.localizedDescription
-            if let apiError = error as? GitHubRepositoryAPIError, apiError == .missingCredential {
-                isConnected = false
-                profile = nil
-                repositories = []
+            if let apiError = error as? GitHubRepositoryAPIError {
+                switch apiError {
+                case .missingCredential, .authenticationFailed:
+                    isConnected = false
+                    profile = nil
+                    repositories = []
+                default:
+                    break
+                }
             }
         }
     }
@@ -455,22 +493,25 @@ private struct GitHubRepositoryEditorSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .disabled(isSaving)
                 Button(target.repository == nil ? "Create Repository" : "Save Changes") {
                     save()
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(isSaving || (target.repository == nil && draft.validationMessage != nil))
+                .disabled(isSaving)
                 .accessibilityIdentifier("git.myRepo.save")
             }
         }
         .padding(22)
         .frame(width: 480)
         .background(Color.canvasBackground)
+        .onChange(of: draft) { _, _ in errorMessage = nil }
+        .interactiveDismissDisabled(isSaving)
     }
 
     private func save() {
-        guard draft.validationMessage == nil || target.repository != nil else {
+        guard draft.validationMessage == nil else {
             errorMessage = draft.validationMessage
             return
         }

@@ -361,6 +361,17 @@ extension MainView {
             onRefresh: { Task { await load(tab, recordRecent: false) } },
             onNewFolder: { beginCreateFolder(in: folderURL(of: tab), tab: tab) },
             onOpenFolderInTerminal: { openFolderInTerminal(in: tab) },
+            onOpenGit: {
+                let presentation = GitWorkspacePresentation(
+                    rawValue: UserDefaults.standard.string(forKey: "rbwm.git.presentation")
+                        ?? GitWorkspacePresentation.inline.rawValue
+                ) ?? .inline
+                if presentation == .standalone {
+                    openWindow(value: GitWorkspaceWindow(root: folderURL(of: tab) ?? home))
+                } else {
+                    window.rightPanel = window.rightPanel == .git ? nil : .git
+                }
+            },
             openSearch: {
                 openWindow(value: SearchWindow(
                     root: folderURL(of: tab) ?? home,

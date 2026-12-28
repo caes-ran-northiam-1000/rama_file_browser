@@ -16,6 +16,9 @@ struct GitPanel: View {
     @State private var errorMessage: String?
     @State private var commitMessage = ""
     @State private var isBusy = false
+    @State private var isRefreshing = false
+    @State private var refreshGeneration = 0
+    @State private var lastLoadedFolderPath: String?
     @State private var pendingTrackedDiscard: GitEntry?
     @State private var pendingUntrackedTrash: GitEntry?
     @State private var selectedDiffRequest: GitFileDiffRequest?
@@ -317,8 +320,15 @@ struct GitPanel: View {
                     }
                     .frame(maxHeight: .infinity)
                 }
+            } else if isRefreshing {
+                ProgressView("Checking this folder for a Git repository…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let errorMessage {
-                Text(errorMessage).font(.callout).foregroundStyle(.secondary)
+                ContentUnavailableView(
+                    "Git status unavailable",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(errorMessage)
+                )
             } else {
                 ContentUnavailableView(
                     "No Git repository",
@@ -405,6 +415,10 @@ struct GitPanel: View {
             Text("RBWM moves untracked files to the macOS Bin. It never runs git clean.")
         }
         .task(id: folderURL?.path) { await refresh() }
+        .onDisappear {
+            refreshGeneration &+= 1
+            isRefreshing = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitSettingsChanged)) { _ in
             Task { await refresh() }
         }
@@ -457,7 +471,7 @@ struct GitPanel: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .accessibilityLabel("Refresh Git status")
-            .disabled(isBusy)
+            .disabled(isBusy || isRefreshing)
         }
         .padding(.bottom, isStandalone ? 2 : 0)
         .rbwmSurfaceMotion()
@@ -497,27 +511,72 @@ struct GitPanel: View {
         .contentShape(Rectangle())
     }
 
+    @MainActor
     private func refresh() async {
         refreshGitHubConnection()
-        guard let folderURL else {
+        refreshGeneration &+= 1
+        let requestGeneration = refreshGeneration
+        guard let requestedFolder = folderURL?.standardizedFileURL else {
+            lastLoadedFolderPath = nil
             status = nil
             branches = []
             remotes = []
+            selectedDiffRequest = nil
+            pendingTrackedDiscard = nil
+            pendingUntrackedTrash = nil
+            errorMessage = nil
+            isRefreshing = false
             return
         }
-        do {
-            let updatedStatus = try await service.status(for: folderURL, overridePath: gitOverridePath)
-            status = updatedStatus
-            if let updatedStatus {
-                branches = try await service.branches(in: updatedStatus.root, overridePath: gitOverridePath)
-                remotes = try await service.remotes(in: updatedStatus.root, overridePath: gitOverridePath)
-            } else {
-                branches = []
-                remotes = []
+
+        if lastLoadedFolderPath != requestedFolder.path {
+            // Never leave actions for the previous folder active while a new repository is resolving.
+            lastLoadedFolderPath = requestedFolder.path
+            status = nil
+            branches = []
+            remotes = []
+            selectedDiffRequest = nil
+            pendingTrackedDiscard = nil
+            pendingUntrackedTrash = nil
+            errorMessage = nil
+        }
+        isRefreshing = true
+        defer {
+            if requestGeneration == refreshGeneration {
+                isRefreshing = false
             }
-            errorMessage = updatedStatus == nil ? "This folder is not inside a Git repository." : nil
+        }
+
+        do {
+            let updatedStatus = try await service.status(
+                for: requestedFolder,
+                overridePath: gitOverridePath
+            )
+            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
+
+            var updatedBranches: [GitBranch] = []
+            var updatedRemotes: [String] = []
+            if let updatedStatus {
+                updatedBranches = try await service.branches(
+                    in: updatedStatus.root,
+                    overridePath: gitOverridePath
+                )
+                guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
+                updatedRemotes = try await service.remotes(
+                    in: updatedStatus.root,
+                    overridePath: gitOverridePath
+                )
+            }
+            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
+
+            // Publish one coherent snapshot only after every Git query for this root succeeds.
+            status = updatedStatus
+            branches = updatedBranches
+            remotes = updatedRemotes
+            errorMessage = nil
             NotificationCenter.default.post(name: .rbwmGitStatusChanged, object: nil)
         } catch {
+            guard requestGeneration == refreshGeneration, !Task.isCancelled else { return }
             status = nil
             branches = []
             remotes = []

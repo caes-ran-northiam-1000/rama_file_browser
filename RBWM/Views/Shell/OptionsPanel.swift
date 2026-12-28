@@ -18,6 +18,7 @@ struct OptionsPanel: View {
     let onRefresh: () -> Void
     let onNewFolder: () -> Void
     let onOpenFolderInTerminal: () -> Void
+    let onOpenGit: () -> Void
     let openSearch: () -> Void
 
     // MARK: - Layout constants
@@ -162,7 +163,8 @@ struct OptionsPanel: View {
                     panelSection("Tools", subtitle: "Open supporting utilities") {
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
                             if FeatureFlags.gitEnabled {
-                                row("arrow.triangle.branch", "Git") { togglePanel(.git); isShowing = false }
+                                row("arrow.triangle.branch", "Git", action: onOpenGit)
+                                    .accessibilityIdentifier("options.openGitWorkspace")
                             }
                             row("info.circle", "Get Info") { togglePanel(.info); isShowing = false }
                             if FeatureFlags.terminalEnabled {

@@ -94,6 +94,14 @@ struct GitHubRepositoryDraft: Equatable, Sendable {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    var normalizedSummary: String {
+        summary.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var normalizedHomepage: String {
+        homepage.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var validationMessage: String? {
         let value = normalizedName
         guard !value.isEmpty else { return "Enter a repository name." }
@@ -102,12 +110,30 @@ struct GitHubRepositoryDraft: Equatable, Sendable {
             return "Use letters, numbers, periods, hyphens or underscores in the repository name."
         }
         guard value != "." && value != ".." else { return "Choose a different repository name." }
+        guard normalizedSummary.count <= 350 else {
+            return "Repository descriptions must be 350 characters or fewer."
+        }
+        guard normalizedHomepage.count <= 255 else {
+            return "Homepage URLs must be 255 characters or fewer."
+        }
+        if !normalizedHomepage.isEmpty {
+            guard let components = URLComponents(string: normalizedHomepage),
+                  let scheme = components.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme),
+                  let host = components.host,
+                  !host.isEmpty else {
+                return "Enter a complete homepage URL beginning with https:// or http://."
+            }
+        }
         return nil
     }
 }
 
 enum GitHubRepositoryAPIError: LocalizedError, Equatable {
     case missingCredential
+    case authenticationFailed
+    case publicRepositoriesOnly
+    case repositoryUnavailable
     case rateLimited
     case accessDenied
     case notFound
@@ -119,10 +145,16 @@ enum GitHubRepositoryAPIError: LocalizedError, Equatable {
         switch self {
         case .missingCredential:
             "Connect your GitHub account in Settings before using My Repo."
+        case .authenticationFailed:
+            "GitHub rejected the saved token. Disconnect and reconnect your account in Settings → Git & GitHub."
+        case .publicRepositoriesOnly:
+            "Rama can manage public repositories through the current connection only."
+        case .repositoryUnavailable:
+            "This repository is archived or disabled and cannot be edited here."
         case .rateLimited:
             "GitHub's API rate limit has been reached. Try again after the limit resets."
         case .accessDenied:
-            "GitHub denied this operation. The current connection is limited to public repositories."
+            "GitHub denied this operation. Check the account's repository permissions or organization access."
         case .notFound:
             "GitHub could not find that repository or account."
         case .validation(let message):
@@ -185,7 +217,7 @@ private struct GitHubCreateRepositoryPayload: Encodable {
     }
 }
 
-private struct GitHubUpdateRepositoryPayload: Encodable {
+struct GitHubRepositoryUpdatePayload: Encodable {
     let description: String?
     let homepage: String?
     let hasIssues: Bool
@@ -195,6 +227,15 @@ private struct GitHubUpdateRepositoryPayload: Encodable {
         case description, homepage
         case hasIssues = "has_issues"
         case hasWiki = "has_wiki"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        // Encode nil explicitly so an empty editor field clears the GitHub value.
+        try container.encode(description, forKey: .description)
+        try container.encode(homepage, forKey: .homepage)
+        try container.encode(hasIssues, forKey: .hasIssues)
+        try container.encode(hasWiki, forKey: .hasWiki)
     }
 }
 
@@ -275,17 +316,27 @@ actor GitHubRepositoryService {
     }
 
     func updatePublicRepository(
-        owner: String,
-        repository: String,
+        _ repository: GitHubAccountRepository,
         draft: GitHubRepositoryDraft
     ) async throws -> GitHubAccountRepository {
-        let payload = GitHubUpdateRepositoryPayload(
-            description: cleaned(draft.summary),
-            homepage: cleaned(draft.homepage),
+        guard !repository.isPrivate else {
+            throw GitHubRepositoryAPIError.publicRepositoriesOnly
+        }
+        guard !repository.isArchived && !repository.isDisabled else {
+            throw GitHubRepositoryAPIError.repositoryUnavailable
+        }
+        guard draft.validationMessage == nil else {
+            throw GitHubRepositoryAPIError.validation(
+                draft.validationMessage ?? "Review the repository details."
+            )
+        }
+        let payload = GitHubRepositoryUpdatePayload(
+            description: cleaned(draft.normalizedSummary),
+            homepage: cleaned(draft.normalizedHomepage),
             hasIssues: draft.hasIssues,
             hasWiki: draft.hasWiki
         )
-        let path = "/repos/\(owner)/\(repository)"
+        let path = "/repos/\(repository.owner.login)/\(repository.name)"
         let data = try await request(method: "PATCH", path: path, body: try JSONEncoder().encode(payload))
         do {
             return try makeDecoder().decode(GitHubAccountRepository.self, from: data)
@@ -350,14 +401,16 @@ actor GitHubRepositoryService {
     }
 
     private func apiError(for response: HTTPURLResponse, data: Data) -> GitHubRepositoryAPIError {
-        if response.statusCode == 403,
-           response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
-            return .rateLimited
-        }
         let message = (try? JSONDecoder().decode(GitHubAPIErrorPayload.self, from: data).message)
             ?? "The request could not be completed."
+        if response.statusCode == 429
+            || (response.statusCode == 403
+                && response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0")
+            || (response.statusCode == 403 && message.localizedCaseInsensitiveContains("rate limit")) {
+            return .rateLimited
+        }
         switch response.statusCode {
-        case 401: return .missingCredential
+        case 401: return .authenticationFailed
         case 403: return .accessDenied
         case 404: return .notFound
         case 422: return .validation(message)

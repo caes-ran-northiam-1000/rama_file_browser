@@ -34,7 +34,7 @@ private struct FileURLDropTarget: ViewModifier {
                                 )
                         }
                         .overlay(alignment: .topTrailing) {
-                            if isTargeted {
+                            if isTargeted && destination != nil {
                                 Label(
                                     copyModifierHeld ? "Copy" : "Move",
                                     systemImage: copyModifierHeld ? "plus.square.on.square" : "arrowshape.turn.up.right"
@@ -86,7 +86,7 @@ private struct FileURLDropTarget: ViewModifier {
 
     private func updateTarget(_ targeted: Bool) {
         isTargeted = isEnabled && targeted
-        if !targeted { isInvalidDrop = false }
+        if targeted { isInvalidDrop = false }
     }
 }
 

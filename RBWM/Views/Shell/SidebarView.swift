@@ -220,12 +220,10 @@ struct SidebarView: View {
     @MainActor
     private func addFavorites(_ urls: [URL]) async {
         var failures: [String] = []
-        var knownPaths = Set((await favoriteStore.urls()).map { $0.standardizedFileURL.path })
         var addedFolders: [URL] = []
         for url in FileURLBatch(urls: urls).urls {
             do {
-                try await favoriteStore.add(url)
-                if knownPaths.insert(url.standardizedFileURL.path).inserted {
+                if try await favoriteStore.add(url) {
                     addedFolders.append(url)
                 }
             } catch {
@@ -250,11 +248,8 @@ struct SidebarView: View {
     @MainActor
     private func removeFavorite(_ url: URL) async {
         do {
-            let wasFavorite = (await favoriteStore.urls()).contains {
-                $0.standardizedFileURL == url.standardizedFileURL
-            }
-            try await favoriteStore.remove(url)
-            if wasFavorite {
+            let didRemove = try await favoriteStore.remove(url)
+            if didRemove {
                 FileUndoCoordinator.shared.register(
                     sidebarFavoriteUndoCommand(url, currentStateIsAdded: false),
                     with: undoManager

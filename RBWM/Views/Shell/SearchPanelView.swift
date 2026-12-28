@@ -667,9 +667,8 @@ struct SearchPanelView: View {
     private func addFavorite(_ item: FileItem) {
         Task {
             do {
-                let existing = await SidebarStore.shared.urls()
-                try await SidebarStore.shared.add(item.url)
-                if !existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL }) {
+                let didAdd = try await SidebarStore.shared.add(item.url)
+                if didAdd {
                     FileUndoCoordinator.shared.register(
                         sidebarFavoriteUndoCommand(item.url, currentStateIsAdded: true),
                         with: undoManager

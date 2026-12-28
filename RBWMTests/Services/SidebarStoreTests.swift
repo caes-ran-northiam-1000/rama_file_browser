@@ -40,6 +40,24 @@ final class SidebarStoreTests: XCTestCase {
         )
     }
 
+    func testFavoriteMutationsReportWhetherTheListChanged() async throws {
+        let store = SidebarStore(store: PersistenceStore(directory: directory))
+        let folder = directory.appendingPathComponent("favorite", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+
+        let firstAdd = try await store.add(folder)
+        let duplicateAdd = try await store.add(folder)
+        let firstRemove = try await store.remove(folder)
+        let duplicateRemove = try await store.remove(folder)
+        let remainingFavorites = await store.urls()
+
+        XCTAssertTrue(firstAdd)
+        XCTAssertFalse(duplicateAdd)
+        XCTAssertTrue(firstRemove)
+        XCTAssertFalse(duplicateRemove)
+        XCTAssertTrue(remainingFavorites.isEmpty)
+    }
+
     func testFilesCannotBeAddedToFavorites() async throws {
         let store = SidebarStore(store: PersistenceStore(directory: directory))
         try await store.load()

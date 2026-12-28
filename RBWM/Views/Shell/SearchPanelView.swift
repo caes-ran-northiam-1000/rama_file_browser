@@ -165,16 +165,7 @@ struct SearchPanelView: View {
         .frame(height: 34)
     }
 
-    private func facetBinding(category: String, value: String) -> Binding<Bool> {
-        Binding(
-            get: { selectedFacets[category]?.contains(value) == true },
-            set: { enabled in
-                var values = selectedFacets[category] ?? []
-                if enabled { values.insert(value) } else { values.remove(value) }
-                selectedFacets[category] = values.isEmpty ? nil : values
-            }
-        )
-    }
+
 
     var body: some View {
         VStack(spacing: 0) {
@@ -442,55 +433,11 @@ struct SearchPanelView: View {
         .help("Reopen a recent search")
     }
 
-    private func runSearchAndRecord(showHidden: Bool) async {
-        let query = trimmedQuery
-        let root = model.root
-        let scope = model.scope
-        let naturalLanguage = model.naturalLanguage
-        let searchContents = model.searchContents
-        await model.run(text: query, showHidden: showHidden)
-        guard !Task.isCancelled, model.phase == .finished, !query.isEmpty else { return }
-        do {
-            try await SearchHistoryStore.shared.record(SearchHistoryEntry(
-                query: query,
-                root: root,
-                scope: scope,
-                naturalLanguage: naturalLanguage,
-                searchContents: searchContents
-            ))
-            await refreshSearchHistory()
-        } catch {
-            actionError = error.localizedDescription
-        }
-    }
 
-    private func refreshSearchHistory() async {
-        do {
-            try await SearchHistoryStore.shared.load()
-            searchHistory = await SearchHistoryStore.shared.entries
-        } catch {
-            actionError = error.localizedDescription
-        }
-    }
 
-    private func applyRecentSearch(_ entry: SearchHistoryEntry) {
-        guard entry.root.standardizedFileURL == model.root.standardizedFileURL else {
-            openWindow(value: SearchWindow(
-                root: entry.root,
-                query: entry.query,
-                scope: entry.scope,
-                naturalLanguage: entry.naturalLanguage,
-                searchContents: entry.searchContents
-            ))
-            return
-        }
-        model.query = entry.query
-        model.scope = entry.scope
-        model.naturalLanguage = entry.naturalLanguage
-        model.searchContents = entry.searchContents
-        model.submit()
-        if showsHeader { fieldFocused = true }
-    }
+
+
+
 
     private var prompt: String {
         model.isGlobal ? "Search this Mac" : "Search in \(displayName(model.root))"
@@ -781,4 +728,66 @@ private extension SearchPanelView {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-    }}
+    }
+
+    func facetBinding(category: String, value: String) -> Binding<Bool> {
+        Binding(
+            get: { selectedFacets[category]?.contains(value) == true },
+            set: { enabled in
+                var values = selectedFacets[category] ?? []
+                if enabled { values.insert(value) } else { values.remove(value) }
+                selectedFacets[category] = values.isEmpty ? nil : values
+            }
+        )
+    }
+
+    func runSearchAndRecord(showHidden: Bool) async {
+        let query = trimmedQuery
+        let root = model.root
+        let scope = model.scope
+        let naturalLanguage = model.naturalLanguage
+        let searchContents = model.searchContents
+        await model.run(text: query, showHidden: showHidden)
+        guard !Task.isCancelled, model.phase == .finished, !query.isEmpty else { return }
+        do {
+            try await SearchHistoryStore.shared.record(SearchHistoryEntry(
+                query: query,
+                root: root,
+                scope: scope,
+                naturalLanguage: naturalLanguage,
+                searchContents: searchContents
+            ))
+            await refreshSearchHistory()
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    func refreshSearchHistory() async {
+        do {
+            try await SearchHistoryStore.shared.load()
+            searchHistory = await SearchHistoryStore.shared.entries
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    func applyRecentSearch(_ entry: SearchHistoryEntry) {
+        guard entry.root.standardizedFileURL == model.root.standardizedFileURL else {
+            openWindow(value: SearchWindow(
+                root: entry.root,
+                query: entry.query,
+                scope: entry.scope,
+                naturalLanguage: entry.naturalLanguage,
+                searchContents: entry.searchContents
+            ))
+            return
+        }
+        model.query = entry.query
+        model.scope = entry.scope
+        model.naturalLanguage = entry.naturalLanguage
+        model.searchContents = entry.searchContents
+        model.submit()
+        if showsHeader { fieldFocused = true }
+    }
+}

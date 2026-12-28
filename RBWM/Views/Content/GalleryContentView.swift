@@ -32,13 +32,16 @@ struct GalleryContentView: View {
     }
 
     var body: some View {
+        let dragSelection = FileDragSelection(
+            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
+        )
         Group {
             if let selectedItem {
                 HStack(spacing: 0) {
-                    previewPane(for: selectedItem)
+                    previewPane(for: selectedItem, dragSelection: dragSelection)
                         .transition(.opacity)
                     Divider()
-                    filmstrip.frame(width: 190)
+                    filmstrip(using: dragSelection).frame(width: 190)
                 }
                 .rbwmAnimate(selectedItem.url, using: RBWMMotion.content)
             } else {
@@ -105,9 +108,9 @@ struct GalleryContentView: View {
         }
     }
 
-    private func previewPane(for item: FileItem) -> some View {
+    private func previewPane(for item: FileItem, dragSelection: FileDragSelection) -> some View {
         VStack(spacing: 14) {
-            previewArtwork(for: item)
+            previewArtwork(for: item, dragSelection: dragSelection)
             previewDetails(for: item)
         }
         .padding(20)
@@ -123,11 +126,8 @@ struct GalleryContentView: View {
         .rbwmAnimate(item.url, using: RBWMMotion.content)
     }
 
-    private func previewArtwork(for item: FileItem) -> some View {
-        let payload = FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
-        )
+    private func previewArtwork(for item: FileItem, dragSelection: FileDragSelection) -> some View {
+        let payload = dragSelection.payload(for: item.url)
         return ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.cardBackground)
@@ -186,11 +186,11 @@ struct GalleryContentView: View {
         }
     }
 
-    private var filmstrip: some View {
+    private func filmstrip(using dragSelection: FileDragSelection) -> some View {
         ScrollView {
             LazyVStack(spacing: 8) {
                 ForEach(items) { item in
-                    filmstripItem(item)
+                    filmstripItem(item, dragSelection: dragSelection)
                 }
             }
             .padding(10)
@@ -200,12 +200,9 @@ struct GalleryContentView: View {
     }
 
     // swiftlint:disable:next function_body_length
-    private func filmstripItem(_ item: FileItem) -> some View {
+    private func filmstripItem(_ item: FileItem, dragSelection: FileDragSelection) -> some View {
         let isSelected = selection.contains(item.id)
-        let payload = FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
-        )
+        let payload = dragSelection.payload(for: item.url)
         return Button {
             let update = BrowserSelection.applying(
                 itemID: item.id,

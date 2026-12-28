@@ -523,7 +523,64 @@ struct SettingsView: View {
         }
     }
 
-    private var aboutSettings: some View {
+    private func normalizeMainFontFace() {
+        let faces = MainFontCatalog.faces(for: mainFontFamily)
+        guard !faces.isEmpty else {
+            mainFontFamily = MainFontCatalog.systemFamily
+            mainFontFace = MainFontCatalog.systemRegularFace
+            return
+        }
+        guard !faces.contains(where: { $0.postScriptName == mainFontFace }) else { return }
+        mainFontFace = faces.first {
+            $0.displayName.localizedCaseInsensitiveContains("regular")
+        }?.postScriptName ?? faces[0].postScriptName
+    }
+
+    private func loadQuickActions() {
+        guard let data = quickActionsJSON.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([QuickAction].self, from: data) else {
+            quickActions = []
+            return
+        }
+        quickActions = decoded
+    }
+
+    private func saveQuickActions() {
+        guard let data = try? JSONEncoder().encode(quickActions),
+              let encoded = String(data: data, encoding: .utf8) else { return }
+        quickActionsJSON = encoded
+    }
+
+    private func exportDiagnostics() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = DiagnosticsExportService.suggestedFileName()
+        panel.title = "Export Privacy-Safe Diagnostics"
+        panel.message = "Choose where to save the aggregate diagnostics JSON report."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        Task {
+            do {
+                _ = try await DiagnosticsExportService().export(to: destination)
+                diagnosticsNotice = "The diagnostics report was saved."
+            } catch {
+                diagnosticsNotice = "The diagnostics report could not be saved: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func addQuickAction() {
+        let name = newActionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let command = newActionCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !command.isEmpty else { return }
+        quickActions.append(QuickAction(id: UUID(), name: name, command: command))
+        newActionName = ""
+        newActionCommand = ""
+    }
+}
+
+private extension SettingsView {
+    var aboutSettings: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsCard(
                 "Rama File Browser",
@@ -699,7 +756,7 @@ struct SettingsView: View {
         }
     }
 
-    private func productInfoRow(_ title: String, detail: String) -> some View {
+    func productInfoRow(_ title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 11))
@@ -718,68 +775,14 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var appVersion: String {
+    var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
     }
 
-    private var appBuild: String {
+    var appBuild: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
     }
 
-    private func normalizeMainFontFace() {
-        let faces = MainFontCatalog.faces(for: mainFontFamily)
-        guard !faces.isEmpty else {
-            mainFontFamily = MainFontCatalog.systemFamily
-            mainFontFace = MainFontCatalog.systemRegularFace
-            return
-        }
-        guard !faces.contains(where: { $0.postScriptName == mainFontFace }) else { return }
-        mainFontFace = faces.first {
-            $0.displayName.localizedCaseInsensitiveContains("regular")
-        }?.postScriptName ?? faces[0].postScriptName
-    }
-
-    private func loadQuickActions() {
-        guard let data = quickActionsJSON.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([QuickAction].self, from: data) else {
-            quickActions = []
-            return
-        }
-        quickActions = decoded
-    }
-
-    private func saveQuickActions() {
-        guard let data = try? JSONEncoder().encode(quickActions),
-              let encoded = String(data: data, encoding: .utf8) else { return }
-        quickActionsJSON = encoded
-    }
-
-    private func exportDiagnostics() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = DiagnosticsExportService.suggestedFileName()
-        panel.title = "Export Privacy-Safe Diagnostics"
-        panel.message = "Choose where to save the aggregate diagnostics JSON report."
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        Task {
-            do {
-                _ = try await DiagnosticsExportService().export(to: destination)
-                diagnosticsNotice = "The diagnostics report was saved."
-            } catch {
-                diagnosticsNotice = "The diagnostics report could not be saved: \(error.localizedDescription)"
-            }
-        }
-    }
-
-    private func addQuickAction() {
-        let name = newActionName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let command = newActionCommand.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !command.isEmpty else { return }
-        quickActions.append(QuickAction(id: UUID(), name: name, command: command))
-        newActionName = ""
-        newActionCommand = ""
-    }
 }
 
 #Preview {

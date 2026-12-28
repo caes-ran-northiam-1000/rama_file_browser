@@ -48,4 +48,23 @@ final class FileURLBatchTests: XCTestCase {
 
         XCTAssertEqual(payload.urls, [first, second])
     }
+    func testPreparedDragSelectionReusesTheWholeSelectionForSelectedItems() {
+        let first = URL(fileURLWithPath: "/tmp/first.txt")
+        let second = URL(fileURLWithPath: "/tmp/second.txt")
+        let other = URL(fileURLWithPath: "/tmp/other.txt")
+        let selection = FileDragSelection(selectedURLs: [first, second, first])
+
+        XCTAssertEqual(selection.payload(for: first).urls, [first, second])
+        XCTAssertEqual(selection.payload(for: second).urls, [first, second])
+        XCTAssertEqual(selection.payload(for: other).urls, [other])
+    }
+
+    func testPreparedDragSelectionCanonicalizesSelectedURLIdentity() {
+        let selected = URL(fileURLWithPath: "/tmp/folder/../folder/item.txt")
+        let normalized = URL(fileURLWithPath: "/tmp/folder/item.txt")
+        let selection = FileDragSelection(selectedURLs: [selected])
+
+        XCTAssertEqual(selection.payload(for: normalized).urls, [selected])
+    }
+
 }

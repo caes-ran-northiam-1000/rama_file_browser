@@ -13,20 +13,23 @@ final class ThumbnailServiceTests: XCTestCase {
         let file = root.appendingPathComponent("image.png")
         try imagePNG().write(to: file)
 
-        let firstResult = await ThumbnailService.thumbnailData(
+        let firstResult = await ThumbnailService.thumbnailImage(
             for: file,
             size: CGSize(width: 40, height: 40),
             cacheVersion: "test-v1"
         )
         let first = try XCTUnwrap(firstResult)
-        XCTAssertNotNil(NSImage(data: first))
+        XCTAssertGreaterThan(first.width, 0)
+        XCTAssertGreaterThan(first.height, 0)
 
-        let cachedResult = await ThumbnailService.thumbnailData(
+        let cachedResult = await ThumbnailService.thumbnailImage(
             for: file,
             size: CGSize(width: 40, height: 40),
             cacheVersion: "test-v1"
         )
-        XCTAssertEqual(try XCTUnwrap(cachedResult), first)
+        let cached = try XCTUnwrap(cachedResult)
+        XCTAssertEqual(cached.width, first.width)
+        XCTAssertEqual(cached.height, first.height)
     }
 
     @MainActor

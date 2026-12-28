@@ -33,6 +33,12 @@ struct ColumnsContentView: View {
     private let fileSystem = FileSystemService()
 
     var body: some View {
+        let dragSelection = FileDragSelection(
+            selectedURLs: selection.sorted {
+                $0.standardizedFileURL.path.localizedStandardCompare($1.standardizedFileURL.path)
+                    == .orderedAscending
+            }
+        )
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
@@ -48,11 +54,11 @@ struct ColumnsContentView: View {
                             if !pinnedColumn.isEmpty {
                                 sectionTitle("Pinned")
                                 ForEach(pinnedColumn) { item in
-                                    columnRow(item, columnIndex: index, columnItems: displayColumn)
+                                    columnRow(item, columnIndex: index, columnItems: displayColumn, dragSelection: dragSelection)
                                 }
                             }
                             ForEach(unpinnedColumn) { item in
-                                columnRow(item, columnIndex: index, columnItems: displayColumn)
+                                columnRow(item, columnIndex: index, columnItems: displayColumn, dragSelection: dragSelection)
                             }
                         }
                         .padding(6)
@@ -156,10 +162,15 @@ struct ColumnsContentView: View {
         }
     }
 
-    private func columnRow(_ item: FileItem, columnIndex: Int, columnItems: [FileItem]) -> some View {
+    private func columnRow(
+        _ item: FileItem,
+        columnIndex: Int,
+        columnItems: [FileItem],
+        dragSelection: FileDragSelection
+    ) -> some View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
-        let payload = dragPayload(for: item)
+        let payload = dragSelection.payload(for: item.url)
         let button = Button {
             selectAndNavigate(item, in: columnItems, columnIndex: columnIndex)
         } label: {
@@ -229,16 +240,6 @@ struct ColumnsContentView: View {
                         in: RoundedRectangle(cornerRadius: cornerStyle.fileRadius, style: .continuous)
                     )
                     .contentShape(Rectangle())
-    }
-
-    private func dragPayload(for item: FileItem) -> FileURLBatch {
-        FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: selection.sorted {
-                $0.standardizedFileURL.path.localizedStandardCompare($1.standardizedFileURL.path)
-                    == .orderedAscending
-            }
-        )
     }
 
     private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {

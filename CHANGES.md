@@ -1,5 +1,14 @@
 # Changes: hardening pass
 
+## 2026-12-28 — Speed and interaction-flow optimization
+
+- Removed repeated whole-selection filtering/deduplication from every visible Grid, List, Columns, Gallery and Search row. Each presentation now prepares one reusable drag-selection payload and performs constant-time path membership per item.
+- Cached decoded cut-clipboard paths by serialized clipboard state and pasteboard generation, avoiding repeated string splitting and linear path scans while rendering large lists.
+- Kept Quick Look thumbnails as bounded cached CGImages, eliminating the intermediate PNG encode/decode cycle before SwiftUI rendering.
+- Reused a static file-resource-key Set and stopped requesting unused creation-date metadata during normal browser listings.
+- Captured Search table sorting and drag payload selection once per table update. Added opt-in 50k-row microbenchmarks for drag and cut-state lookup.
+- Extracted About preference presentation helpers out of the main SettingsView type to clear the strict SwiftLint type-body-length failure on the previous branch head. Real-world timing and Instruments traces remain to be recorded on the target Mac.
+
 ## 2026-12-28 — Drag/drop, search modes and keyboard workflow
 
 - Added a persisted Inline/External Search Mode setting. Toolbar, Options-panel and Command–F entry points use the same router; Inline reuses cancellable streaming SearchModel/SearchService with an in-pane query field, current-folder/recursive/global scope, focus, Escape, loading/error states and result keyboard navigation.

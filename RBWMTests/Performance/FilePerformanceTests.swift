@@ -109,6 +109,36 @@ final class FilePerformanceTests: XCTestCase {
         }
     }
 
+    func testDragSelectionLookupFiftyThousandItemsPerformance() throws {
+        try requirePerformanceRun()
+        let root = URL(fileURLWithPath: "/rbwm-drag-performance", isDirectory: true)
+        let urls = (0..<50_000).map { root.appendingPathComponent("file_\($0).txt") }
+        let selection = FileDragSelection(selectedURLs: Array(urls.prefix(25_000)))
+
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
+            let matched = urls.reduce(into: 0) { count, url in
+                if selection.payload(for: url).urls.count == 25_000 { count += 1 }
+            }
+            XCTAssertEqual(matched, 25_000)
+        }
+    }
+
+    func testCutClipboardLookupFiftyThousandRowsPerformance() throws {
+        try requirePerformanceRun()
+        let root = URL(fileURLWithPath: "/rbwm-cut-performance", isDirectory: true)
+        let urls = (0..<50_000).map { root.appendingPathComponent("file_\($0).txt") }
+        let state = FileCutClipboard.encode(Array(urls.prefix(25_000)), pasteboardChangeCount: 77)
+
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
+            let matched = urls.reduce(into: 0) { count, url in
+                if FileCutClipboard.contains(url, state: state, pasteboardChangeCount: 77) {
+                    count += 1
+                }
+            }
+            XCTAssertEqual(matched, 25_000)
+        }
+    }
+
     private static func previewItems(count: Int) -> [FileItem] {
         let root = URL(fileURLWithPath: "/rbwm-performance-preview", isDirectory: true)
         return (0..<count).map { index in

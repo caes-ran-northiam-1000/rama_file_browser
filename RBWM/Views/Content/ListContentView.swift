@@ -26,9 +26,12 @@ struct ListContentView: View {
     }
 
     var body: some View {
+        let dragSelection = FileDragSelection(
+            selectedURLs: displayItems.filter { selection.contains($0.id) }.map(\.url)
+        )
         Table(displayItems, selection: $selection) {
             TableColumn("Name") { item in
-                let payload = dragPayload(for: item)
+                let payload = dragSelection.payload(for: item.url)
                 HStack(spacing: 7) {
                     SystemFileIcon(item: item, size: 16 * cardSize.scale)
                     if item.isDirectory, let color = folderColors.color(for: item.url) {
@@ -119,13 +122,6 @@ struct ListContentView: View {
             }
             return .ignored
         }
-    }
-
-    private func dragPayload(for item: FileItem) -> FileURLBatch {
-        FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: displayItems.filter { selection.contains($0.id) }.map(\.url)
-        )
     }
 
     private static func gitLabel(_ entry: GitEntry?) -> String {

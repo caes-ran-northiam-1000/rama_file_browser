@@ -21,7 +21,7 @@ struct FileItem: Identifiable, Hashable, Sendable {
     /// Reads all properties in one resourceValues call. Throws if the item
     /// vanished or is unreadable. FileSystemService.keys lists what is read.
     init(url: URL) throws {
-        let values = try url.resourceValues(forKeys: Set(FileSystemService.keys))
+        let values = try url.resourceValues(forKeys: FileSystemService.resourceKeys)
         let package = values.isPackage ?? false
         let directory = (values.isDirectory ?? false) && !package
         self.url = url

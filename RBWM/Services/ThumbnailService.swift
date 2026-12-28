@@ -3,16 +3,16 @@ import Foundation
 // Quick Look's Objective-C API is not Sendable-annotated in the macOS SDK.
 @preconcurrency import QuickLookThumbnailing
 
-/// Generates small, cached Quick Look thumbnails without unbounded memory growth.
+/// Generates bounded, cached Quick Look images without an intermediate PNG encode/decode.
 enum ThumbnailService {
-    private static let cache = ThumbnailDataCache()
+    private static let cache = ThumbnailImageCache()
 
-    static func thumbnailData(
+    static func thumbnailImage(
         for url: URL,
         size: CGSize,
         scale: CGFloat = 2,
         cacheVersion: String = ""
-    ) async -> Data? {
+    ) async -> CGImage? {
         guard !Task.isCancelled else { return nil }
 
         let pointSize = CGSize(
@@ -25,12 +25,10 @@ enum ThumbnailService {
             cacheVersion,
             String(Int(pointSize.width)),
             String(Int(pointSize.height)),
-            // CGFloat is not LosslessStringConvertible on all supported toolchains.
-            // Converting to Double gives String a stable, supported representation.
             String(Double(safeScale))
         ].joined(separator: "|")
 
-        if let cached = cache.data(for: cacheKey) {
+        if let cached = cache.image(for: cacheKey) {
             return cached
         }
 
@@ -42,20 +40,15 @@ enum ThumbnailService {
         )
         let generator = QLThumbnailGenerator.shared
 
-        let generatedData: Data? = await withTaskCancellationHandler {
+        let generatedImage: CGImage? = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 generator.generateBestRepresentation(for: request) { representation, _ in
-                    guard let representation else {
+                    guard let image = representation?.cgImage else {
                         continuation.resume(returning: nil)
                         return
                     }
-                    let bitmap = NSBitmapImageRep(cgImage: representation.cgImage)
-                    guard let data = bitmap.representation(using: .png, properties: [:]) else {
-                        continuation.resume(returning: nil)
-                        return
-                    }
-                    cache.insert(data, for: cacheKey)
-                    continuation.resume(returning: data)
+                    cache.insert(image, for: cacheKey)
+                    continuation.resume(returning: image)
                 }
             }
         } onCancel: {
@@ -63,25 +56,37 @@ enum ThumbnailService {
         }
 
         guard !Task.isCancelled else { return nil }
-        return generatedData
+        return generatedImage
     }
 }
 
 /// NSCache is thread-safe; this wrapper makes that guarantee explicit to Swift concurrency.
-private final class ThumbnailDataCache: @unchecked Sendable {
-    private let storage = NSCache<NSString, NSData>()
+private final class ThumbnailImageCache: @unchecked Sendable {
+    private let storage = NSCache<NSString, ThumbnailImageBox>()
 
     init() {
         storage.countLimit = 96
         storage.totalCostLimit = 64 * 1_024 * 1_024
     }
 
-    func data(for key: String) -> Data? {
-        guard let value = storage.object(forKey: key as NSString) else { return nil }
-        return Data(referencing: value)
+    func image(for key: String) -> CGImage? {
+        storage.object(forKey: key as NSString)?.image
     }
 
-    func insert(_ data: Data, for key: String) {
-        storage.setObject(data as NSData, forKey: key as NSString, cost: data.count)
+    func insert(_ image: CGImage, for key: String) {
+        let cost = image.bytesPerRow * image.height
+        storage.setObject(
+            ThumbnailImageBox(image: image),
+            forKey: key as NSString,
+            cost: cost
+        )
+    }
+}
+
+private final class ThumbnailImageBox: NSObject, @unchecked Sendable {
+    let image: CGImage
+
+    init(image: CGImage) {
+        self.image = image
     }
 }

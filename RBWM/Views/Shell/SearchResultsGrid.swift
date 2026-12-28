@@ -16,6 +16,7 @@ struct SearchResultsGrid<MenuContent: View>: View {
     }
 
     var body: some View {
+        let dragSelection = FileDragSelection(selectedURLs: selectedItems.map(\.url))
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 188), spacing: 12)], spacing: 12) {
                 ForEach(results) { item in
@@ -24,10 +25,7 @@ struct SearchResultsGrid<MenuContent: View>: View {
                         isSelected: selection.contains(item.id),
                         isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path),
                         onDrop: onDrop,
-                        dragPayload: FileURLBatch.dragPayload(
-                            for: item.url,
-                            selectedURLs: selectedItems.map(\.url)
-                        ),
+                        dragPayload: dragSelection.payload(for: item.url),
                         onSelect: { select(item) },
                         onOpen: { onOpen(item) },
                         menuContent: { menuContent(contextItems(for: item)) }

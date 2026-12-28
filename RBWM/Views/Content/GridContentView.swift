@@ -88,11 +88,14 @@ struct GridContentView: View {
     }
 
     var body: some View {
+        let dragSelection = FileDragSelection(
+            selectedURLs: allItems.filter { selection.contains($0.id) }.map(\.url)
+        )
         ScrollView {
             VStack(alignment: .leading, spacing: gridSpacing) {
                 if pinnedHomepageGroups {
                     ForEach(pinnedParentGroups) { group in
-                        gridSection(title: group.title, items: group.items, columns: cardColumns) { item in
+                        gridSection(title: group.title, items: group.items, columns: cardColumns, dragSelection: dragSelection) { item in
                             card(for: item)
                         }
                     }
@@ -101,14 +104,15 @@ struct GridContentView: View {
                         gridSection(
                             title: String(localized: "grid.pinned", defaultValue: "Pinned"),
                             items: pinnedItems,
-                            columns: cardColumns
+                            columns: cardColumns,
+                            dragSelection: dragSelection
                         ) { item in
                             card(for: item)
                         }
                     }
                     let unpinnedItems = unpinnedFolders + unpinnedFiles
                     if !unpinnedItems.isEmpty {
-                        gridSection(title: nil, items: unpinnedItems, columns: cardColumns) { item in
+                        gridSection(title: nil, items: unpinnedItems, columns: cardColumns, dragSelection: dragSelection) { item in
                             card(for: item)
                         }
                     }
@@ -199,13 +203,6 @@ struct GridContentView: View {
         selection = selectionBeforeDrag.union(intersecting)
     }
 
-    private func dragPayload(for item: FileItem) -> FileURLBatch {
-        FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: allItems.filter { selection.contains($0.id) }.map(\.url)
-        )
-    }
-
     private func moveSelection(by offset: Int) -> KeyPress.Result {
         guard !allItems.isEmpty else { return .ignored }
         let currentIndex = allItems.firstIndex { selection.contains($0.id) }
@@ -242,6 +239,7 @@ struct GridContentView: View {
         title: String?,
         items: [FileItem],
         columns: [GridItem],
+        dragSelection: FileDragSelection,
         @ViewBuilder card: @escaping (FileItem) -> Card
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -250,7 +248,7 @@ struct GridContentView: View {
             }
             LazyVGrid(columns: columns, spacing: gridSpacing) {
                 ForEach(items) { item in
-                    let payload = dragPayload(for: item)
+                    let payload = dragSelection.payload(for: item.url)
                     card(item)
                         .overlay(alignment: .topTrailing) {
                             NativeFileDragHandle(urls: payload.urls)

@@ -468,12 +468,13 @@ struct SearchPanelView: View {
     // MARK: Results
 
     private var resultsTable: some View {
+        let sortedResults = displayedResults
+        let dragSelection = FileDragSelection(
+            selectedURLs: sortedResults.filter { model.selection.contains($0.id) }.map(\.url)
+        )
         Table(of: FileItem.self, selection: $model.selection) {
             TableColumn("Name") { item in
-                let payload = FileURLBatch.dragPayload(
-                    for: item.url,
-                    selectedURLs: selectedItems.map(\.url)
-                )
+                let payload = dragSelection.payload(for: item.url)
                 HStack(spacing: 6) {
                     SystemFileIcon(item: item, size: 16)
                     if item.isDirectory,
@@ -516,14 +517,14 @@ struct SearchPanelView: View {
             }
             .width(min: 60, ideal: 80)
         } rows: {
-            ForEach(displayedResults) { item in
+            ForEach(sortedResults) { item in
                 TableRow(item)
             }
         }
         .contextMenu(forSelectionType: FileItem.ID.self) { ids in
-            contextMenu(for: displayedResults.filter { ids.contains($0.id) })
+            contextMenu(for: sortedResults.filter { ids.contains($0.id) })
         } primaryAction: { ids in
-            open(displayedResults.filter { ids.contains($0.id) })
+            open(sortedResults.filter { ids.contains($0.id) })
         }
         .onKeyPress(.space) {
             guard !model.selection.isEmpty else { return .ignored }
@@ -543,7 +544,7 @@ struct SearchPanelView: View {
             return .handled
         }
         .onCopyCommand { selectedItems.map { NSItemProvider(object: $0.url as NSURL) } }
-        .rbwmAnimate("\(displayedResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
+        .rbwmAnimate("\(sortedResults.count)|\(model.phase == .searching)", using: RBWMMotion.content)
     }
 
     private var resultsGrid: some View {

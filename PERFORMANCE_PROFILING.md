@@ -38,6 +38,15 @@ Inspect Foundation URL resource-value work, FileItem construction, SwiftUI body 
 - DirectoryWatcher already combines native directory events, a 200 ms debounce and volume-aware fingerprint polling (local/removable/non-local defaults). Compare FSEvents on target volumes before replacing the watcher.
 - Report machine, fixtures, cache condition and spread. Do not conceal threshold misses.
 
+## 2026-12-28 structural optimization pass
+
+- Drag payload selection is materialized once per view presentation and uses a path Set for O(1) row membership. Grid, List, Columns, Gallery and both Search layouts no longer rescan the complete selection from each row builder.
+- Cut-clipboard state is decoded once per encoded state/pasteboard generation into a cached path Set. Repeated row styling checks no longer split and linearly scan the serialized clipboard value.
+- Quick Look thumbnails remain as cached CGImages; the previous PNG encode followed by immediate NSImage decode has been removed. Cache limits remain bounded by count and estimated decoded image memory.
+- File metadata resource keys are stored as one static Set and unused creation-date metadata was removed from the browser's FileItem request.
+- Search table sorting and drag selection are captured once per table construction rather than recomputed from row closures.
+- Opt-in 50k-row microbenchmarks cover drag-selection and cut-state lookup. These are structural changes, not measured speed claims: run the documented three-pass benchmark suite on a known Mac, then profile Grid/List/Gallery and thumbnail decode in Instruments before setting timing budgets.
+
 ## Results
 
 | Revision | Mac/storage | macOS/Xcode | Scenario | Measurements/hot stacks | Result |

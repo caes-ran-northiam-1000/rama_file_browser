@@ -6,7 +6,7 @@ struct ThumbnailView: View {
     let item: FileItem
     var size: CGFloat = 40
 
-    @State private var thumbnailImage: NSImage?
+    @State private var thumbnailImage: CGImage?
 
     private var requestID: String {
         "\(item.url.standardizedFileURL.path)|\(item.size ?? -1)|\(item.modified?.timeIntervalSince1970 ?? 0)|\(size)"
@@ -15,7 +15,7 @@ struct ThumbnailView: View {
     var body: some View {
         Group {
             if let thumbnailImage {
-                Image(nsImage: thumbnailImage)
+                Image(decorative: thumbnailImage, scale: 1)
                     .resizable()
                     .scaledToFit()
                     .frame(width: size, height: size)
@@ -30,13 +30,13 @@ struct ThumbnailView: View {
             thumbnailImage = nil
             guard FeatureFlags.thumbnailsEnabled, !item.isDirectory else { return }
             let revision = "\(item.size ?? -1)|\(item.modified?.timeIntervalSince1970 ?? 0)"
-            let data = await ThumbnailService.thumbnailData(
+            let image = await ThumbnailService.thumbnailImage(
                 for: item.url,
                 size: CGSize(width: size, height: size),
                 cacheVersion: revision
             )
             guard !Task.isCancelled else { return }
-            thumbnailImage = data.flatMap(NSImage.init(data:))
+            thumbnailImage = image
         }
         .onDisappear {
             thumbnailImage = nil

@@ -88,6 +88,7 @@ struct SettingsView: View {
             settingsDetail(for: resolvedSection)
         }
         .navigationSplitViewStyle(.balanced)
+        .focusedValue(\.isTextInputFocused, true)
         .environment(\.rbwmFontFace, mainFontFace)
         .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
         .tint(Color.themeAccent)

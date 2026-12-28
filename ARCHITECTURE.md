@@ -24,6 +24,12 @@ RBWM is a native macOS SwiftUI application. XcodeGen's project.yml is authoritat
 
 The active browser window publishes a small WindowCommandAvailability snapshot alongside its WindowActions. It is derived from the tab's selection-set count, visible-item count and whether the current location is a real folder. Menu commands use this shared snapshot to disable selection-dependent actions, single-selection actions and paste destinations consistently. The snapshot reads observable tab state only and does not construct FileItem metadata during view rendering.
 
+## Drag and drop
+
+The SwiftUI `FileURLBatch` Transferable carries a de-duplicated multi-selection between RBWM surfaces. Every folder destination uses the shared `FileURLDropTarget` modifier, which validates source/destination relationships before submitting the operation, rejects descendants/self-drops, and exposes a destination highlight. Browser row/card previews show the dragged count. Same-folder drops are no-ops by design; Option-drag takes the safe duplicate/copy route, while ordinary drops use the existing same-volume move or verified cross-volume move path. Custom Favorites accept folders only, ignore duplicate pins, and reorder custom favorites when a pinned folder is dropped on another custom favorite.
+
+SwiftUI's URL proxy is not used as the full external multi-item contract. `NativeFileDragHandle` starts an AppKit `NSDraggingSession` with one `NSDraggingItem`/file-URL pasteboard writer per selected URL. The external operation mask is copy-only to keep drag-out non-destructive. This explicit handle is present in the browser's Grid/List/Columns/Gallery and Search results, plus sidebar folder rows; standard in-app multi-selection remains on the SwiftUI Transferable path.
+
 ## File operation scheduling
 
 Each browser window owns one FileOperationCenter. Requests from clipboard, drag/drop, context-menu and toolbar entry points enter the same FIFO queue, and one batch runs at a time for that window. The center exposes active progress plus queued task titles/count to the UI. Pause and cancellation are cooperative checkpoints between complete file operations; a copy, rename, archive or Trash primitive is not interrupted halfway through. Successful items remain completed if a later item fails or the user cancels. Reversible completed mutations register their identity-checked inverse with the focused window's native UndoManager.
@@ -81,6 +87,10 @@ The cancellable FolderSizeService walk counts logical bytes by file extension an
 ## Exact duplicate discovery
 
 DuplicateFileService first groups regular files by logical size, then streams SHA-256 over same-size candidates in 1 MiB chunks. It opens candidates with O_NOFOLLOW, verifies device/inode/size and modification/change timestamps around the read, skips symbolic links and packages, and de-duplicates hard links by device/inode. The scan is cancellable and capped at 100,000 examined regular files. The inspector sheet is read-only: it reports exact duplicate groups and additional duplicate logical bytes, and reveals paths in Finder without deleting or moving anything.
+
+## Search presentation and keyboard focus
+
+Search execution stays in `SearchService` and the observable, cancellable `SearchModel`; Inline and External are presentation choices, not separate search engines. Inline replaces the current browser content with the shared streaming Search panel and retains current-folder/recursive/Spotlight scope controls. External presents the same panel in a resizable Search window. The preference is stored under `rbwm.search.mode` in UserDefaults via AppStorage; legacy installs default to External. The toolbar, Options panel and Command–F entry point share the mode router. Editable fields publish focused-value state so file/navigation commands do not consume text-entry shortcuts; browser views own selection navigation, while Undo/Redo stay on the native UndoManager.
 
 ## Search history
 

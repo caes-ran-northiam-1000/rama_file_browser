@@ -28,6 +28,7 @@ final class SettingsStoreTests: XCTestCase {
         var changed = AppSettings()
         changed.cardSize = .large
         changed.showHidden = true
+        changed.searchMode = .inline
 
         let first = SettingsStore(store: PersistenceStore(directory: directory))
         try await first.update(changed)
@@ -36,6 +37,7 @@ final class SettingsStoreTests: XCTestCase {
         try await second.load()
         let reloaded = await second.settings
         XCTAssertEqual(reloaded, changed)
+        XCTAssertEqual(reloaded.searchMode, .inline)
     }
 
     func testLegacyTagAliasesAreIgnoredWhenLoadingSettings() async throws {

@@ -68,3 +68,16 @@ Plain text remains backward-compatible. Only ext:, -ext:, path:, and -path: are 
 ## D46 — Personal-use release assumption remains unchanged
 
 The current release stays ad-hoc signed and unnotarized for personal use. No Developer ID, notarization, sandbox or wider distribution scope is inferred by this implementation.
+
+
+## D47 — External file drag-out uses AppKit's native dragging session
+
+RBWM exposes a dedicated drag handle that creates one NSDraggingItem per selected file URL. This is intentionally separate from SwiftUI's in-app FileURLBatch so Finder and third-party targets receive the whole file list instead of only the Transferable URL proxy. External drags are copy-only; internal ordinary drops move through the safe operation queue, and Option-drops copy/duplicate.
+
+## D48 — Search execution is shared across Inline and External presentation
+
+Search Mode is a persisted presentation preference, not a separate search backend. Inline and External reuse SearchModel/SearchService; External remains the default for upgraded installations. Cmd-F, toolbar and Options-panel search entry points respect the preference.
+
+## D49 — File commands yield to active text entry
+
+Editable search, Quick Open, address and modal fields publish focus state. Global browser commands are disabled while those fields own focus; Return/Escape and arrow navigation are handled by the active browser/search surface. Filesystem mutations keep their durable undo descriptors; Favorites and pinned-item changes use state-checked native UndoManager inverses for the current session.

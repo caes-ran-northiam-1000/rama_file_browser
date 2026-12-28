@@ -158,6 +158,23 @@ struct ColumnsContentView: View {
             )
             .contentShape(Rectangle())
         }
+        .onKeyPress(.upArrow) { moveSelection(by: -1, in: columnItems, columnIndex: columnIndex) }
+        .onKeyPress(.downArrow) { moveSelection(by: 1, in: columnItems, columnIndex: columnIndex) }
+        .onKeyPress(.leftArrow) { moveToParentColumn(from: columnIndex) }
+        .onKeyPress(.rightArrow) {
+            guard item.isDirectory else { return .ignored }
+            selectAndNavigate(item, in: columnItems, columnIndex: columnIndex)
+            return .handled
+        }
+        .onKeyPress(.return) {
+            onOpen(item)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard !selection.isEmpty else { return .ignored }
+            resetColumns()
+            return .handled
+        }
         .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
@@ -231,6 +248,31 @@ struct ColumnsContentView: View {
             .padding(.horizontal, 8)
             .padding(.top, 8)
             .padding(.bottom, 3)
+    }
+
+    private func moveSelection(
+        by offset: Int,
+        in columnItems: [FileItem],
+        columnIndex: Int
+    ) -> KeyPress.Result {
+        guard let currentIndex = columnItems.firstIndex(where: { selectedURLs[columnIndex] == $0.url }) else {
+            return .ignored
+        }
+        let nextIndex = currentIndex + offset
+        guard columnItems.indices.contains(nextIndex) else { return .handled }
+        select(columnItems[nextIndex], in: columnItems, columnIndex: columnIndex)
+        return .handled
+    }
+
+    private func moveToParentColumn(from columnIndex: Int) -> KeyPress.Result {
+        guard columnIndex > 0,
+              let parentURL = selectedURLs[columnIndex - 1],
+              columns.indices.contains(columnIndex - 1),
+              let parent = columns[columnIndex - 1].first(where: { $0.url == parentURL }) else {
+            return .ignored
+        }
+        select(parent, in: columns[columnIndex - 1], columnIndex: columnIndex - 1)
+        return .handled
     }
 
     private func quickLookKeyPress(for item: FileItem) -> KeyPress.Result {

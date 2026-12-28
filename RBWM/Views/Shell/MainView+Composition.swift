@@ -380,10 +380,7 @@ extension MainView {
                 }
             },
             openSearch: {
-                openWindow(value: SearchWindow(
-                    root: folderURL(of: tab) ?? home,
-                    naturalLanguage: false
-                ))
+                openSearchForTab(tab, naturalLanguage: false)
             }
         )
     }

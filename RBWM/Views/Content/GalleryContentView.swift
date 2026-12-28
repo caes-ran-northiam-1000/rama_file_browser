@@ -141,10 +141,6 @@ struct GalleryContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
-            NativeFileDragHandle(urls: payload.urls)
-                .padding(10)
-        }
         .opacity(FileCutClipboard.contains(
             item.url,
             state: cutClipboardState,

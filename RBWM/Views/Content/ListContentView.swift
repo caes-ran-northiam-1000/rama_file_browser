@@ -42,7 +42,6 @@ struct ListContentView: View {
                         Image(systemName: "pin.fill")
                             .foregroundStyle(Color.textSecondary)
                     }
-                    NativeFileDragHandle(urls: payload.urls)
                 }
                 .opacity(FileCutClipboard.contains(
                     item.url,

@@ -52,25 +52,34 @@ struct ContentArea: View {
         let files: [FileItem]
     }
 
+    private func openSearchInsideFolder(_ folder: URL, query: String, searchContents: Bool) {
+        let nextModel = SearchModel(root: folder, query: query)
+        nextModel.scope = .recursive
+        nextModel.searchContents = searchContents
+        toolbarSearchModel = nextModel
+    }
+
+    @ViewBuilder
+    private func toolbarSearchView(_ model: SearchModel) -> some View {
+        SearchPanelView(
+            model: model,
+            browserTab: tab,
+            onDrop: { urls, folder in onDrop(urls, folder) },
+            onOpenFolder: { tab.navigate(to: .folder($0)) },
+            onSearchInsideFolder: { folder, query, searchContents in
+                openSearchInsideFolder(folder, query: query, searchContents: searchContents)
+            },
+            onClose: { toolbarSearchModel = nil }
+        )
+        .id(ObjectIdentifier(model))
+        .transition(.opacity)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if let toolbarSearchModel {
-                    SearchPanelView(
-                        model: toolbarSearchModel,
-                        browserTab: tab,
-                        onDrop: { urls, folder in onDrop(urls, folder) },
-                        onOpenFolder: { tab.navigate(to: .folder($0)) },
-                        onSearchInsideFolder: { folder, query, searchContents in
-                            let nextModel = SearchModel(root: folder, query: query)
-                            nextModel.scope = .recursive
-                            nextModel.searchContents = searchContents
-                            toolbarSearchModel = nextModel
-                        },
-                        onClose: { toolbarSearchModel = nil }
-                    )
-                    .id(ObjectIdentifier(toolbarSearchModel))
-                    .transition(.opacity)
+                    toolbarSearchView(toolbarSearchModel)
                 } else {
                     stateView
                         .environment(\.rbwmTextScale, contentTextScale)

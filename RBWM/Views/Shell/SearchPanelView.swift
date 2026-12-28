@@ -104,6 +104,9 @@ struct SearchPanelView: View {
     @AppStorage("rbwm.showHidden") private var showHidden = false
     @AppStorage("rbwm.clipboard.cutState") private var cutClipboardState = ""
     @AppStorage("rbwm.search.resultsLayout") private var resultsLayoutRaw = SearchResultLayout.list.rawValue
+    private var resultsLayout: SearchResultLayout {
+        SearchResultLayout(rawValue: resultsLayoutRaw) ?? .list
+    }
     @State private var sortOrder: SearchResultSort = .relevance
     @Environment(\.openWindow) private var openWindow
     @Environment(\.undoManager) private var undoManager
@@ -571,7 +574,7 @@ struct SearchPanelView: View {
         let dragSelection = FileDragSelection(
             selectedURLs: sortedResults.filter { model.selection.contains($0.id) }.map(\.url)
         )
-        Table(of: FileItem.self, selection: $model.selection) {
+        return Table(of: FileItem.self, selection: $model.selection) {
             TableColumn("Name") { item in
                 let payload = dragSelection.payload(for: item.url)
                 HStack(spacing: 6) {
@@ -581,7 +584,6 @@ struct SearchPanelView: View {
                         Circle().fill(color.swatch).frame(width: 7, height: 7)
                     }
                     Text(item.name).lineLimit(1)
-                    NativeFileDragHandle(urls: payload.urls)
                 }
                 .opacity(FileCutClipboard.contains(
                     item.url,
@@ -647,7 +649,7 @@ struct SearchPanelView: View {
     }
 
     private var resultsGrid: some View {
-        SearchResultsGrid(
+        return SearchResultsGrid(
             results: displayedResults,
             selection: $model.selection,
             pinnedPaths: pinnedPaths,

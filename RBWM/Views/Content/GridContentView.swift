@@ -250,10 +250,6 @@ struct GridContentView: View {
                 ForEach(items) { item in
                     let payload = dragSelection.payload(for: item.url)
                     card(item)
-                        .overlay(alignment: .topTrailing) {
-                            NativeFileDragHandle(urls: payload.urls)
-                                .padding(6)
-                        }
                         .opacity(FileCutClipboard.contains(
                             item.url,
                             state: cutClipboardState,

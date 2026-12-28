@@ -27,6 +27,7 @@ struct ListContentView: View {
     var body: some View {
         Table(displayItems, selection: $selection) {
             TableColumn("Name") { item in
+                let payload = dragPayload(for: item)
                 HStack(spacing: 7) {
                     SystemFileIcon(item: item, size: 16 * cardSize.scale)
                     if item.isDirectory, let color = folderColors.color(for: item.url) {
@@ -38,7 +39,7 @@ struct ListContentView: View {
                             .foregroundStyle(Color.textSecondary)
                     }
                 }
-                .draggable(dragPayload(for: item))
+                .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
                 .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
                     onDrop(urls, item.url)
                 }

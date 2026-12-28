@@ -214,6 +214,7 @@ struct GridContentView: View {
             }
             LazyVGrid(columns: columns, spacing: gridSpacing) {
                 ForEach(items) { item in
+                    let payload = dragPayload(for: item)
                     card(item)
                         .contentShape(Rectangle())
                         .id(item.id)
@@ -247,7 +248,7 @@ struct GridContentView: View {
                                 isPinned: pinnedPaths.contains(item.url.standardizedFileURL.path)
                             )
                         }
-                        .draggable(dragPayload(for: item))
+                        .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
                         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
                             onDrop(urls, item.url)
                         }

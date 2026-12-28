@@ -333,7 +333,10 @@ struct SidebarView: View {
         return Group {
             if let folderURL {
                 row
-                    .draggable(FileURLBatch(urls: [folderURL]))
+                    .draggable(
+                        FileURLBatch(urls: [folderURL]),
+                        preview: { FileDragPreview(urls: [folderURL]) }
+                    )
                     .rbwmFileDropTarget(
                         destination: folderURL,
                         validateDrop: { urls in

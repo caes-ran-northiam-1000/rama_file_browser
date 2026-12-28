@@ -82,7 +82,7 @@ private struct SearchResultCard<MenuContent: View>: View {
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityIdentifier("search.result.\(item.id)")
         .help("Click to select · Double-click to open")
-        .draggable(dragPayload)
+        .draggable(dragPayload, preview: { FileDragPreview(urls: dragPayload.urls) })
         .rbwmAnimate(isSelected, using: RBWMMotion.selection)
     }
 

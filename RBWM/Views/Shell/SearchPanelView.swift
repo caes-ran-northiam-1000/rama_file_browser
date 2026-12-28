@@ -549,6 +549,10 @@ struct SearchPanelView: View {
     private var resultsTable: some View {
         Table(of: FileItem.self, selection: $model.selection) {
             TableColumn("Name") { item in
+                let payload = FileURLBatch.dragPayload(
+                    for: item.url,
+                    selectedURLs: selectedItems.map(\.url)
+                )
                 HStack(spacing: 6) {
                     SystemFileIcon(item: item, size: 16)
                     if item.isDirectory,
@@ -557,10 +561,7 @@ struct SearchPanelView: View {
                     }
                     Text(item.name).lineLimit(1)
                 }
-                .draggable(FileURLBatch.dragPayload(
-                    for: item.url,
-                    selectedURLs: selectedItems.map(\.url)
-                ))
+                .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
                 .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory && onDrop != nil) { urls in
                     onDrop?(urls, item.url)
                 }

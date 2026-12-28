@@ -125,6 +125,7 @@ struct ColumnsContentView: View {
     private func columnRow(_ item: FileItem, columnIndex: Int, columnItems: [FileItem]) -> some View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
+        let payload = dragPayload(for: item)
         return Button {
             selectAndNavigate(item, in: columnItems, columnIndex: columnIndex)
         } label: {
@@ -158,7 +159,7 @@ struct ColumnsContentView: View {
         .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
-        .draggable(dragPayload(for: item))
+        .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
         }

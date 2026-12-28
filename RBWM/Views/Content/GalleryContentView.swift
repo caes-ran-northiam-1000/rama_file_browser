@@ -118,6 +118,10 @@ struct GalleryContentView: View {
     }
 
     private func previewArtwork(for item: FileItem) -> some View {
+        let payload = FileURLBatch.dragPayload(
+            for: item.url,
+            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
+        )
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.cardBackground)
@@ -132,10 +136,7 @@ struct GalleryContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("gallery.preview")
-        .draggable(FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
-        ))
+        .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
         }
@@ -186,6 +187,10 @@ struct GalleryContentView: View {
     // swiftlint:disable:next function_body_length
     private func filmstripItem(_ item: FileItem) -> some View {
         let isSelected = selection.contains(item.id)
+        let payload = FileURLBatch.dragPayload(
+            for: item.url,
+            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
+        )
         return Button {
             let update = BrowserSelection.applying(
                 itemID: item.id,
@@ -232,10 +237,7 @@ struct GalleryContentView: View {
         .accessibilityLabel(item.name)
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityIdentifier("gallery.item.\(item.id.hashValue)")
-        .draggable(FileURLBatch.dragPayload(
-            for: item.url,
-            selectedURLs: items.filter { selection.contains($0.id) }.map(\.url)
-        ))
+        .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
         }

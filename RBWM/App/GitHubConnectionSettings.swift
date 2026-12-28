@@ -43,8 +43,10 @@ struct GitHubConnectionSettings: View {
             }
 
             Text(
-                "Requests public_repo and read:user. The token is stored in this Mac's Keychain and powers HTTPS Git authentication plus My Repo's public-repository browsing, creation and metadata updates. " +
-                "Private-repository access and repository deletion are not included. Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; " +
+                "Requests public_repo and read:user. The token is stored in this Mac's Keychain and powers HTTPS Git authentication. " +
+                "My Repo uses it for public-repository browsing, creation and metadata updates. " +
+                "Private-repository access and repository deletion are not included. " +
+                "Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; " +
                 "revoke the OAuth grant in GitHub settings to invalidate it."
             )
             .font(.footnote)

@@ -344,21 +344,25 @@ actor GitHubRepositoryService {
             throw GitHubRepositoryAPIError.invalidResponse
         }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 403,
-               http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
-                throw GitHubRepositoryAPIError.rateLimited
-            }
-            let message = (try? JSONDecoder().decode(GitHubAPIErrorPayload.self, from: data).message)
-                ?? "The request could not be completed."
-            switch http.statusCode {
-            case 401: throw GitHubRepositoryAPIError.missingCredential
-            case 403: throw GitHubRepositoryAPIError.accessDenied
-            case 404: throw GitHubRepositoryAPIError.notFound
-            case 422: throw GitHubRepositoryAPIError.validation(message)
-            default: throw GitHubRepositoryAPIError.server(http.statusCode, message)
-            }
+            throw apiError(for: http, data: data)
         }
         return data
+    }
+
+    private func apiError(for response: HTTPURLResponse, data: Data) -> GitHubRepositoryAPIError {
+        if response.statusCode == 403,
+           response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
+            return .rateLimited
+        }
+        let message = (try? JSONDecoder().decode(GitHubAPIErrorPayload.self, from: data).message)
+            ?? "The request could not be completed."
+        switch response.statusCode {
+        case 401: return .missingCredential
+        case 403: return .accessDenied
+        case 404: return .notFound
+        case 422: return .validation(message)
+        default: return .server(response.statusCode, message)
+        }
     }
 }
 

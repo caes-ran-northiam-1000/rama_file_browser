@@ -196,7 +196,7 @@ struct SearchPanelView: View {
         .rbwmAppearance()
         .tint(Color.themeAccent)
         .navigationTitle(showsHeader ? "Search" : "")
-        .navigationSubtitle(showsHeader ? (model.isGlobal ? "This Mac" : displayName(model.root)) : "")
+        .navigationSubtitle(showsHeader ? (model.isGlobal ? "This Mac" : SearchPanelPathFormatter.displayName(for: model.root)) : "")
         .focusedValue(\.searchRootURL, model.root)
         .quickLookPreview($quickLookURL, in: visibleResults.map(\.url))
         .onReceive(NotificationCenter.default.publisher(for: .rbwmQuickLookSelected)) { notification in
@@ -299,7 +299,7 @@ struct SearchPanelView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
-                Text(model.isGlobal ? "Searching across this Mac" : "Searching in \(displayName(model.root))")
+                Text(model.isGlobal ? "Searching across this Mac" : "Searching in \(SearchPanelPathFormatter.displayName(for: model.root))")
                     .font(.system(size: 10))
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
@@ -447,7 +447,7 @@ struct SearchPanelView: View {
     }
 
     private var prompt: String {
-        model.isGlobal ? "Search this Mac" : "Search in \(displayName(model.root))"
+        model.isGlobal ? "Search this Mac" : "Search in \(SearchPanelPathFormatter.displayName(for: model.root))"
     }
 
     private var statusText: String {
@@ -587,7 +587,7 @@ struct SearchPanelView: View {
                     systemImage: "magnifyingglass",
                     description: Text(model.isGlobal
                                       ? "Type to search this Mac."
-                                      : "Type to search \(displayName(model.root)) and its subfolders.")
+                                      : "Type to search \(SearchPanelPathFormatter.displayName(for: model.root)) and its subfolders.")
                 )
             case .searching:
                 VStack(spacing: 8) {
@@ -700,10 +700,6 @@ private extension SearchPanelView {
         guard displayedResults.indices.contains(nextIndex) else { return .handled }
         model.selection = [displayedResults[nextIndex].id]
         return .handled
-    }
-
-    func displayName(_ url: URL) -> String {
-        url.path == "/" ? "Computer" : url.lastPathComponent
     }
 
     func refreshPinnedItems() async {

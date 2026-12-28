@@ -13,7 +13,7 @@ final class ShortcutRegistryTests: XCTestCase {
         for shortcut in ShortcutRegistry.all {
             XCTAssertFalse(shortcut.action.isEmpty)
             XCTAssertTrue(
-                shortcut.key.count == 1 || ["space", "return", "delete", "up", "down", "tab"].contains(shortcut.key),
+                shortcut.key.count == 1 || ["space", "return", "delete", "up", "down", "tab", "f2"].contains(shortcut.key),
                 "Unexpected key name: \(shortcut.key)"
             )
         }
@@ -44,6 +44,12 @@ final class ShortcutRegistryTests: XCTestCase {
         XCTAssertTrue(ShortcutRegistry.all.contains {
             $0.combination == "command+4"
         })
+    }
+
+    func testRenameUsesF2WithoutTakingReturnFromOpen() {
+        XCTAssertEqual(ShortcutRegistry.rename.combination, "f2")
+        XCTAssertEqual(ShortcutRegistry.rename.displayCombination, "F2")
+        XCTAssertEqual(ShortcutRegistry.openSelected.combination, "command+o")
     }
 
     func testOpenSelectedUsesCommandOAndFolderPickerIsDistinct() {

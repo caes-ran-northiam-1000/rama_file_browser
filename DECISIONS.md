@@ -80,4 +80,4 @@ Search Mode is a persisted presentation preference, not a separate search backen
 
 ## D49 — File commands yield to active text entry
 
-Editable search, Quick Open, address and modal fields publish focus state. Global browser commands are disabled while those fields own focus; Return/Escape and arrow navigation are handled by the active browser/search surface. Filesystem mutations keep their durable undo descriptors; Favorites and pinned-item changes use state-checked native UndoManager inverses for the current session.
+Editable search, Quick Open, address and modal fields publish focus state. Global browser commands are disabled while those fields own focus; Return opens the focused item, F2 renames it, and Escape/arrow navigation are handled by the active browser/search surface. Filesystem mutations keep their durable undo descriptors; Favorites and pinned-item changes use state-checked native UndoManager inverses for the current session.

@@ -20,6 +20,7 @@ struct AppShortcut: Hashable, Sendable {
         let label: String
         switch key {
         case "space": label = "Space"
+        case "f2": label = "F2"
         case "return": label = "↩"
         case "delete": label = "⌫"
         case "up": label = "↑"
@@ -35,6 +36,7 @@ struct AppShortcut: Hashable, Sendable {
     var keyEquivalent: KeyEquivalent {
         switch key {
         case "space": .space
+        case "f2": KeyEquivalent(Character("\u{F705}"))
         case "return": .return
         case "delete": .delete
         case "up": .upArrow
@@ -108,7 +110,7 @@ enum ShortcutRegistry {
     static let duplicate = AppShortcut(action: "Duplicate", key: "d", modifiers: [.command])
     static let moveToBin = AppShortcut(action: "Move to Bin", key: "delete", modifiers: [.command])
     static let emptyTrash = AppShortcut(action: "Empty Trash", key: "delete", modifiers: [.command, .shift])
-    static let rename = AppShortcut(action: "Rename", key: "return", modifiers: [])
+    static let rename = AppShortcut(action: "Rename", key: "f2", modifiers: [])
     static let selectAll = AppShortcut(action: "Select All", key: "a", modifiers: [.command])
     static let undo = AppShortcut(action: "Undo", key: "z", modifiers: [.command])
     static let redo = AppShortcut(action: "Redo", key: "z", modifiers: [.command, .shift])

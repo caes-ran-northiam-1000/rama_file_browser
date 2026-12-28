@@ -88,6 +88,11 @@ struct GalleryContentView: View {
         }
         .onKeyPress(.leftArrow) { moveSelection(by: -1) }
         .onKeyPress(.rightArrow) { moveSelection(by: 1) }
+        .onKeyPress(.escape) {
+            guard !selection.isEmpty else { return .ignored }
+            selection.removeAll()
+            return .handled
+        }
         .onKeyPress(.space) {
             guard let selectedItem else { return .ignored }
             quickLookURL = selectedItem.url

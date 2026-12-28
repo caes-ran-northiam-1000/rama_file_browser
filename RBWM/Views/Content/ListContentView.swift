@@ -106,6 +106,11 @@ struct ListContentView: View {
                   displayItems.contains(where: { $0.url == request.url }) else { return }
             quickLookURL = request.url
         }
+        .onKeyPress(.escape) {
+            guard !selection.isEmpty else { return .ignored }
+            selection.removeAll()
+            return .handled
+        }
         .onKeyPress(.space) {
             guard !selection.isEmpty else { return .ignored }
             if let selectedID = selection.first, let selectedItem = displayItems.first(where: { $0.id == selectedID }) {

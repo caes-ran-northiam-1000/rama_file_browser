@@ -355,14 +355,24 @@ struct GitMyRepositoriesPanel: View {
         loadError = nil
         defer { finishRefresh(generation: requestGeneration) }
 
+        let hasConnection: Bool
         do {
-            let hasConnection = try GitHubCredentialStore.currentConnection() != nil
+            hasConnection = try GitHubCredentialStore.currentConnection() != nil
+        } catch {
             guard isCurrentRefresh(requestGeneration) else { return }
-            guard hasConnection else {
-                clearAccountState()
-                return
-            }
-            isConnected = true
+            clearAccountState()
+            loadError = error.localizedDescription
+            return
+        }
+
+        guard isCurrentRefresh(requestGeneration) else { return }
+        guard hasConnection else {
+            clearAccountState()
+            return
+        }
+        isConnected = true
+
+        do {
             try await loadAccountAndRepositories(generation: requestGeneration)
         } catch {
             guard isCurrentRefresh(requestGeneration) else { return }
@@ -383,14 +393,12 @@ struct GitMyRepositoriesPanel: View {
     @MainActor
     private func applyRefreshError(_ error: Error) {
         loadError = error.localizedDescription
-        guard let apiError = error as? GitHubRepositoryAPIError else {
-            clearAccountState()
-            return
-        }
+        guard let apiError = error as? GitHubRepositoryAPIError else { return }
         switch apiError {
         case .missingCredential, .authenticationFailed:
             clearAccountState()
         default:
+            // Keep the last successful account snapshot visible after network or server failures.
             break
         }
     }

@@ -116,10 +116,6 @@ struct BrowserTabSwitcher: View {
         .padding(14)
         .frame(width: 390)
         .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
-        }
     }
 
     private func tabCard(_ tab: TabModel, index: Int) -> some View {

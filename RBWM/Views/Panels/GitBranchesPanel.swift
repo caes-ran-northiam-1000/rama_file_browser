@@ -19,7 +19,6 @@ struct GitBranchesPanel: View {
     @State private var activeSheet: BranchSheet?
     @State private var pendingDelete: GitBranch?
     @State private var pendingRemoteDelete: GitBranch?
-    @State private var expandedComparisonIDs: Set<String> = []
     @State private var comparisonsByBranch: [String: [GitBranchComparison]] = [:]
     @State private var comparisonErrors: [String: String] = [:]
     @State private var loadingComparisonIDs: Set<String> = []
@@ -39,6 +38,11 @@ struct GitBranchesPanel: View {
 
     private var remoteBranches: [GitBranch] {
         branches.filter(\.isRemote).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var localBranchComparisonKey: [String] {
+        [status.root.standardizedFileURL.path, gitOverridePath ?? ""]
+            + localBranches.flatMap { [$0.id, $0.objectID] }
     }
 
     private var hasWorkingChanges: Bool { !status.entries.isEmpty }
@@ -124,6 +128,9 @@ struct GitBranchesPanel: View {
         }
         .task(id: status.root.standardizedFileURL.path) {
             await refreshWorktrees()
+        }
+        .task(id: localBranchComparisonKey) {
+            await loadLocalBranchComparisons()
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -534,64 +541,49 @@ struct GitBranchesPanel: View {
 
     private func localBranchComparisons(_ branch: GitBranch) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button {
-                toggleLocalBranchComparisons(for: branch)
-            } label: {
-                Label(
-                    expandedComparisonIDs.contains(branch.id)
-                        ? "Hide local branch comparisons"
-                        : "Compare with local branches",
-                    systemImage: expandedComparisonIDs.contains(branch.id) ? "chevron.up" : "chevron.down"
-                )
-                .font(.caption2)
-            }
-            .buttonStyle(.borderless)
-
-            if expandedComparisonIDs.contains(branch.id) {
-                if loadingComparisonIDs.contains(branch.id) {
-                    ProgressView("Comparing branches…")
-                        .controlSize(.small)
-                        .font(.caption2)
-                } else if let error = comparisonErrors[branch.id] {
-                    Text(error)
-                        .font(.caption2)
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
-                } else if let comparisons = comparisonsByBranch[branch.id], comparisons.isEmpty {
-                    Text("No other local branches to compare.")
-                        .font(.caption2)
-                        .foregroundStyle(Color.textSecondary)
-                } else {
-                    ForEach(comparisonsByBranch[branch.id] ?? []) { comparison in
-                        HStack(spacing: 6) {
-                            Text("vs \(comparison.branchName)")
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 2)
-                            Text("↑\(comparison.ahead) ahead · ↓\(comparison.behind) behind")
-                                .monospacedDigit()
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(Color.textSecondary)
+            if loadingComparisonIDs.contains(branch.id) {
+                ProgressView("Comparing branches…")
+                    .controlSize(.small)
+                    .font(.caption2)
+            } else if let error = comparisonErrors[branch.id] {
+                Text(error)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            } else if let comparisons = comparisonsByBranch[branch.id], comparisons.isEmpty {
+                Text("No other local branches to compare.")
+                    .font(.caption2)
+                    .foregroundStyle(Color.textSecondary)
+            } else {
+                ForEach(comparisonsByBranch[branch.id] ?? []) { comparison in
+                    HStack(spacing: 6) {
+                        Text("vs \(comparison.branchName)")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 2)
+                        Text("↑\(comparison.ahead) ahead · ↓\(comparison.behind) behind")
+                            .monospacedDigit()
                     }
+                    .font(.caption2)
+                    .foregroundStyle(Color.textSecondary)
                 }
             }
         }
         .padding(.leading, 20)
     }
 
-    private func toggleLocalBranchComparisons(for branch: GitBranch) {
-        if expandedComparisonIDs.remove(branch.id) != nil { return }
-        expandedComparisonIDs.insert(branch.id)
-        comparisonErrors[branch.id] = nil
-        guard !loadingComparisonIDs.contains(branch.id) else { return }
+    private func loadLocalBranchComparisons() async {
+        let requestKey = localBranchComparisonKey
+        let branchesToCompare = localBranches
+        comparisonsByBranch = [:]
+        comparisonErrors = [:]
+        loadingComparisonIDs = Set(branchesToCompare.map(\.id))
 
-        loadingComparisonIDs.insert(branch.id)
-        let otherBranches = localBranches.filter { $0.id != branch.id }
-        Task {
+        for branch in branchesToCompare {
+            var comparisons: [GitBranchComparison] = []
             do {
-                var comparisons: [GitBranchComparison] = []
-                for other in otherBranches {
+                for other in branchesToCompare where other.id != branch.id {
+                    try Task.checkCancellation()
                     comparisons.append(
                         try await service.compareBranch(
                             branch,
@@ -601,10 +593,15 @@ struct GitBranchesPanel: View {
                         )
                     )
                 }
+                guard !Task.isCancelled, localBranchComparisonKey == requestKey else { return }
                 comparisonsByBranch[branch.id] = comparisons
+            } catch is CancellationError {
+                return
             } catch {
+                guard localBranchComparisonKey == requestKey else { return }
                 comparisonErrors[branch.id] = error.localizedDescription
             }
+            guard localBranchComparisonKey == requestKey else { return }
             loadingComparisonIDs.remove(branch.id)
         }
     }

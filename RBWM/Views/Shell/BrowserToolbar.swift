@@ -17,6 +17,8 @@ struct BrowserToolbar: View {
     @State private var addressText = ""
     @State private var isEditingAddress = false
     @State private var addressError = false
+    @State private var didCopyAddress = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
     @FocusState private var addressFocused: Bool
 
     var body: some View {
@@ -26,8 +28,12 @@ struct BrowserToolbar: View {
                 navigationPill
                 if window.showPathBar {
                     addressBar
-                        .frame(width: addressBarWidth(for: geometry.size.width))
+                        .frame(width: addressBarWidth(for: geometry.size.width, address: displayAddress))
                         .transition(.opacity.combined(with: .move(edge: .leading)))
+                        .rbwmAnimate(
+                            addressBarWidth(for: geometry.size.width, address: displayAddress),
+                            using: RBWMMotion.panel
+                        )
                 }
                 tabSwitcher
                     .frame(width: tabSwitcherWidth(for: geometry.size.width))
@@ -112,8 +118,20 @@ struct BrowserToolbar: View {
         }
     }
 
-    private func addressBarWidth(for width: CGFloat) -> CGFloat {
-        min(420, max(180, width * 0.28))
+    private func addressBarWidth(for width: CGFloat, address: String) -> CGFloat {
+        let baseWidth = min(420, max(180, width * 0.28))
+        let fixedToolbarWidth = gitStatus == nil ? CGFloat(160) : 290
+        let availableWidth = max(
+            baseWidth,
+            width - 24 - 40 - 36 - 70 - tabSwitcherWidth(for: width) - fixedToolbarWidth - 4
+        )
+        let measuredAddressWidth = (address as NSString).size(
+            withAttributes: [.font: NSFont.systemFont(ofSize: 13)]
+        ).width
+        let copyButtonWidth: CGFloat = didCopyAddress ? 76 : 70
+        let requiredWidth = measuredAddressWidth + copyButtonWidth + 58
+        guard requiredWidth > baseWidth else { return baseWidth }
+        return min(560, availableWidth, requiredWidth)
     }
 
     private func tabSwitcherWidth(for width: CGFloat) -> CGFloat {
@@ -187,17 +205,19 @@ struct BrowserToolbar: View {
             .frame(maxWidth: .infinity)
             .rbwmAnimate(isEditingAddress, using: RBWMMotion.disclosure)
             Button(action: copyAddress) {
-                bundledIcon("copy")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 14, height: 14)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Rectangle())
+                Label(didCopyAddress ? "Copied" : "Copy path", systemImage: didCopyAddress ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 10, weight: .medium))
+                    .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, 8)
+                    .frame(height: 26)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Copy address")
-            .help("Copy address")
+            .rbwmAnimate(didCopyAddress, using: RBWMMotion.feedback)
+            .accessibilityLabel(didCopyAddress ? "Path copied" : "Copy path")
+            .accessibilityIdentifier("address.copy")
+            .help(didCopyAddress ? "Path copied" : "Copy path")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -233,7 +253,21 @@ struct BrowserToolbar: View {
             : displayAddress
         guard !value.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
+        guard NSPasteboard.general.setString(value, forType: .string) else { return }
+        withAnimation(RBWMMotion.feedback) {
+            didCopyAddress = true
+        }
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(1.4))
+            } catch {
+                return
+            }
+            withAnimation(RBWMMotion.feedback) {
+                didCopyAddress = false
+            }
+        }
     }
 
     private func bundledIcon(_ name: String) -> Image {

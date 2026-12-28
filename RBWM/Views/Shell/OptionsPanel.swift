@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// Options panel for Rama File Browser.
-/// A clean, modern squircle panel: frosted material, hairline border,
-/// soft shadow, and full-width rows with hover highlight.
+/// A rounded panel with a unified surface and full-width rows.
 struct OptionsPanel: View {
     @Binding var isShowing: Bool
     @Bindable var window: WindowModel
@@ -24,11 +23,9 @@ struct OptionsPanel: View {
     // MARK: - Layout constants
 
     private let panelWidth: CGFloat = 400
-    private let panelRadius: CGFloat = 18   // outer squircle
 
     private var panelShape: RoundedRectangle {
-        // `.continuous` is what gives the Apple "squircle" curve.
-        RoundedRectangle(cornerRadius: panelRadius, style: .continuous)
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
     }
 
     // MARK: - Helpers
@@ -199,7 +196,6 @@ struct OptionsPanel: View {
         }
         .frame(width: panelWidth, height: 590)
         .background(Color.cardBackground, in: panelShape)
-        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
         .clipShape(panelShape)
         .shadow(color: .black.opacity(0.24), radius: 22, x: 0, y: 9)
         .accessibilityIdentifier("options.panel")
@@ -285,11 +281,6 @@ struct OptionsPanel: View {
             }
             content()
                 .padding(7)
-                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.045), lineWidth: 1)
-                }
         }
     }
 

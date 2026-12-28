@@ -165,8 +165,6 @@ struct SearchPanelView: View {
         .frame(height: 34)
     }
 
-
-
     var body: some View {
         VStack(spacing: 0) {
             if showsHeader {
@@ -433,12 +431,6 @@ struct SearchPanelView: View {
         .help("Reopen a recent search")
     }
 
-
-
-
-
-
-
     private var prompt: String {
         model.isGlobal ? "Search this Mac" : "Search in \(displayName(model.root))"
     }
@@ -677,7 +669,6 @@ struct SearchPanelView: View {
             }
         }
     }
-
 
 }
 

@@ -15,7 +15,7 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut(ShortcutRegistry.newWindow.keyEquivalent, modifiers: ShortcutRegistry.newWindow.eventModifiers)
-            Button("Open…") { windowActions?.openFolder() }
+            Button("Open Folder…") { windowActions?.openFolder() }
                 .keyboardShortcut(ShortcutRegistry.open.keyEquivalent, modifiers: ShortcutRegistry.open.eventModifiers)
                 .disabled(windowActions == nil || isTextInputFocused == true)
             Button("Open Selected") { windowActions?.perform(.openSelected) }

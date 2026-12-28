@@ -58,6 +58,26 @@ final class SidebarStoreTests: XCTestCase {
         XCTAssertTrue(remainingFavorites.isEmpty)
     }
 
+    func testFavoriteBookmarksTrackRenamedFolderPaths() async throws {
+        let store = SidebarStore(store: PersistenceStore(directory: directory))
+        let original = directory.appendingPathComponent("original", isDirectory: true)
+        let moved = directory.appendingPathComponent("moved", isDirectory: true)
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: false)
+
+        let didAdd = try await store.add(original)
+        try FileManager.default.moveItem(at: original, to: moved)
+        let resolved = await store.urls()
+        let duplicateAdd = try await store.add(moved)
+        let didRemove = try await store.remove(moved)
+        let remaining = await store.urls()
+
+        XCTAssertTrue(didAdd)
+        XCTAssertTrue(resolved.contains(moved))
+        XCTAssertFalse(duplicateAdd)
+        XCTAssertTrue(didRemove)
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
     func testFilesCannotBeAddedToFavorites() async throws {
         let store = SidebarStore(store: PersistenceStore(directory: directory))
         try await store.load()

@@ -34,8 +34,12 @@ struct BatchRenameSheet: View {
                 Toggle("Append sequential numbers", isOn: $options.addSequence)
                 if options.addSequence {
                     HStack {
-                        TextField("Start", value: $options.sequenceStart, format: .number).frame(width: 100).rbwmTextInputShortcutScope()
-                        TextField("Digits", value: $options.sequenceDigits, format: .number).frame(width: 100).rbwmTextInputShortcutScope()
+                        TextField("Start", value: $options.sequenceStart, format: .number)
+                            .rbwmTextInputShortcutScope()
+                            .frame(width: 100)
+                        TextField("Digits", value: $options.sequenceDigits, format: .number)
+                            .rbwmTextInputShortcutScope()
+                            .frame(width: 100)
                     }
                 }
             }

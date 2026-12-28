@@ -99,11 +99,15 @@ struct SidebarView: View {
                     sectionHeader("Favorites", expanded: $favoritesExpanded)
                         .rbwmFileDropTarget(
                             validateDrop: { urls in
-                                urls.allSatisfy { url in
+                                let onlyFolders = urls.allSatisfy { url in
                                     var isDirectory: ObjCBool = false
                                     return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
                                         && isDirectory.boolValue
                                 }
+                                if !onlyFolders {
+                                    favoriteMessage = SidebarStoreError.foldersOnly.localizedDescription
+                                }
+                                return onlyFolders
                             },
                             onDrop: { urls in
                                 Task { await addFavorites(urls) }

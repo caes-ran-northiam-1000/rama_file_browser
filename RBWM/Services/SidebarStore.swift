@@ -26,7 +26,10 @@ actor SidebarStore {
             hasLoaded = true
             return
         }
-        favorites = result.value.favorites.filter { Self.resolve($0) != nil }
+        favorites = result.value.favorites.compactMap { ref in
+            guard let resolved = Self.resolve(ref) else { return nil }
+            return resolved.refreshed ?? ref
+        }
         hasLoaded = true
         try await save()
     }
@@ -43,7 +46,7 @@ actor SidebarStore {
             throw SidebarStoreError.foldersOnly
         }
         let path = folder.standardizedFileURL.path
-        guard !favorites.contains(where: { $0.lastKnownPath == path }) else { return false }
+        guard !favorites.contains(where: { Self.matches($0, folder) }) else { return false }
         favorites.append(try RecentsStore.makeRef(for: folder))
         try await save()
         return true
@@ -54,7 +57,7 @@ actor SidebarStore {
         try await load()
         let path = folder.standardizedFileURL.path
         let previousCount = favorites.count
-        favorites.removeAll { $0.lastKnownPath == path }
+        favorites.removeAll { Self.matches($0, folder) }
         guard favorites.count != previousCount else { return false }
         try await save()
         return true
@@ -65,8 +68,8 @@ actor SidebarStore {
         let sourcePath = source.standardizedFileURL.path
         let destinationPath = destination.standardizedFileURL.path
         guard sourcePath != destinationPath,
-              let sourceIndex = favorites.firstIndex(where: { $0.lastKnownPath == sourcePath }),
-              let destinationIndex = favorites.firstIndex(where: { $0.lastKnownPath == destinationPath }) else { return }
+              let sourceIndex = favorites.firstIndex(where: { Self.matches($0, source) }),
+              let destinationIndex = favorites.firstIndex(where: { Self.matches($0, destination) }) else { return }
         let item = favorites.remove(at: sourceIndex)
         let adjustedIndex = sourceIndex < destinationIndex ? destinationIndex - 1 : destinationIndex
         favorites.insert(item, at: adjustedIndex)
@@ -76,6 +79,12 @@ actor SidebarStore {
     private func save() async throws {
         try await store.save(SidebarData(favorites: favorites), to: Self.fileName)
         NotificationCenter.default.post(name: .rbwmStoreSidebarFavoritesChanged, object: nil)
+    }
+
+    private static func matches(_ ref: FileRef, _ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        return ref.lastKnownPath == path
+            || resolve(ref)?.url.standardizedFileURL.path == path
     }
 
     private static func resolve(_ ref: FileRef) -> (url: URL, refreshed: FileRef?)? {

@@ -6,7 +6,7 @@ struct FileItemGridCard: View {
     var isSelected = false
     var isPinned = false
     var showIconPreview = false
-    var folderColor: FolderColor? = nil
+    var folderColor: FolderColor?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -78,6 +78,8 @@ struct FileItemGridCard: View {
                 )
         }
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .rbwmAnimate(isSelected, using: RBWMMotion.selection)
+        .rbwmSurfaceMotion()
     }
 
     @ViewBuilder

@@ -4,6 +4,8 @@ import SwiftUI
 /// Repository status and conservative Git actions. Discard never invokes `git clean`.
 struct GitPanel: View {
     let folderURL: URL?
+    var isStandalone = false
+    var onOpenStandalone: (() -> Void)?
 
     @State private var status: GitStatus?
     @State private var branches: [GitBranch] = []
@@ -27,23 +29,13 @@ struct GitPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Git").font(.headline)
-                Spacer()
-                Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Refresh Git status")
-                    .disabled(isBusy)
-            }
-            Picker("Git panel section", selection: $selectedSection) {
-                Text("Changes").tag(GitPanelSection.changes)
-                Text("Branches").tag(GitPanelSection.branches)
-                Text("History").tag(GitPanelSection.history)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("git.panel.section")
-            if let status {
+        VStack(alignment: .leading, spacing: isStandalone ? 16 : 10) {
+            gitHeader
+            sectionPicker
+            if selectedSection == .myRepo {
+                GitMyRepositoriesPanel()
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if let status {
                 if selectedSection == .branches {
                     GitBranchesPanel(
                         status: status,
@@ -349,7 +341,9 @@ struct GitPanel: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(isStandalone ? 22 : 12)
+        .frame(minWidth: isStandalone ? 900 : nil, minHeight: isStandalone ? 680 : nil)
+        .background(isStandalone ? Color.canvasBackground : Color.sidePanelBackground)
         .rbwmAnimate(selectedDiffRequest?.id ?? "", using: RBWMMotion.disclosure)
         .confirmationDialog(
             "Discard unstaged changes to \(pendingTrackedDiscard?.path ?? "this file")?",
@@ -417,6 +411,68 @@ struct GitPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: .rbwmGitHubConnectionChanged)) { _ in
             refreshGitHubConnection()
         }
+    }
+
+    private var gitHeader: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: isStandalone ? 22 : 15, weight: .semibold))
+                .foregroundStyle(Color.themeAccent)
+                .frame(width: isStandalone ? 46 : 32, height: isStandalone ? 46 : 32)
+                .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isStandalone ? "Git Workspace" : "Git")
+                    .font(isStandalone ? .title2.weight(.bold) : .headline)
+                if let status {
+                    Text(status.root.path)
+                        .font(.system(size: isStandalone ? 11 : 9))
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                } else {
+                    Text("Repository changes, branches, history and GitHub")
+                        .font(.system(size: isStandalone ? 11 : 9))
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            Spacer(minLength: 6)
+            if !isStandalone, let onOpenStandalone {
+                Button(action: onOpenStandalone) {
+                    Image(systemName: "macwindow")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 30, height: 28)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("Open Git in a standalone window")
+                .help("Open full Git workspace")
+            }
+            Button {
+                Task { await refresh() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 30, height: 28)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("Refresh Git status")
+            .disabled(isBusy)
+        }
+        .padding(.bottom, isStandalone ? 2 : 0)
+        .rbwmSurfaceMotion()
+    }
+
+    private var sectionPicker: some View {
+        Picker("Git workspace section", selection: $selectedSection) {
+            Text("Changes").tag(GitPanelSection.changes)
+            Text("Branches").tag(GitPanelSection.branches)
+            Text("History").tag(GitPanelSection.history)
+            Text("My Repo").tag(GitPanelSection.myRepo)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("git.panel.section")
+        .rbwmAnimate(selectedSection, using: RBWMMotion.disclosure)
     }
 
     private func showDiff(for entry: GitEntry, in root: URL) {
@@ -495,10 +551,11 @@ struct GitPanel: View {
     }
 }
 
-private enum GitPanelSection: Hashable {
+private enum GitPanelSection: String, Hashable {
     case changes
     case branches
     case history
+    case myRepo
 }
 
 private struct GitFileDiffRequest: Identifiable {

@@ -14,8 +14,8 @@ struct GitHubConnectionSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("GitHub HTTPS remotes")
-                .font(.headline)
+            Label("GitHub Device Flow", systemImage: "person.crop.circle")
+                .font(.system(size: 13, weight: .semibold))
 
             if let connection {
                 HStack {
@@ -27,21 +27,24 @@ struct GitHubConnectionSettings: View {
                         .foregroundStyle(Color.textPrimary)
                     Spacer()
                     Button("Disconnect", role: .destructive, action: disconnect)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                         .disabled(isConnecting)
                 }
                 if connection.accountLogin == nil {
                     Button("Reconnect to identify account", action: connect)
+                        .buttonStyle(.bordered)
                         .disabled(isConnecting)
                 }
             } else {
                 Button("Connect GitHub", action: connect)
+                    .buttonStyle(.borderedProminent)
                     .disabled(isConnecting)
             }
 
             Text(
-                "Requests public_repo access and read:user to display the authenticated account login. " +
-                "The token is stored in this Mac's Keychain and is used only for GitHub HTTPS pull and push. " +
-                "Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; " +
+                "Requests public_repo and read:user. The token is stored in this Mac's Keychain and powers HTTPS Git authentication plus My Repo's public-repository browsing, creation and metadata updates. " +
+                "Private-repository access and repository deletion are not included. Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; " +
                 "revoke the OAuth grant in GitHub settings to invalidate it."
             )
             .font(.footnote)
@@ -65,7 +68,7 @@ struct GitHubConnectionSettings: View {
                     }
                 }
                 .padding(10)
-                .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             if isConnecting {
@@ -80,6 +83,7 @@ struct GitHubConnectionSettings: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .rbwmAnimate(isConnecting, using: RBWMMotion.disclosure)
         .onAppear(perform: loadConnection)
     }
 

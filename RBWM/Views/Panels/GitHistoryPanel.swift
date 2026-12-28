@@ -79,6 +79,7 @@ struct GitHistoryPanel: View {
                 .contentShape(RoundedRectangle(cornerRadius: 12))
               }
               .buttonStyle(.plain)
+              .rbwmSurfaceMotion()
               .accessibilityLabel("Show commit \(commit.shortHash): \(commit.subject)")
             }
             if hasMore {

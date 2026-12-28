@@ -20,6 +20,7 @@ struct GitBranchesPanel: View {
     @State private var pendingDelete: GitBranch?
     @State private var pendingRemoteDelete: GitBranch?
     @State private var comparisonsByBranch: [String: [GitBranchComparison]] = [:]
+    @State private var expandedComparisonIDs = Set<String>()
     @State private var comparisonErrors: [String: String] = [:]
     @State private var loadingComparisonIDs: Set<String> = []
     @State private var worktrees: [GitWorktree] = []
@@ -128,9 +129,6 @@ struct GitBranchesPanel: View {
         }
         .task(id: status.root.standardizedFileURL.path) {
             await refreshWorktrees()
-        }
-        .task(id: localBranchComparisonKey) {
-            await loadLocalBranchComparisons()
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -480,7 +478,7 @@ struct GitBranchesPanel: View {
             branchCardHeading(branch)
             if !branch.subject.isEmpty { branchSubject(branch) }
             branchTrackingSummary(branch)
-            localBranchComparisons(branch)
+            comparisonDisclosure(branch)
             branchCardControls(branch)
         }
         .padding(10)
@@ -495,6 +493,28 @@ struct GitBranchesPanel: View {
                     .stroke(Color.themeAccent.opacity(0.45), lineWidth: 1)
             }
         }
+        .rbwmSurfaceMotion()
+    }
+
+    private func comparisonDisclosure(_ branch: GitBranch) -> some View {
+        DisclosureGroup(isExpanded: Binding(
+            get: { expandedComparisonIDs.contains(branch.id) },
+            set: { expanded in
+                if expanded {
+                    expandedComparisonIDs.insert(branch.id)
+                    Task { await loadLocalBranchComparisons(for: branch) }
+                } else {
+                    expandedComparisonIDs.remove(branch.id)
+                }
+            }
+        )) {
+            localBranchComparisons(branch)
+        } label: {
+            Label("Compare with local branches", systemImage: "arrow.left.arrow.right")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Color.textSecondary)
+        }
+        .tint(Color.themeAccent)
     }
 
     private func branchCardHeading(_ branch: GitBranch) -> some View {
@@ -572,37 +592,33 @@ struct GitBranchesPanel: View {
         .padding(.leading, 20)
     }
 
-    private func loadLocalBranchComparisons() async {
+    private func loadLocalBranchComparisons(for branch: GitBranch) async {
+        guard expandedComparisonIDs.contains(branch.id),
+              loadingComparisonIDs.insert(branch.id).inserted else { return }
         let requestKey = localBranchComparisonKey
-        let branchesToCompare = localBranches
-        comparisonsByBranch = [:]
-        comparisonErrors = [:]
-        loadingComparisonIDs = Set(branchesToCompare.map(\.id))
-
-        for branch in branchesToCompare {
+        defer { loadingComparisonIDs.remove(branch.id) }
+        do {
             var comparisons: [GitBranchComparison] = []
-            do {
-                for other in branchesToCompare where other.id != branch.id {
-                    try Task.checkCancellation()
-                    comparisons.append(
-                        try await service.compareBranch(
-                            branch,
-                            to: other,
-                            in: status.root,
-                            overridePath: gitOverridePath
-                        )
-                    )
-                }
-                guard !Task.isCancelled, localBranchComparisonKey == requestKey else { return }
-                comparisonsByBranch[branch.id] = comparisons
-            } catch is CancellationError {
-                return
-            } catch {
-                guard localBranchComparisonKey == requestKey else { return }
-                comparisonErrors[branch.id] = error.localizedDescription
+            for other in localBranches where other.id != branch.id {
+                try Task.checkCancellation()
+                guard expandedComparisonIDs.contains(branch.id),
+                      localBranchComparisonKey == requestKey else { return }
+                let comparison = try await service.compareBranch(
+                    branch,
+                    to: other,
+                    in: status.root,
+                    overridePath: gitOverridePath
+                )
+                comparisons.append(comparison)
             }
+            guard !Task.isCancelled, localBranchComparisonKey == requestKey else { return }
+            comparisonsByBranch[branch.id] = comparisons
+            comparisonErrors[branch.id] = nil
+        } catch is CancellationError {
+            return
+        } catch {
             guard localBranchComparisonKey == requestKey else { return }
-            loadingComparisonIDs.remove(branch.id)
+            comparisonErrors[branch.id] = error.localizedDescription
         }
     }
 

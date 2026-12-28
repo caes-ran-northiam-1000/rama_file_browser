@@ -2,7 +2,54 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Native preferences for browsing, appearance, terminal and local integrations.
+private enum SettingsDestination: String, CaseIterable, Identifiable {
+    case general
+    case appearance
+    case git
+    case shortcuts
+    case quickActions
+    case terminal
+    case about
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .appearance: "Appearance"
+        case .git: "Git & GitHub"
+        case .shortcuts: "Shortcuts"
+        case .quickActions: "Quick Actions"
+        case .terminal: "Terminal"
+        case .about: "About"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "slider.horizontal.3"
+        case .appearance: "paintpalette"
+        case .git: "arrow.triangle.branch"
+        case .shortcuts: "keyboard"
+        case .quickActions: "bolt"
+        case .terminal: "terminal"
+        case .about: "info.circle"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .general: "Set the way Rama opens and presents your files."
+        case .appearance: "Shape the visual language, typography and browsing density."
+        case .git: "Choose your Git workspace and connect GitHub."
+        case .shortcuts: "Find the fastest route to everyday commands."
+        case .quickActions: "Create trusted local commands for your selected files."
+        case .terminal: "Review how local shell sessions behave."
+        case .about: "App details, privacy and diagnostics."
+        }
+    }
+}
+
 struct SettingsView: View {
     @AppStorage("rbwm.appearance") private var appearance = AppAppearance.dark.rawValue
     @AppStorage("rbwm.defaultViewMode") private var defaultViewMode = ViewMode.grid.rawValue
@@ -14,53 +61,44 @@ struct SettingsView: View {
     @AppStorage("rbwm.showHidden") private var showHidden = false
     @AppStorage("rbwm.commentsDisplayName") private var commentsDisplayName = NSUserName()
     @AppStorage("rbwm.gitPathOverride") private var gitPathOverride = ""
+    @AppStorage("rbwm.git.presentation") private var gitPresentation = GitWorkspacePresentation.inline.rawValue
     @AppStorage("rbwm.git.diff.presentation") private var gitDiffPresentation = GitDiffPresentation.inline.rawValue
     @AppStorage("rbwm.git.diff.layout") private var gitDiffLayout = GitDiffLayout.unified.rawValue
     @AppStorage("rbwm.quickActionsJSON") private var quickActionsJSON = "[]"
+
+    @State private var selectedSection: SettingsDestination? = .general
     @State private var quickActions: [QuickAction] = []
     @State private var newActionName = ""
     @State private var newActionCommand = ""
     @State private var shortcutSearch = ""
     @State private var diagnosticsNotice: String?
 
+    private var visibleSections: [SettingsDestination] {
+        SettingsDestination.allCases.filter { $0 != .terminal || FeatureFlags.terminalEnabled }
+    }
+
+    private var resolvedSection: SettingsDestination {
+        selectedSection ?? .general
+    }
+
     var body: some View {
-        TabView {
-            generalSettings
-                .tabItem { Label("General", systemImage: "slider.horizontal.3") }
-            appearanceSettings
-                .tabItem { Label("Appearance", systemImage: "paintpalette") }
-            shortcutsSettings
-                .tabItem { Label("Shortcuts", systemImage: "keyboard") }
-            if FeatureFlags.terminalEnabled {
-                terminalSettings
-                    .tabItem { Label("Terminal", systemImage: "terminal") }
-            }
-            if FeatureFlags.gitEnabled || FeatureFlags.commentsEnabled {
-                integrationSettings
-                    .tabItem {
-                        Label(
-                            FeatureFlags.gitEnabled ? "Integrations" : "Comments",
-                            systemImage: "bubble.left"
-                        )
-                    }
-            }
-            quickActionSettings
-                .tabItem { Label("Quick Actions", systemImage: "bolt") }
-            infoSettings
-                .tabItem { Label("Info", systemImage: "info.circle") }
+        NavigationSplitView {
+            settingsSidebar
+        } detail: {
+            settingsDetail(for: resolvedSection)
         }
+        .navigationSplitViewStyle(.balanced)
         .environment(\.rbwmFontFace, mainFontFace)
         .environment(\.font, MainFontCatalog.font(faceName: mainFontFace, size: 13))
         .tint(Color.themeAccent)
         .rbwmAppearance()
+        .frame(minWidth: 900, minHeight: 660)
         .onAppear {
             loadQuickActions()
             normalizeMainFontFace()
         }
         .onChange(of: mainFontFamily) { _, _ in normalizeMainFontFace() }
         .onChange(of: quickActions) { _, _ in saveQuickActions() }
-        .padding(16)
-        .frame(width: 620, height: 540)
         .alert("Diagnostics Export", isPresented: Binding(
             get: { diagnosticsNotice != nil },
             set: { if !$0 { diagnosticsNotice = nil } }
@@ -71,20 +109,268 @@ struct SettingsView: View {
         }
     }
 
-    private var generalSettings: some View {
-        Form {
-            Picker("Default view", selection: $defaultViewMode) {
-                Text("Grid").tag(ViewMode.grid.rawValue)
-                Text("List").tag(ViewMode.list.rawValue)
-                Text("Columns").tag(ViewMode.columns.rawValue)
-                Text("Gallery").tag(ViewMode.gallery.rawValue)
+    private var settingsSidebar: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.themeAccent)
+                    .frame(width: 38, height: 38)
+                    .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Rama")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                    Text("Preferences")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.textSecondary)
+                }
             }
-            Toggle("Show hidden files", isOn: $showHidden)
-            Text("RBWM stores preferences and local metadata in ~/Library/Application Support/RBWM. Your files remain in their original locations.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            List(selection: $selectedSection) {
+                Section("WORKSPACE") {
+                    ForEach(visibleSections.filter { [.general, .appearance, .git].contains($0) }) { section in
+                        settingsNavigationRow(section)
+                    }
+                }
+                Section("PRODUCTIVITY") {
+                    ForEach(visibleSections.filter { [.shortcuts, .quickActions, .terminal].contains($0) }) { section in
+                        settingsNavigationRow(section)
+                    }
+                }
+                Section("RAMA") {
+                    settingsNavigationRow(.about)
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
         }
-        .padding(16)
+        .padding(.horizontal, 10)
+        .padding(.top, 18)
+        .background(Color.sidePanelBackground)
+        .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 250)
+    }
+
+    private func settingsNavigationRow(_ section: SettingsDestination) -> some View {
+        Label(section.title, systemImage: section.symbol)
+            .font(.system(size: 12, weight: .medium))
+            .tag(section as SettingsDestination?)
+            .accessibilityIdentifier("settings.nav.\(section.rawValue)")
+    }
+
+    private func settingsDetail(for section: SettingsDestination) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 19) {
+                SettingsSectionHeader(title: section.title, subtitle: section.subtitle)
+                sectionContent(section)
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 26)
+            .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .background(Color.canvasBackground)
+        .navigationTitle(section.title)
+        .accessibilityIdentifier("settings.detail.\(section.rawValue)")
+        .rbwmAnimate(section, using: RBWMMotion.navigation)
+    }
+
+    @ViewBuilder
+    private func sectionContent(_ section: SettingsDestination) -> some View {
+        switch section {
+        case .general:
+            generalSettings
+        case .appearance:
+            appearanceSettings
+        case .git:
+            gitSettings
+        case .shortcuts:
+            shortcutsSettings
+        case .quickActions:
+            quickActionSettings
+        case .terminal:
+            terminalSettings
+        case .about:
+            aboutSettings
+        }
+    }
+
+    private var generalSettings: some View {
+        SettingsCard("Browsing defaults", subtitle: "Choose the starting view and what appears in every folder.", symbol: "folder") {
+            SettingsRow("Default folder layout", description: "Used when opening a folder for the first time.") {
+                Picker("Default view", selection: $defaultViewMode) {
+                    Text("Grid").tag(ViewMode.grid.rawValue)
+                    Text("List").tag(ViewMode.list.rawValue)
+                    Text("Columns").tag(ViewMode.columns.rawValue)
+                    Text("Gallery").tag(ViewMode.gallery.rawValue)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 310)
+                .accessibilityIdentifier("settings.defaultView")
+            }
+            Divider().overlay(Color.primary.opacity(0.05))
+            SettingsRow("Show hidden files", description: "Include dotfiles and other hidden filesystem items in folder views.") {
+                Toggle("Show hidden files", isOn: $showHidden)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("settings.showHidden")
+            }
+            Divider().overlay(Color.primary.opacity(0.05))
+            Label {
+                Text("Preferences and local metadata are stored in your Application Support folder. Your files remain in their original locations.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.textSecondary)
+            } icon: {
+                Image(systemName: "lock.shield")
+                    .foregroundStyle(Color.themeAccent)
+            }
+        }
+    }
+
+    private var appearanceSettings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsCard("Appearance", subtitle: "Keep the interface comfortable in different environments.", symbol: "circle.lefthalf.filled") {
+                SettingsRow("Color scheme", description: "Choose a fixed look or follow macOS.") {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(AppAppearance.allCases) { mode in
+                            Text(mode.title).tag(mode.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 260)
+                }
+            }
+            SettingsCard("Browsing density", subtitle: "Tune the scale and rhythm of file cards.", symbol: "square.grid.2x2") {
+                SettingsRow("Icon size") {
+                    Picker("Icon size", selection: $cardSize) {
+                        Text("Small").tag(CardSizePreset.small.rawValue)
+                        Text("Medium").tag(CardSizePreset.medium.rawValue)
+                        Text("Large").tag(CardSizePreset.large.rawValue)
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                SettingsRow("Selection corners") {
+                    Picker("Selection highlight corners", selection: $cornerStyle) {
+                        Text("Small").tag(CornerStyle.small.rawValue)
+                        Text("Medium").tag(CornerStyle.medium.rawValue)
+                        Text("Large").tag(CornerStyle.large.rawValue)
+                        Text("Extra Large").tag(CornerStyle.extraLarge.rawValue)
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                SettingsRow("Interface text size") {
+                    Picker("Text size", selection: $textSize) {
+                        Text("Small").tag(TextSize.small.rawValue)
+                        Text("Medium").tag(TextSize.medium.rawValue)
+                        Text("Large").tag(TextSize.large.rawValue)
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
+                }
+            }
+            SettingsCard("Typography", subtitle: "Choose a typeface and preview it before continuing.", symbol: "textformat") {
+                SettingsRow("Font family") {
+                    Picker("Main font", selection: $mainFontFamily) {
+                        Text(MainFontCatalog.systemFamily).tag(MainFontCatalog.systemFamily)
+                        ForEach(MainFontCatalog.availableFamilies, id: \.self) { family in
+                            Text(family).tag(family)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 240)
+                    .accessibilityIdentifier("settings.mainFontFamily")
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                SettingsRow("Font variant") {
+                    Picker("Font variant", selection: $mainFontFace) {
+                        ForEach(MainFontCatalog.faces(for: mainFontFamily)) { face in
+                            Text(face.displayName).tag(face.postScriptName)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 240)
+                    .accessibilityIdentifier("settings.mainFontFace")
+                }
+                Text("The quick brown fox jumps over the lazy dog")
+                    .font(MainFontCatalog.font(faceName: mainFontFace, size: 16))
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 11))
+            }
+        }
+    }
+
+    private var gitSettings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsCard("Git workspace", subtitle: "Choose whether repository work lives beside your files or in its own full window.", symbol: "arrow.triangle.branch") {
+                Picker("Git workspace presentation", selection: $gitPresentation) {
+                    ForEach(GitWorkspacePresentation.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.git.presentation")
+                Text(GitWorkspacePresentation(rawValue: gitPresentation)?.explanation ?? GitWorkspacePresentation.inline.explanation)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.textSecondary)
+                    .rbwmAnimate(gitPresentation, using: RBWMMotion.disclosure)
+            }
+            SettingsCard("Diff viewer", subtitle: "Choose how changed files open and how patches are compared.", symbol: "arrow.left.arrow.right") {
+                SettingsRow("Open changed files") {
+                    Picker("Open changed files", selection: $gitDiffPresentation) {
+                        Text(GitDiffPresentation.inline.title).tag(GitDiffPresentation.inline.rawValue)
+                        Text(GitDiffPresentation.window.title).tag(GitDiffPresentation.window.rawValue)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 225)
+                }
+                if gitDiffPresentation == GitDiffPresentation.window.rawValue {
+                    Divider().overlay(Color.primary.opacity(0.05))
+                    SettingsRow("Default diff layout") {
+                        Picker("Default window layout", selection: $gitDiffLayout) {
+                            Text(GitDiffLayout.unified.title).tag(GitDiffLayout.unified.rawValue)
+                            Text(GitDiffLayout.sideBySide.title).tag(GitDiffLayout.sideBySide.rawValue)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 225)
+                    }
+                }
+                Text("Inline diffs stay in the Git inspector. Independent diffs open in a resizable window.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+            }
+            SettingsCard("GitHub account", subtitle: "Use your existing Device Flow connection for public GitHub repositories and HTTPS remotes.", symbol: "person.crop.circle") {
+                GitHubConnectionSettings()
+            }
+            SettingsCard("Local Git configuration", subtitle: "Control the Git executable and the display name used for local comments.", symbol: "gearshape.2") {
+                SettingsRow("Git executable", description: "Leave blank to use macOS developer tools or a standard Homebrew installation.") {
+                    TextField("Auto-detect", text: $gitPathOverride)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 260)
+                        .accessibilityIdentifier("settings.git.path")
+                        .onChange(of: gitPathOverride) { _, _ in
+                            NotificationCenter.default.post(name: .rbwmGitSettingsChanged, object: nil)
+                        }
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                SettingsRow("Comments display name", description: "Shown as the author of local comments stored on this Mac.") {
+                    TextField("Display name", text: $commentsDisplayName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 260)
+                }
+                Text("Comments remain in the private Application Support store. They are not embedded in or synced with browsed folders.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
     }
 
     private var visibleShortcutSections: [AppShortcutSection] {
@@ -101,93 +387,166 @@ struct SettingsView: View {
     }
 
     private var shortcutsSettings: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Keyboard shortcuts").font(.title3.weight(.semibold))
-                    Text(
-                        "Shortcuts are active while a browser window is focused. File commands act on the current selection. " +
-                        "Undo and Redo use the focused window's native Undo Manager, including reversible file moves and copies."
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                }
+        SettingsCard(
+            "Keyboard shortcuts",
+            subtitle: "Shortcuts are active while a browser window is focused. "
+                + "File commands act on the current selection; Undo and Redo use the focused window's native Undo Manager.",
+            symbol: "keyboard"
+        ) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary)
                 TextField("Search actions or key combinations", text: $shortcutSearch)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
                     .accessibilityIdentifier("settings.shortcuts.search")
-                if visibleShortcutSections.isEmpty {
-                    ContentUnavailableView(
-                        "No matching shortcuts",
-                        systemImage: "keyboard",
-                        description: Text("Try another action name or key combination.")
-                    )
-                }
+            }
+            .padding(10)
+            .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 10))
+            if visibleShortcutSections.isEmpty {
+                ContentUnavailableView(
+                    "No matching shortcuts",
+                    systemImage: "keyboard",
+                    description: Text("Try another action name or key combination.")
+                )
+                .frame(maxWidth: .infinity, minHeight: 180)
+            } else {
                 ForEach(visibleShortcutSections) { section in
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(section.title)
-                            .font(.headline)
-                            .foregroundStyle(Color.textSecondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(section.title.uppercased())
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(0.7)
+                            .foregroundStyle(Color.themeAccent)
                         ForEach(section.shortcuts, id: \.action) { shortcut in
                             HStack(spacing: 12) {
                                 Text(shortcut.action)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color.textPrimary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Text(shortcut.displayCombination)
-                                    .font(.system(.body, design: .monospaced).weight(.medium))
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                     .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        Color.primary.opacity(0.07),
-                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    )
+                                    .padding(.vertical, 5)
+                                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
                                     .accessibilityLabel("\(shortcut.action), \(shortcut.displayCombination)")
                             }
                             .padding(.vertical, 2)
                         }
                     }
-                    Divider()
+                    .padding(.vertical, 4)
+                    Divider().overlay(Color.primary.opacity(0.05))
                 }
             }
-            .padding(16)
         }
         .accessibilityIdentifier("settings.shortcuts")
     }
 
-    private var infoSettings: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "folder.fill")
-                .font(.system(size: 42))
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            Text("Rama File Browser")
-                .font(.title2.weight(.semibold))
-            Text("Version \(appVersion) (\(appBuild))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Divider()
-            VStack(alignment: .leading, spacing: 10) {
-                Text("A native, local-first macOS file browser.")
-                    .font(.headline)
-                Text("Browse and organize files with Grid, List, Columns and Gallery views, search, filters, favorites and pinned items.")
-                Text("Your files stay in their original locations. Preferences and browser metadata are stored locally; the app does not run background telemetry.")
-                Text("Requires macOS 27 or later.")
+    private var quickActionSettings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsCard("Your commands", subtitle: "Custom commands run locally as your macOS user and can access your files. Only add commands you trust.", symbol: "terminal") {
+                if quickActions.isEmpty {
+                    ContentUnavailableView(
+                        "No custom actions",
+                        systemImage: "bolt",
+                        description: Text("Add a command below to make it available from Quick Actions.")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                } else {
+                    ForEach(quickActions) { action in
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(action.name).font(.system(size: 12, weight: .semibold))
+                                Text(action.command)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(Color.textSecondary)
+                                    .lineLimit(2)
+                            }
+                            Spacer()
+                            Button("Remove", role: .destructive) {
+                                withAnimation(RBWMMotion.disclosure) {
+                                    quickActions.removeAll { $0.id == action.id }
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        .padding(.vertical, 5)
+                        Divider().overlay(Color.primary.opacity(0.05))
+                    }
+                }
+                Text("Selected paths are provided through RBWM_SELECTED_PATHS (one per line) and RBWM_SELECTED_PATHS_JSON (a JSON array).")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+            }
+            SettingsCard("Add an action", subtitle: "Give the command a clear name so it is easy to recognize.", symbol: "plus.circle") {
+                TextField("Action name", text: $newActionName)
+                    .textFieldStyle(.roundedBorder)
+                TextEditor(text: $newActionCommand)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(minHeight: 90, maxHeight: 120)
+                    .scrollContentBackground(.hidden)
+                    .padding(7)
+                    .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityIdentifier("settings.quickAction.command")
+                HStack {
+                    Spacer()
+                    Button {
+                        withAnimation(RBWMMotion.feedback) { addQuickAction() }
+                    } label: {
+                        Label("Add Quick Action", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newActionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || newActionCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private var terminalSettings: some View {
+        SettingsCard("Local terminal", subtitle: "The terminal starts in the active folder and runs with your macOS user permissions.", symbol: "terminal") {
+            Label("The terminal does not auto-type directory changes into a running shell or foreground program. Use cd to change folders.", systemImage: "info.circle")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.textSecondary)
+        }
+    }
+
+    private var aboutSettings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsCard("Rama File Browser", subtitle: "A native, local-first macOS file browser.", symbol: "folder.fill") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Version \(appVersion)")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Build \(appBuild) · Requires macOS 27 or later")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    Spacer()
+                    Text("RAMA")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .tracking(1.5)
+                        .foregroundStyle(Color.themeAccent)
+                }
+                Divider().overlay(Color.primary.opacity(0.05))
+                Text("Browse and organize files with Grid, List, Columns and Gallery views, search, filters, favorites, pinned workspaces and integrated Git.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.textSecondary)
+                Text("Preferences and browser metadata are stored locally. The app does not run background telemetry.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.textSecondary)
+            }
+            SettingsCard("Diagnostics", subtitle: "Export a privacy-safe report to help investigate issues.", symbol: "stethoscope") {
                 Button(action: exportDiagnostics) {
                     Label("Export Diagnostics…", systemImage: "doc.text.magnifyingglass")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("settings.diagnostics.export")
                 Text(
-                    "The JSON report includes app/OS versions, architecture, memory and aggregate local counts. " +
-                    "It excludes file paths, filenames, search terms, comments, credentials and file contents."
+                    "The JSON report includes app/OS versions, architecture, memory and aggregate local counts. "
+                        + "It excludes file paths, names, search terms, comments, credentials and file contents."
                 )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
             }
-            .font(.footnote)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 0)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var appVersion: String {
@@ -196,49 +555,6 @@ struct SettingsView: View {
 
     private var appBuild: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
-    }
-
-    private var appearanceSettings: some View {
-        Form {
-            Picker("Appearance", selection: $appearance) {
-                ForEach(AppAppearance.allCases) { mode in
-                    Text(mode.title).tag(mode.rawValue)
-                }
-            }
-            Picker("Icon size", selection: $cardSize) {
-                Text("Small").tag(CardSizePreset.small.rawValue)
-                Text("Medium").tag(CardSizePreset.medium.rawValue)
-                Text("Large").tag(CardSizePreset.large.rawValue)
-            }
-            Picker("Selection highlight corners", selection: $cornerStyle) {
-                Text("Small").tag(CornerStyle.small.rawValue)
-                Text("Medium").tag(CornerStyle.medium.rawValue)
-                Text("Large").tag(CornerStyle.large.rawValue)
-                Text("Extra Large").tag(CornerStyle.extraLarge.rawValue)
-            }
-            Picker("Text size", selection: $textSize) {
-                Text("Small").tag(TextSize.small.rawValue)
-                Text("Medium").tag(TextSize.medium.rawValue)
-                Text("Large").tag(TextSize.large.rawValue)
-            }
-            Picker("Main font", selection: $mainFontFamily) {
-                Text(MainFontCatalog.systemFamily).tag(MainFontCatalog.systemFamily)
-                ForEach(MainFontCatalog.availableFamilies, id: \.self) { family in
-                    Text(family).tag(family)
-                }
-            }
-            .accessibilityIdentifier("settings.mainFontFamily")
-            Picker("Font variant", selection: $mainFontFace) {
-                ForEach(MainFontCatalog.faces(for: mainFontFamily)) { face in
-                    Text(face.displayName).tag(face.postScriptName)
-                }
-            }
-            .accessibilityIdentifier("settings.mainFontFace")
-            Text("The quick brown fox jumps over the lazy dog")
-                .font(MainFontCatalog.font(faceName: mainFontFace, size: 14))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(16)
     }
 
     private func normalizeMainFontFace() {
@@ -252,108 +568,6 @@ struct SettingsView: View {
         mainFontFace = faces.first {
             $0.displayName.localizedCaseInsensitiveContains("regular")
         }?.postScriptName ?? faces[0].postScriptName
-    }
-
-    private var terminalSettings: some View {
-        Form {
-            Text(
-                "The terminal starts in the active folder when opened. It does not auto-type directory changes " +
-                "into a running shell, editor or other foreground program; use cd to change folders."
-            )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Text("The terminal runs a local shell through a pseudo-terminal. Commands execute with your macOS user permissions.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .padding(16)
-    }
-
-    private var integrationSettings: some View {
-        Form {
-            if FeatureFlags.gitEnabled {
-                Section("Git Diff Viewer") {
-                    Picker("Open changed files", selection: $gitDiffPresentation) {
-                        Text(GitDiffPresentation.inline.title).tag(GitDiffPresentation.inline.rawValue)
-                        Text(GitDiffPresentation.window.title).tag(GitDiffPresentation.window.rawValue)
-                    }
-                    .pickerStyle(.segmented)
-                    Text("Choose whether a changed file opens inside the Git panel or in a separate resizable window.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if gitDiffPresentation == GitDiffPresentation.window.rawValue {
-                        Picker("Default window layout", selection: $gitDiffLayout) {
-                            Text(GitDiffLayout.unified.title).tag(GitDiffLayout.unified.rawValue)
-                            Text(GitDiffLayout.sideBySide.title).tag(GitDiffLayout.sideBySide.rawValue)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                }
-            }
-            GitHubConnectionSettings()
-            Divider()
-            TextField("Comments display name", text: $commentsDisplayName)
-                .textFieldStyle(.roundedBorder)
-            TextField("Git executable path (optional)", text: $gitPathOverride)
-                .textFieldStyle(.roundedBorder)
-                .help("Leave blank to auto-detect Git. An explicit executable path takes priority.")
-                .onChange(of: gitPathOverride) { _, _ in
-                    NotificationCenter.default.post(name: .rbwmGitSettingsChanged, object: nil)
-                }
-            Text("Leave the Git path blank to use macOS developer tools or a standard Homebrew installation.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Text(
-                "Comments are stored in this Mac's private Application Support data. " +
-                "They follow the folder's filesystem identity and are not embedded in or synced with the folder."
-            )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .padding(16)
-    }
-
-    private var quickActionSettings: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(
-                "Custom commands run locally as your macOS user. They can access your files and account. " +
-                "Selected paths are provided in RBWM_SELECTED_PATHS (one per line) and RBWM_SELECTED_PATHS_JSON (a JSON array). Only add commands you trust."
-            )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            List {
-                ForEach(quickActions) { action in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text(action.name).font(.headline)
-                            Spacer()
-                            Button("Remove", role: .destructive) {
-                                quickActions.removeAll { $0.id == action.id }
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                        Text(action.command).font(.system(.caption, design: .monospaced)).lineLimit(2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 3)
-                }
-            }
-            .frame(minHeight: 100)
-            Divider()
-            TextField("Action name", text: $newActionName)
-                .textFieldStyle(.roundedBorder)
-            TextEditor(text: $newActionCommand)
-                .font(.system(.body, design: .monospaced))
-                .frame(minHeight: 70, maxHeight: 100)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
-            HStack {
-                Spacer()
-                Button("Add Action") { addQuickAction() }
-                    .disabled(newActionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || newActionCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(16)
     }
 
     private func loadQuickActions() {
@@ -379,7 +593,6 @@ struct SettingsView: View {
         panel.title = "Export Privacy-Safe Diagnostics"
         panel.message = "Choose where to save the aggregate diagnostics JSON report."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
-
         Task {
             do {
                 _ = try await DiagnosticsExportService().export(to: destination)

@@ -47,6 +47,7 @@ struct ResizablePane<Content: View>: View {
         }
         .frame(width: 10)
         .contentShape(Rectangle())
+        .rbwmAnimate(width, using: RBWMMotion.panel)
         .onHover { isHoveringHandle = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Resize pane")

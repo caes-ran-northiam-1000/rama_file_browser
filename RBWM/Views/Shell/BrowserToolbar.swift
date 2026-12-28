@@ -14,6 +14,8 @@ struct BrowserToolbar: View {
     let onBack: () -> Void
     let onForward: () -> Void
     var gitStatus: GitStatus?
+    @AppStorage("rbwm.git.presentation") private var gitWorkspacePresentation = GitWorkspacePresentation.inline.rawValue
+    @Environment(\.openWindow) private var openWindow
     @State private var addressText = ""
     @State private var isEditingAddress = false
     @State private var addressError = false
@@ -96,7 +98,11 @@ struct BrowserToolbar: View {
             searchButton
             if let gitStatus {
                 GitStatusPill(status: gitStatus) {
-                    window.rightPanel = window.rightPanel == .git ? nil : .git
+                    if GitWorkspacePresentation(rawValue: gitWorkspacePresentation) == .standalone {
+                        openWindow(value: GitWorkspaceWindow(root: gitStatus.root))
+                    } else {
+                        window.rightPanel = window.rightPanel == .git ? nil : .git
+                    }
                 }
             }
             Button {

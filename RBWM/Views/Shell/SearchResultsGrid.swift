@@ -72,6 +72,8 @@ private struct SearchResultCard<MenuContent: View>: View {
         .accessibilityIdentifier("search.result.\(item.id)")
         .help("Click to select · Double-click to open")
         .draggable(item.url)
+        .rbwmAnimate(isSelected, using: RBWMMotion.selection)
+        .rbwmSurfaceMotion()
     }
 
     private var locationText: String {

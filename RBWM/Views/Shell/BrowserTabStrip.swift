@@ -219,188 +219,187 @@ struct BrowserTabSwitcher: View {
 
     private func pinnedTabCard(_ snapshot: TabSnapshot) -> some View {
         let openTab = window.tabs.first { $0.id == snapshot.id }
-        let isSelected = window.selectedTabID == snapshot.id
-        return Button {
-            openPinnedTab(snapshot)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol(for: snapshot.location))
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.themeAccent)
-                    .frame(width: 28, height: 28)
-                    .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(snapshot.location.displayName)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(openTab == nil ? parentPath(for: snapshot.location) : "Open in this window")
-                        .font(.system(size: 9))
-                        .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: openTab == nil ? "pin.fill" : "checkmark.circle.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isSelected ? Color.themeAccent : Color.textSecondary)
-            }
-            .padding(9)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(
-                isSelected ? Color.cardSelected : Color.primary.opacity(0.025),
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? Color.themeAccent.opacity(0.58) : Color.primary.opacity(0.07),
-                        lineWidth: isSelected ? 1.2 : 1
-                    )
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        let selected = window.selectedTabID == snapshot.id
+        return Button { openPinnedTab(snapshot) } label: {
+            pinnedTabLabel(snapshot, openTab: openTab, isSelected: selected)
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(openTab == nil ? "Open in Current Window" : "Activate Tab") {
-                openPinnedTab(snapshot)
-            }
-            if onDetach != nil {
-                Button("Open in New Window", systemImage: "macwindow") {
-                    openPinnedTabInNewWindow(snapshot)
-                }
-            }
-            Divider()
-            Button("Unpin Tab", systemImage: "pin.slash", role: .destructive) {
-                setPinned(snapshot, isPinned: false)
-            }
-        }
+        .contextMenu { pinnedTabMenu(snapshot, isOpen: openTab != nil) }
         .accessibilityLabel("Pinned tab \(snapshot.location.displayName)")
         .accessibilityIdentifier("tabs.pinned.\(snapshot.id.uuidString)")
+        .rbwmSurfaceMotion()
+    }
+
+    private func pinnedTabLabel(
+        _ snapshot: TabSnapshot,
+        openTab: TabModel?,
+        isSelected: Bool
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol(for: snapshot.location))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.themeAccent)
+                .frame(width: 28, height: 28)
+                .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(snapshot.location.displayName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(openTab == nil ? parentPath(for: snapshot.location) : "Open in this window")
+                    .font(.system(size: 9))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: openTab == nil ? "pin.fill" : "checkmark.circle.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isSelected ? Color.themeAccent : Color.textSecondary)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .background(isSelected ? Color.cardSelected : Color.primary.opacity(0.025),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(
+                    isSelected ? Color.themeAccent.opacity(0.58) : Color.primary.opacity(0.07),
+                    lineWidth: isSelected ? 1.2 : 1
+                )
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func pinnedTabMenu(_ snapshot: TabSnapshot, isOpen: Bool) -> some View {
+        Button(isOpen ? "Activate Tab" : "Open in Current Window") { openPinnedTab(snapshot) }
+        if onDetach != nil {
+            Button("Open in New Window", systemImage: "macwindow") {
+                openPinnedTabInNewWindow(snapshot)
+            }
+        }
+        Divider()
+        Button("Unpin Tab", systemImage: "pin.slash", role: .destructive) {
+            setPinned(snapshot, isPinned: false)
+        }
     }
 
     private func tabCardContent(_ tab: TabModel, index: Int) -> some View {
         let selected = tab.id == window.selectedTabID
         let hovered = hoveredTabID == tab.id
-        let isDropTarget = dropTargetTabID == tab.id
-        let isPinned = pinnedTabSnapshots.contains(where: { $0.id == tab.id })
-        let cardFill: Color
-        if selected {
-            cardFill = .cardSelected
-        } else if isDropTarget {
-            cardFill = Color.themeAccent.opacity(0.11)
-        } else if hovered {
-            cardFill = .cardHover
-        } else {
-            cardFill = Color.primary.opacity(0.025)
-        }
-        let borderColor = selected || isDropTarget
-            ? Color.themeAccent.opacity(isDropTarget ? 0.82 : 0.58)
+        let dropTarget = dropTargetTabID == tab.id
+        let pinned = pinnedTabSnapshots.contains { $0.id == tab.id }
+        let fill = tabCardFill(selected: selected, hovered: hovered, dropTarget: dropTarget)
+        let border = selected || dropTarget
+            ? Color.themeAccent.opacity(dropTarget ? 0.82 : 0.58)
             : Color.primary.opacity(0.07)
-        let borderWidth: CGFloat = selected || isDropTarget ? 1.2 : 1
-        let parentPath: String = {
-            self.parentPath(for: tab.location)
-        }()
-
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: symbol(for: tab.location))
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(selected ? Color.themeAccent : Color.textSecondary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        (selected ? Color.themeAccent : Color.primary).opacity(selected ? 0.13 : 0.06),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                Spacer(minLength: 0)
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.themeAccent)
-                        .accessibilityLabel("Selected tab")
-                }
-                Button {
-                    setPinned(tab.snapshot, isPinned: !isPinned)
-                } label: {
-                    Image(systemName: isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isPinned ? Color.themeAccent : Color.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .background(Color.primary.opacity(0.055), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!isPinned && pinnedTabSnapshots.count >= PinnedTabStore.maximumPinnedTabs)
-                .accessibilityLabel(isPinned ? "Unpin tab" : "Pin tab")
-                .accessibilityIdentifier("tabs.pin.\(tab.id.uuidString)")
-                .help(
-                    !isPinned && pinnedTabSnapshots.count >= PinnedTabStore.maximumPinnedTabs
-                        ? "You can pin up to 10 tabs"
-                        : (isPinned ? "Unpin tab" : "Pin tab")
-                )
-                Button {
-                    onClose(tab.id)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .background(Color.primary.opacity(0.055), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(window.tabs.count <= 1)
-                .accessibilityLabel("Close \(tab.location.displayName)")
-                .accessibilityIdentifier("tabs.close.\(tab.id.uuidString)")
-            }
-
-            Button {
-                window.selectTab(tab.id)
-                isPresented = false
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(tab.location.displayName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(parentPath)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open tab \(tab.location.displayName)")
-            .accessibilityValue(selected ? "Selected" : "Not selected")
-            .accessibilityIdentifier("tab.open.\(tab.id.uuidString)")
-
-            HStack(spacing: 4) {
-                Text("TAB \(index + 1)")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.textSecondary)
-                Spacer()
-                if onDetach != nil {
-                    Image(systemName: "arrow.up.right.square")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.textSecondary)
-                }
-            }
+            tabCardHeader(tab, selected: selected, pinned: pinned)
+            tabCardTitle(tab)
+            tabCardFooter(index: index)
         }
         .padding(10)
-        .background(
-            cardFill,
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
+        .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: borderWidth)
+                .strokeBorder(border, lineWidth: selected || dropTarget ? 1.2 : 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { hoveredTabID = $0 ? tab.id : (hoveredTabID == tab.id ? nil : hoveredTabID) }
         .rbwmAnimate(selected, using: RBWMMotion.selection)
+        .rbwmSurfaceMotion()
+    }
+
+    private func tabCardFill(selected: Bool, hovered: Bool, dropTarget: Bool) -> Color {
+        if selected { return .cardSelected }
+        if dropTarget { return Color.themeAccent.opacity(0.11) }
+        if hovered { return .cardHover }
+        return Color.primary.opacity(0.025)
+    }
+
+    private func tabCardHeader(_ tab: TabModel, selected: Bool, pinned: Bool) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol(for: tab.location))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(selected ? Color.themeAccent : Color.textSecondary)
+                .frame(width: 28, height: 28)
+                .background(
+                    (selected ? Color.themeAccent : Color.primary).opacity(selected ? 0.13 : 0.06),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+            Spacer(minLength: 0)
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.themeAccent)
+                    .accessibilityLabel("Selected tab")
+            }
+            Button { setPinned(tab.snapshot, isPinned: !pinned) } label: {
+                Image(systemName: pinned ? "pin.fill" : "pin")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(pinned ? Color.themeAccent : Color.textSecondary)
+                    .frame(width: 22, height: 22)
+                    .background(Color.primary.opacity(0.055), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!pinned && pinnedTabSnapshots.count >= PinnedTabStore.maximumPinnedTabs)
+            .accessibilityLabel(pinned ? "Unpin tab" : "Pin tab")
+            .accessibilityIdentifier("tabs.pin.\(tab.id.uuidString)")
+            .help("Pin or unpin this tab")
+            Button { onClose(tab.id) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(width: 22, height: 22)
+                    .background(Color.primary.opacity(0.055), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(window.tabs.count <= 1)
+            .accessibilityLabel("Close \(tab.location.displayName)")
+            .accessibilityIdentifier("tabs.close.\(tab.id.uuidString)")
+        }
+    }
+
+    private func tabCardTitle(_ tab: TabModel) -> some View {
+        Button {
+            window.selectTab(tab.id)
+            isPresented = false
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tab.location.displayName)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(parentPath(for: tab.location))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open tab \(tab.location.displayName)")
+        .accessibilityValue(tab.id == window.selectedTabID ? "Selected" : "Not selected")
+        .accessibilityIdentifier("tab.open.\(tab.id.uuidString)")
+    }
+
+    private func tabCardFooter(index: Int) -> some View {
+        HStack(spacing: 4) {
+            Text("TAB \(index + 1)")
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.textSecondary)
+            Spacer()
+            if onDetach != nil {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
     }
 
     @ViewBuilder

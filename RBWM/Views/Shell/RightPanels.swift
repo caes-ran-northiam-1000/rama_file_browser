@@ -3,6 +3,7 @@ import SwiftUI
 /// Right-hand inspector slot. Exactly one panel is visible at a time.
 struct RightPanels: View {
     let panel: RightPanel
+    @Environment(\.openWindow) private var openWindow
     let selectedItem: FileItem?
     let folderURL: URL?
     var onClose: () -> Void = {}
@@ -27,7 +28,13 @@ struct RightPanels: View {
 
     private var gitCard: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return GitPanel(folderURL: folderURL)
+        return GitPanel(
+            folderURL: folderURL,
+            onOpenStandalone: {
+                guard let folderURL else { return }
+                openWindow(value: GitWorkspaceWindow(root: folderURL))
+            }
+        )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.sidePanelBackground, in: shape)
             .clipShape(shape)

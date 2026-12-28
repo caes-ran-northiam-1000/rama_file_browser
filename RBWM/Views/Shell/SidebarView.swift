@@ -304,6 +304,9 @@ struct SidebarView: View {
                         .help("Right-click to eject")
                 }
             }
+            if let folderURL {
+                NativeFileDragHandle(urls: [folderURL])
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)

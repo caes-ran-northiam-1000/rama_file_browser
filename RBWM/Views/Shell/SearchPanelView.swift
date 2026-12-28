@@ -560,6 +560,7 @@ struct SearchPanelView: View {
                         Circle().fill(color.swatch).frame(width: 7, height: 7)
                     }
                     Text(item.name).lineLimit(1)
+                    NativeFileDragHandle(urls: payload.urls)
                 }
                 .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
                 .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory && onDrop != nil) { urls in

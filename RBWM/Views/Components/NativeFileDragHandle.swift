@@ -19,12 +19,13 @@ struct NativeFileDragHandle: NSViewRepresentable {
 }
 
 @MainActor
-private final class NativeFileDragSourceView: NSView, NSDraggingSource {
+final class NativeFileDragSourceView: NSView, NSDraggingSource {
     var urls: [URL] = [] {
         didSet { needsDisplay = true }
     }
 
     private var mouseDownPoint: NSPoint?
+    private var mouseDownEvent: NSEvent?
     private var didStartDragging = false
     private var isHovered = false
     private var activeSession: NSDraggingSession?
@@ -56,12 +57,14 @@ private final class NativeFileDragSourceView: NSView, NSDraggingSource {
 
     override func mouseDown(with event: NSEvent) {
         mouseDownPoint = convert(event.locationInWindow, from: nil)
+        mouseDownEvent = event
         didStartDragging = false
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard !didStartDragging,
               let mouseDownPoint,
+              let mouseDownEvent,
               !urls.isEmpty else { return }
         let currentPoint = convert(event.locationInWindow, from: nil)
         let dx = currentPoint.x - mouseDownPoint.x
@@ -88,12 +91,13 @@ private final class NativeFileDragSourceView: NSView, NSDraggingSource {
             return item
         }
         guard !dragItems.isEmpty else { return }
-        activeSession = beginDraggingSession(with: dragItems, event: event, source: self)
+        activeSession = beginDraggingSession(with: dragItems, event: mouseDownEvent, source: self)
         activeSession?.animatesToStartingPositionsOnCancelOrFail = true
     }
 
     override func mouseUp(with event: NSEvent) {
         mouseDownPoint = nil
+        mouseDownEvent = nil
     }
 
     override func draw(_ dirtyRect: NSRect) {

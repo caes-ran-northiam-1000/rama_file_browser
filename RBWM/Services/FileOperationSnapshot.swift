@@ -108,8 +108,10 @@ extension FileOperations {
         let destinationPath = destinationFolder.resolvingSymlinksInPath().standardizedFileURL.path
         guard sourcePath != destinationPath else { throw FileOperationError.invalidTransfer }
         var sourceIsDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &sourceIsDirectory),
-              sourceIsDirectory.boolValue else { return }
+        guard FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &sourceIsDirectory) else {
+            throw FileOperationError.failed("A source item is no longer available.")
+        }
+        guard sourceIsDirectory.boolValue else { return }
         let descendantPrefix = sourcePath == "/" ? "/" : sourcePath + "/"
         guard !destinationPath.hasPrefix(descendantPrefix) else { throw FileOperationError.invalidTransfer }
     }

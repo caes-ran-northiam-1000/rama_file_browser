@@ -381,6 +381,16 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "data")
     }
 
+    func testTransferRejectsMissingSourceBeforePlanningOrExecution() throws {
+        let missing = root.appendingPathComponent("vanished.txt")
+        XCTAssertThrowsError(try FileOperations.validateTransfer(missing, into: root)) {
+            XCTAssertEqual(
+                $0 as? FileOperationError,
+                .failed("A source item is no longer available.")
+            )
+        }
+    }
+
     func testFolderCannotBeMovedIntoItsOwnSubfolderThroughSymlink() throws {
         let parent = root.appendingPathComponent("parent", isDirectory: true)
         let child = parent.appendingPathComponent("child", isDirectory: true)

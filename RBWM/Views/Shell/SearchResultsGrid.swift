@@ -67,9 +67,15 @@ private struct SearchResultCard<MenuContent: View>: View {
     let onSelect: () -> Void
     let onOpen: () -> Void
     let menuContent: () -> MenuContent
+    @AppStorage("rbwm.clipboard.cutState") private var cutClipboardState = ""
 
     var body: some View {
         FileItemGridCard(item: item, isSelected: isSelected, isPinned: isPinned)
+            .opacity(FileCutClipboard.contains(
+                item.url,
+                state: cutClipboardState,
+                pasteboardChangeCount: NSPasteboard.general.changeCount
+            ) ? 0.52 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onTapGesture { onSelect() }
         .onTapGesture(count: 2) { onOpen() }

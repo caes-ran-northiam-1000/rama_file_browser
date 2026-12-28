@@ -11,6 +11,7 @@ private struct GridItemFramePreferenceKey: PreferenceKey {
 
 /// Responsive item-card grid with marquee selection and folder drop targets.
 struct GridContentView: View {
+    @AppStorage("rbwm.clipboard.cutState") private var cutClipboardState = ""
     private struct PinnedParentGroup: Identifiable {
         let parentURL: URL
         let items: [FileItem]
@@ -220,6 +221,11 @@ struct GridContentView: View {
                             NativeFileDragHandle(urls: payload.urls)
                                 .padding(6)
                         }
+                        .opacity(FileCutClipboard.contains(
+                            item.url,
+                            state: cutClipboardState,
+                            pasteboardChangeCount: NSPasteboard.general.changeCount
+                        ) ? 0.52 : 1)
                         .contentShape(Rectangle())
                         .id(item.id)
                         .background {

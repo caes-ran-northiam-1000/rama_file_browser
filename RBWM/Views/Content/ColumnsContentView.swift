@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Miller-style column browser. Selection reveals folders; opening is a separate action.
 struct ColumnsContentView: View {
+    @AppStorage("rbwm.clipboard.cutState") private var cutClipboardState = ""
     let items: [FileItem]
     var tabID: UUID = UUID()
     @Binding var selection: Set<FileItem.ID>
@@ -160,6 +161,11 @@ struct ColumnsContentView: View {
         .onKeyPress(.space) { quickLookKeyPress(for: item) }
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
+        .opacity(FileCutClipboard.contains(
+            item.url,
+            state: cutClipboardState,
+            pasteboardChangeCount: NSPasteboard.general.changeCount
+        ) ? 0.52 : 1)
         .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)

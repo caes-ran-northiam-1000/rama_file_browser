@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Preview-centric presentation with a large selected-item preview and a lazy thumbnail filmstrip.
 struct GalleryContentView: View {
+    @AppStorage("rbwm.clipboard.cutState") private var cutClipboardState = ""
     let items: [FileItem]
     let tabID: UUID
     @Binding var selection: Set<FileItem.ID>
@@ -139,6 +140,11 @@ struct GalleryContentView: View {
             NativeFileDragHandle(urls: payload.urls)
                 .padding(10)
         }
+        .opacity(FileCutClipboard.contains(
+            item.url,
+            state: cutClipboardState,
+            pasteboardChangeCount: NSPasteboard.general.changeCount
+        ) ? 0.52 : 1)
         .accessibilityIdentifier("gallery.preview")
         .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
@@ -240,6 +246,11 @@ struct GalleryContentView: View {
         .onTapGesture(count: 2) { onOpen(item) }
         .accessibilityLabel(item.name)
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .opacity(FileCutClipboard.contains(
+            item.url,
+            state: cutClipboardState,
+            pasteboardChangeCount: NSPasteboard.general.changeCount
+        ) ? 0.52 : 1)
         .accessibilityIdentifier("gallery.item.\(item.id.hashValue)")
         .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
         .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in

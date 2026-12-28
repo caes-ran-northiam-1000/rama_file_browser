@@ -17,6 +17,7 @@ struct SearchPanelView: View {
     @FocusState private var fieldFocused: Bool
     @AppStorage("rbwm.mainFontFace") private var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") private var showHidden = false
+    @AppStorage("rbwm.clipboard.cutState") private var cutClipboardState = ""
     @AppStorage("rbwm.search.resultsLayout") private var resultsLayoutRaw = SearchResultLayout.list.rawValue
     @State private var sortOrder: SearchResultSort = .relevance
     @Environment(\.openWindow) private var openWindow
@@ -562,6 +563,11 @@ struct SearchPanelView: View {
                     Text(item.name).lineLimit(1)
                     NativeFileDragHandle(urls: payload.urls)
                 }
+                .opacity(FileCutClipboard.contains(
+                    item.url,
+                    state: cutClipboardState,
+                    pasteboardChangeCount: NSPasteboard.general.changeCount
+                ) ? 0.52 : 1)
                 .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
                 .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory && onDrop != nil) { urls in
                     onDrop?(urls, item.url)

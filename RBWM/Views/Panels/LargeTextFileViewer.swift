@@ -56,6 +56,7 @@ struct LargeTextFileViewer: View {
                 .disabled(isLoading || page?.hasMore != true)
                 Spacer()
                 TextField("Line", text: $lineInput)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.roundedBorder).frame(width: 92)
                     .accessibilityIdentifier("largeTextViewer.line")
                 Button("Go") {

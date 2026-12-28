@@ -363,6 +363,7 @@ struct SettingsView: View {
             SettingsCard("Local Git configuration", subtitle: "Control the Git executable and the display name used for local comments.", symbol: "gearshape.2") {
                 SettingsRow("Git executable", description: "Leave blank to use macOS developer tools or a standard Homebrew installation.") {
                     TextField("Auto-detect", text: $gitPathOverride)
+                        .rbwmTextInputShortcutScope()
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 260)
                         .accessibilityIdentifier("settings.git.path")
@@ -373,6 +374,7 @@ struct SettingsView: View {
                 Divider().overlay(Color.primary.opacity(0.05))
                 SettingsRow("Comments display name", description: "Shown as the author of local comments stored on this Mac.") {
                     TextField("Display name", text: $commentsDisplayName)
+                        .rbwmTextInputShortcutScope()
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 260)
                 }
@@ -406,6 +408,7 @@ struct SettingsView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary)
                 TextField("Search actions or key combinations", text: $shortcutSearch)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.plain)
                     .accessibilityIdentifier("settings.shortcuts.search")
             }
@@ -487,8 +490,10 @@ struct SettingsView: View {
             }
             SettingsCard("Add an action", subtitle: "Give the command a clear name so it is easy to recognize.", symbol: "plus.circle") {
                 TextField("Action name", text: $newActionName)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.roundedBorder)
                 TextEditor(text: $newActionCommand)
+                    .rbwmTextInputShortcutScope()
                     .font(.system(size: 11, design: .monospaced))
                     .frame(minHeight: 90, maxHeight: 120)
                     .scrollContentBackground(.hidden)

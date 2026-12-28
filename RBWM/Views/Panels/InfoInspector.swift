@@ -337,7 +337,7 @@ struct InfoInspector: View {
                                     Text(comment.createdAt, style: .date).font(.caption2).foregroundStyle(.secondary)
                                 }
                                 if editingCommentID == comment.id {
-                                    TextEditor(text: $editDraft).frame(minHeight: 52, maxHeight: 90)
+                                    TextEditor(text: $editDraft).frame(minHeight: 52, maxHeight: 90).rbwmTextInputShortcutScope()
                                     HStack {
                                         Button("Save") { Task { await saveEdit(comment.id) } }
                                         Button("Cancel") { editingCommentID = nil }
@@ -357,7 +357,7 @@ struct InfoInspector: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text("↳ \(reply.authorName)").font(.caption.weight(.semibold))
                                         if editingCommentID == reply.id {
-                                            TextEditor(text: $editDraft).frame(minHeight: 44, maxHeight: 76)
+                                            TextEditor(text: $editDraft).frame(minHeight: 44, maxHeight: 76).rbwmTextInputShortcutScope()
                                             HStack {
                                                 Button("Save") { Task { await saveEdit(reply.id) } }
                                                 Button("Cancel") { editingCommentID = nil }
@@ -384,6 +384,7 @@ struct InfoInspector: View {
                                 .font(.caption)
                                 if replyTargetID == comment.id {
                                     TextField("Write a reply…", text: $replyDraft)
+                                        .rbwmTextInputShortcutScope()
                                         .textFieldStyle(.roundedBorder)
                                     HStack {
                                         Button("Send") { Task { await postReply(to: comment.id) } }
@@ -399,6 +400,7 @@ struct InfoInspector: View {
                     }
                 }
                 TextEditor(text: $draft)
+                    .rbwmTextInputShortcutScope()
                     .font(.callout)
                     .frame(minHeight: 72, maxHeight: 120)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))

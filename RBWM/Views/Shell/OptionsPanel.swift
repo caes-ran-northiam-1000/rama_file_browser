@@ -386,6 +386,7 @@ private struct WorkspaceNameSheet: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             TextField("Workspace name", text: $name)
+                .rbwmTextInputShortcutScope()
                 .accessibilityIdentifier("workspace.name")
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(performSave)

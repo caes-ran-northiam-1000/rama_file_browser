@@ -153,6 +153,7 @@ struct PinMeDashboardHeader: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color.themeAccent)
                 TextField("Search this Mac by name…", text: $searchText)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .submitLabel(.search)

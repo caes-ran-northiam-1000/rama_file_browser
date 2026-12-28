@@ -208,6 +208,7 @@ struct GitMyRepositoriesPanel: View {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary)
                 TextField("Search repositories, languages or topics", text: $searchText)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.plain)
                     .accessibilityIdentifier("git.myRepo.search")
             }
@@ -493,15 +494,18 @@ private struct GitHubRepositoryEditorSheet: View {
             }
             if target.repository == nil {
                 TextField("Repository name", text: $name)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("git.myRepo.name")
             } else {
                 LabeledContent("Repository", value: target.repository?.fullName ?? "")
             }
             TextField("Short description", text: $summary, axis: .vertical)
+                .rbwmTextInputShortcutScope()
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
             TextField("Homepage URL (optional)", text: $homepage)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             Toggle("Issues", isOn: $hasIssues)
             Toggle("Wiki", isOn: $hasWiki)

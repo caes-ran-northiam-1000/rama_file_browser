@@ -148,7 +148,7 @@ struct WorkspaceToolsSheet: View {
             Text("Smart Folders store query definitions rather than stale file lists.")
                 .font(.caption).foregroundStyle(Color.textSecondary)
             HStack {
-                TextField("Smart Folder name", text: $smartFolderName).textFieldStyle(.roundedBorder)
+                TextField("Smart Folder name", text: $smartFolderName).textFieldStyle(.roundedBorder).rbwmTextInputShortcutScope()
                 Button("Save Current Search") { Task { await saveSmartFolder() } }
                     .disabled(currentSearch == nil)
             }
@@ -353,7 +353,7 @@ struct WorkspaceToolsSheet: View {
     private var commandsPanel: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Command palette").font(.headline)
-            TextField("Find a command…", text: $commandQuery).textFieldStyle(.roundedBorder)
+            TextField("Find a command…", text: $commandQuery).textFieldStyle(.roundedBorder).rbwmTextInputShortcutScope()
             List {
                 command("Grid View", "Switch to Grid") { tab.viewMode = .grid }
                 command("List View", "Switch to List") { tab.viewMode = .list }

@@ -24,14 +24,18 @@ struct BatchRenameSheet: View {
             }
             Form {
                 TextField("Prefix", text: $options.prefix)
+                    .rbwmTextInputShortcutScope()
                 TextField("Find in name", text: $options.findText)
+                    .rbwmTextInputShortcutScope()
                 TextField("Replace with", text: $options.replacementText)
+                    .rbwmTextInputShortcutScope()
                 TextField("Suffix", text: $options.suffix)
+                    .rbwmTextInputShortcutScope()
                 Toggle("Append sequential numbers", isOn: $options.addSequence)
                 if options.addSequence {
                     HStack {
-                        TextField("Start", value: $options.sequenceStart, format: .number).frame(width: 100)
-                        TextField("Digits", value: $options.sequenceDigits, format: .number).frame(width: 100)
+                        TextField("Start", value: $options.sequenceStart, format: .number).frame(width: 100).rbwmTextInputShortcutScope()
+                        TextField("Digits", value: $options.sequenceDigits, format: .number).frame(width: 100).rbwmTextInputShortcutScope()
                     }
                 }
             }

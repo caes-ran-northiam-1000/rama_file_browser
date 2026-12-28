@@ -115,6 +115,7 @@ struct RenameBranchSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Rename \(branch.name)").font(.headline)
             TextField("New branch name", text: $name)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             if let errorMessage {
                 Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
@@ -169,8 +170,10 @@ struct CreateRemoteBranchSheet: View {
                 ForEach(remotes, id: \.self) { Text($0).tag($0) }
             }
             TextField("Branch name", text: $name)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             TextField("Start point (branch or commit)", text: $startPoint)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             Text("Creates the branch on \(remote) without changing your checked-out branch.")
                 .font(.caption)
@@ -235,6 +238,7 @@ struct RenameRemoteBranchSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Rename \(remote)/\(branchName)").font(.headline)
             TextField("New branch name", text: $newName)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             Text(
                 "The remote change is atomic: it creates the new branch and removes the old one together. "

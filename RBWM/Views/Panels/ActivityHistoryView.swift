@@ -41,6 +41,7 @@ struct ActivityHistoryView: View {
             }
             HStack(spacing: 8) {
                 TextField("Filter activity", text: $searchText)
+                    .rbwmTextInputShortcutScope()
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("activity.search")
                 Picker("Type", selection: $selectedKind) {

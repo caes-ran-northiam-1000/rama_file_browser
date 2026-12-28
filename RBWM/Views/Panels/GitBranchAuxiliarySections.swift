@@ -30,8 +30,10 @@ struct GitWorktreesSection: View {
                 }
             }
             TextField("New worktree folder path", text: $path)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             TextField("New branch name", text: $branch)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             Button("Create worktree", action: onCreate)
                 .buttonStyle(.borderless)

@@ -101,3 +101,20 @@ struct QuickLookRequest {
     let tabID: UUID
     let url: URL
 }
+
+/// Gives an editable control priority over app-wide browser keyboard commands while it has focus.
+private struct TextInputShortcutScope: ViewModifier {
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .focusedValue(\.isTextInputFocused, isFocused ? true : nil)
+    }
+}
+
+extension View {
+    func rbwmTextInputShortcutScope() -> some View {
+        modifier(TextInputShortcutScope())
+    }
+}

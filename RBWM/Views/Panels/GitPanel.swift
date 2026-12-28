@@ -255,6 +255,7 @@ struct GitPanel: View {
                                 }
                             }
                             TextField("Commit message", text: $commitMessage)
+                                .rbwmTextInputShortcutScope()
                                 .textFieldStyle(.roundedBorder)
                             Button("Commit staged changes") {
                                 Task {

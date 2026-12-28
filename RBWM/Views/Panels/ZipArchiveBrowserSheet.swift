@@ -61,7 +61,7 @@ struct ZipArchiveBrowserSheet: View {
                 Text(extractionMessage).font(.caption).foregroundStyle(Color.textSecondary).textSelection(.enabled)
             }
             HStack {
-                TextField("New folder name", text: $destinationName).textFieldStyle(.roundedBorder)
+                TextField("New folder name", text: $destinationName).textFieldStyle(.roundedBorder).rbwmTextInputShortcutScope()
                 Button {
                     chooseDestinationAndExtract()
                 } label: {

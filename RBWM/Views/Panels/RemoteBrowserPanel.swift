@@ -41,6 +41,7 @@ struct RemoteBrowserPanel: View {
     private var connectionForm: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("SSH host alias or user@host", text: $host)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await connect() } }
                 .accessibilityIdentifier("remote.host")
@@ -71,6 +72,7 @@ struct RemoteBrowserPanel: View {
     private func pathControls(using activeProvider: SFTPReadOnlyProvider) -> some View {
         HStack(spacing: 6) {
             TextField("Remote path", text: $remotePath)
+                .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await loadDirectory(remotePath, using: activeProvider) } }
             Button("Go") {

@@ -160,65 +160,75 @@ struct ColumnsContentView: View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
         let payload = dragPayload(for: item)
-        return Button {
+        let button = Button {
             selectAndNavigate(item, in: columnItems, columnIndex: columnIndex)
         } label: {
-            HStack(spacing: 7) {
-                SystemFileIcon(item: item, size: 16 * cardSize.scale)
-                if item.isDirectory, let color = folderColors.color(for: item.url) {
-                    Circle().fill(color.swatch).frame(width: 7, height: 7)
-                }
-                Text(item.name).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 0)
-                if pinnedPaths.contains(item.url.standardizedFileURL.path) {
-                    Image(systemName: "pin.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                NativeFileDragHandle(urls: payload.urls)
-                if item.isDirectory {
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+            columnRowContent(item, isSelected: isSelected, isHovered: isHovered, payload: payload)
+        }
+        return button
+            .modifier(ColumnsRowKeyboardNavigation(
+                item: item,
+                columnIndex: columnIndex,
+                columnItems: columnItems,
+                moveSelection: moveSelection,
+                moveToParentColumn: moveToParentColumn,
+                selectAndNavigate: selectAndNavigate,
+                resetColumns: resetColumns,
+                onOpen: onOpen,
+                quickLook: quickLookKeyPress
+            ))
+            .buttonStyle(.plain)
+            .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
+            .opacity(FileCutClipboard.contains(
+                item.url,
+                state: cutClipboardState,
+                pasteboardChangeCount: NSPasteboard.general.changeCount
+            ) ? 0.52 : 1)
+            .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
+            .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
+                onDrop(urls, item.url)
             }
-            .font(MainFontCatalog.font(faceName: fontFace, size: 12 * textScale * cardSize.scale))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6 * cardSize.scale)
-            .background(
-                isSelected ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
-                in: RoundedRectangle(cornerRadius: cornerStyle.fileRadius, style: .continuous)
-            )
-            .contentShape(Rectangle())
-        }
-        .modifier(ColumnsRowKeyboardNavigation(
-            item: item,
-            columnIndex: columnIndex,
-            columnItems: columnItems,
-            moveSelection: moveSelection,
-            moveToParentColumn: moveToParentColumn,
-            selectAndNavigate: selectAndNavigate,
-            resetColumns: resetColumns,
-            onOpen: onOpen,
-            quickLook: quickLookKeyPress
-        ))
-        .buttonStyle(.plain)
-        .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
-        .opacity(FileCutClipboard.contains(
-            item.url,
-            state: cutClipboardState,
-            pasteboardChangeCount: NSPasteboard.general.changeCount
-        ) ? 0.52 : 1)
-        .draggable(payload, preview: { FileDragPreview(urls: payload.urls) })
-        .rbwmFileDropTarget(destination: item.url, isEnabled: item.isDirectory) { urls in
-            onDrop(urls, item.url)
-        }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })
-        .onHover { hovered in
-            hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
-        }
-        .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
-        .contextMenu { itemContextMenu(for: item) }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })
+            .onHover { hovered in
+                hoveredItemID = hovered ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
+            }
+            .accessibilityHint(item.isDirectory ? "Select to browse this folder. Double-click to open it." : "Select to inspect. Double-click to open.")
+            .contextMenu { itemContextMenu(for: item) }
+    }
+
+    private func columnRowContent(
+        _ item: FileItem,
+        isSelected: Bool,
+        isHovered: Bool,
+        payload: FileURLBatch
+    ) -> some View {
+                    HStack(spacing: 7) {
+                        SystemFileIcon(item: item, size: 16 * cardSize.scale)
+                        if item.isDirectory, let color = folderColors.color(for: item.url) {
+                            Circle().fill(color.swatch).frame(width: 7, height: 7)
+                        }
+                        Text(item.name).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        if pinnedPaths.contains(item.url.standardizedFileURL.path) {
+                            Image(systemName: "pin.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        NativeFileDragHandle(urls: payload.urls)
+                        if item.isDirectory {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(MainFontCatalog.font(faceName: fontFace, size: 12 * textScale * cardSize.scale))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6 * cardSize.scale)
+                    .background(
+                        isSelected ? Color.cardSelected : isHovered ? Color.cardHover : Color.clear,
+                        in: RoundedRectangle(cornerRadius: cornerStyle.fileRadius, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
     }
 
     private func dragPayload(for item: FileItem) -> FileURLBatch {

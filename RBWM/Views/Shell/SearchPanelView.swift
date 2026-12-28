@@ -731,9 +731,13 @@ struct SearchPanelView: View {
         }
     }
 
+
+}
+
+private extension SearchPanelView {
     // MARK: Helpers
 
-    private func moveSelection(by offset: Int) -> KeyPress.Result {
+    func moveSelection(by offset: Int) -> KeyPress.Result {
         guard !displayedResults.isEmpty else { return .ignored }
         let currentIndex = displayedResults.firstIndex { model.selection.contains($0.id) }
         let nextIndex = currentIndex.map { $0 + offset } ?? (offset >= 0 ? 0 : displayedResults.count - 1)
@@ -742,11 +746,11 @@ struct SearchPanelView: View {
         return .handled
     }
 
-    private func displayName(_ url: URL) -> String {
+    func displayName(_ url: URL) -> String {
         url.path == "/" ? "Computer" : url.lastPathComponent
     }
 
-    private func refreshPinnedItems() async {
+    func refreshPinnedItems() async {
         do {
             let urls = try await PinnedStore.shared.pinnedURLs()
             pinnedPaths = Set(urls.map { $0.standardizedFileURL.path })
@@ -755,11 +759,11 @@ struct SearchPanelView: View {
         }
     }
 
-    private func locationText(for item: FileItem) -> String {
+    func locationText(for item: FileItem) -> String {
         (item.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
     }
 
-    private func open(_ items: [FileItem]) {
+    func open(_ items: [FileItem]) {
         for item in items {
             if item.isDirectory {
                 if let onOpenFolder {
@@ -773,9 +777,8 @@ struct SearchPanelView: View {
         }
     }
 
-    private func copyText(_ text: String) {
+    func copyText(_ text: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-    }
-}
+    }}

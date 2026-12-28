@@ -13,6 +13,7 @@ struct MainView: View {
     @AppStorage("rbwm.textSize") var textSizeRaw = TextSize.medium.rawValue
     @AppStorage("rbwm.mainFontFace") var mainFontFace = MainFontCatalog.systemRegularFace
     @AppStorage("rbwm.showHidden") var storedShowHidden = false
+    @AppStorage("rbwm.search.mode") var searchModeRaw = SearchMode.external.rawValue
     @AppStorage("rbwm.cardSize") var storedCardSize = CardSizePreset.medium.rawValue
     @AppStorage("rbwm.cornerStyle") var storedCornerStyle = CornerStyle.medium.rawValue
     @AppStorage("rbwm.quickActionsJSON") var storedQuickActionsJSON = "[]"

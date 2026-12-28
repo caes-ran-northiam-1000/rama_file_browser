@@ -316,10 +316,7 @@ extension MainView {
             tab: tab,
             window: window,
             onOpenSearchWindow: { naturalLanguage in
-                openWindow(value: SearchWindow(
-                    root: folderURL(of: tab) ?? FileManager.default.homeDirectoryForCurrentUser,
-                    naturalLanguage: naturalLanguage
-                ))
+                openSearchForTab(tab, naturalLanguage: naturalLanguage, isSecondary: isSecondary)
             },
             onNewTab: addTab,
             tabSwitcher: browserTabSwitcher,
@@ -423,13 +420,39 @@ extension MainView {
             },
             openFolder: presentOpenPanel,
             openSearchWindow: { naturalLanguage in
-                openWindow(value: SearchWindow(
-                    root: folderURL(of: tab) ?? home,
-                    naturalLanguage: naturalLanguage
-                ))
+                openSearchForTab(tab, naturalLanguage: naturalLanguage)
             },
             perform: { performBrowserCommand($0, in: tab) }
         )
+    }
+
+    private func openSearchForTab(
+        _ tab: TabModel,
+        naturalLanguage: Bool,
+        isSecondary: Bool = false
+    ) {
+        let root = folderURL(of: tab) ?? FileManager.default.homeDirectoryForCurrentUser
+        let mode = SearchMode(rawValue: searchModeRaw) ?? .external
+        guard mode == .inline else {
+            openWindow(value: SearchWindow(root: root, naturalLanguage: naturalLanguage))
+            return
+        }
+
+        let existing = isSecondary ? secondaryToolbarSearchModel : toolbarSearchModel
+        let model = existing.flatMap { $0.root.standardizedFileURL == root.standardizedFileURL ? $0 : nil }
+            ?? SearchModel(root: root)
+        if naturalLanguage {
+            model.scope = .global
+        } else if model.query.isEmpty {
+            model.scope = .currentFolder
+        }
+        model.naturalLanguage = naturalLanguage
+        if isSecondary {
+            secondaryToolbarSearchModel = model
+        } else {
+            toolbarSearchModel = model
+        }
+        NotificationCenter.default.post(name: .rbwmFocusInlineSearch, object: tab.id)
     }
 
     private func handleToolbarSearch(

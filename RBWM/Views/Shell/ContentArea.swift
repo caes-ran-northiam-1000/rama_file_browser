@@ -60,7 +60,8 @@ struct ContentArea: View {
                         model: toolbarSearchModel,
                         browserTab: tab,
                         onDrop: { urls, folder in onDrop(urls, folder) },
-                        onOpenFolder: { tab.navigate(to: .folder($0)) }
+                        onOpenFolder: { tab.navigate(to: .folder($0)) },
+                        onClose: { toolbarSearchModel = nil }
                     )
                     .transition(.opacity)
                 } else {

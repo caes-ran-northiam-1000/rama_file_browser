@@ -63,6 +63,7 @@ final class SettingsStoreTests: XCTestCase {
 
         let settings = await store.settings
         XCTAssertEqual(settings, AppSettings())
+        XCTAssertEqual(settings.searchMode, .external)
     }
 
     func testCorruptSettingsFallBackWithNotice() async throws {

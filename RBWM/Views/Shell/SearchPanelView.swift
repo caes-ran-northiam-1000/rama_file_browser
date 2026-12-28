@@ -23,6 +23,7 @@ struct SearchPanelView: View {
     private let showsHeader: Bool
     private let onOpenFolder: ((URL) -> Void)?
     private let onDrop: (([URL], URL) -> Void)?
+    private let onClose: (() -> Void)?
     private let browserTab: TabModel?
 
     init(initial: SearchWindow) {
@@ -34,6 +35,7 @@ struct SearchPanelView: View {
         showsHeader = true
         onOpenFolder = nil
         onDrop = nil
+        onClose = nil
         browserTab = nil
     }
 
@@ -42,12 +44,14 @@ struct SearchPanelView: View {
         showsHeader: Bool = false,
         browserTab: TabModel? = nil,
         onDrop: (([URL], URL) -> Void)? = nil,
-        onOpenFolder: ((URL) -> Void)? = nil
+        onOpenFolder: ((URL) -> Void)? = nil,
+        onClose: (() -> Void)? = nil
     ) {
         _model = State(initialValue: model)
         self.showsHeader = showsHeader
         self.onOpenFolder = onOpenFolder
         self.onDrop = onDrop
+        self.onClose = onClose
         self.browserTab = browserTab
     }
 
@@ -212,7 +216,7 @@ struct SearchPanelView: View {
             await runSearchAndRecord(showHidden: showHidden)
         }
         .task {
-            if showsHeader { fieldFocused = true }
+            if showsHeader || browserTab != nil { fieldFocused = true }
             await refreshPinnedItems()
             await refreshSearchHistory()
         }
@@ -221,6 +225,12 @@ struct SearchPanelView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .rbwmStorePinnedItemsChanged)) { _ in
             Task { await refreshPinnedItems() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rbwmFocusInlineSearch)) { notification in
+            guard !showsHeader,
+                  let requestedTabID = notification.object as? UUID,
+                  requestedTabID == browserTab?.id else { return }
+            fieldFocused = true
         }
         .alert("Action Failed", isPresented: Binding(
             get: { actionError != nil },
@@ -246,7 +256,10 @@ struct SearchPanelView: View {
                     .focused($fieldFocused)
                     .accessibilityIdentifier("search.window.query")
                     .onSubmit { model.submit() }
-                    .onExitCommand { model.query = "" }
+                    .onExitCommand {
+                        model.query = ""
+                        if !showsHeader { onClose?() }
+                    }
                 recentSearchesMenu
                 if !model.query.isEmpty {
                     Button {
@@ -347,18 +360,52 @@ struct SearchPanelView: View {
     }
 
     private var statusBar: some View {
-        HStack(spacing: 8) {
-            scopePicker
-            contentSearchToggle
-            recentSearchesMenu
-            if model.phase == .searching {
-                ProgressView().controlSize(.small)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Color.textSecondary)
+                TextField("Search in this folder", text: $model.query, prompt: Text(prompt))
+                    .textFieldStyle(.plain)
+                    .font(MainFontCatalog.font(faceName: mainFontFace, size: 15))
+                    .submitLabel(.search)
+                    .focused($fieldFocused)
+                    .accessibilityIdentifier("search.inline.query")
+                    .onSubmit { model.submit() }
+                    .onExitCommand { onClose?() }
+                if !model.query.isEmpty {
+                    Button {
+                        model.query = ""
+                        fieldFocused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+                Button(action: { onClose?() }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close inline search")
             }
-            Text(statusText)
-                .font(MainFontCatalog.font(faceName: mainFontFace, size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 8) {
+                scopePicker
+                contentSearchToggle
+                recentSearchesMenu
+                if model.phase == .searching { ProgressView().controlSize(.small) }
+                Text(statusText)
+                    .font(MainFontCatalog.font(faceName: mainFontFace, size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -555,6 +602,10 @@ struct SearchPanelView: View {
             quickLookURL = selectedItems.first?.url
             return .handled
         }
+        .onKeyPress(.upArrow) { moveSelection(by: -1) }
+        .onKeyPress(.downArrow) { moveSelection(by: 1) }
+        .onKeyPress(.upArrow) { moveSelection(by: -1) }
+        .onKeyPress(.downArrow) { moveSelection(by: 1) }
         .onKeyPress(.return) {
             guard !model.selection.isEmpty else { return .ignored }
             open(selectedItems)
@@ -606,7 +657,10 @@ struct SearchPanelView: View {
                                       : "Type to search \(displayName(model.root)) and its subfolders.")
                 )
             case .searching:
-                EmptyView()
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text("Searching…").font(.caption).foregroundStyle(.secondary)
+                }
             case .finished:
                 ContentUnavailableView.search(text: trimmedQuery)
             case .failed(let message):
@@ -670,6 +724,15 @@ struct SearchPanelView: View {
 
     // MARK: Helpers
 
+    private func moveSelection(by offset: Int) -> KeyPress.Result {
+        guard !displayedResults.isEmpty else { return .ignored }
+        let currentIndex = displayedResults.firstIndex { model.selection.contains($0.id) }
+        let nextIndex = currentIndex.map { $0 + offset } ?? (offset >= 0 ? 0 : displayedResults.count - 1)
+        guard displayedResults.indices.contains(nextIndex) else { return .handled }
+        model.selection = [displayedResults[nextIndex].id]
+        return .handled
+    }
+
     private func displayName(_ url: URL) -> String {
         url.path == "/" ? "Computer" : url.lastPathComponent
     }
@@ -706,4 +769,9 @@ struct SearchPanelView: View {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
+}
+
+
+extension Notification.Name {
+    static let rbwmFocusInlineSearch = Notification.Name("rbwm.command.focusInlineSearch")
 }

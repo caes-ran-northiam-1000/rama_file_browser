@@ -252,6 +252,7 @@ extension Notification.Name {
     
     // View-specific notifications (used by BrowserToolbar and other views)
     static let rbwmFocusSearch = Notification.Name("rbwm.command.focusSearch")
+    static let rbwmFocusInlineSearch = Notification.Name("rbwm.command.focusInlineSearch")
     static let rbwmFocusNaturalSearch = Notification.Name("rbwm.command.focusNaturalSearch")
     static let rbwmFocusGoToFolder = Notification.Name("rbwm.command.focusGoToFolder")
     static let rbwmQuickLookSelected = Notification.Name("rbwm.command.quickLookSelected")

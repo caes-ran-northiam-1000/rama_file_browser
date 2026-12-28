@@ -67,9 +67,9 @@ final class NativeFileDragSourceView: NSView, NSDraggingSource {
               let mouseDownEvent,
               !urls.isEmpty else { return }
         let currentPoint = convert(event.locationInWindow, from: nil)
-        let dx = currentPoint.x - mouseDownPoint.x
-        let dy = currentPoint.y - mouseDownPoint.y
-        guard hypot(dx, dy) >= 4 else { return }
+        let horizontalDistance = currentPoint.x - mouseDownPoint.x
+        let verticalDistance = currentPoint.y - mouseDownPoint.y
+        guard hypot(horizontalDistance, verticalDistance) >= 4 else { return }
 
         didStartDragging = true
         let uniqueURLs = FileURLBatch(urls: urls).urls

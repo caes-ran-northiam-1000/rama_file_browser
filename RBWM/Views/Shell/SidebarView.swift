@@ -97,15 +97,18 @@ struct SidebarView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
 
                     sectionHeader("Favorites", expanded: $favoritesExpanded)
-                        .rbwmFileDropTarget(validateDrop: { urls in
-                            urls.allSatisfy { url in
-                                var isDirectory: ObjCBool = false
-                                return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-                                    && isDirectory.boolValue
+                        .rbwmFileDropTarget(
+                            validateDrop: { urls in
+                                urls.allSatisfy { url in
+                                    var isDirectory: ObjCBool = false
+                                    return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+                                        && isDirectory.boolValue
+                                }
+                            },
+                            onDrop: { urls in
+                                Task { await addFavorites(urls) }
                             }
-                        }) { urls in
-                            Task { await addFavorites(urls) }
-                        }
+                        )
                     Group {
                         if favoritesExpanded {
                             ForEach(Self.favorites) { shortcut in
@@ -375,11 +378,12 @@ struct SidebarView: View {
                                 }
                                 return (try? FileOperations.validateTransfer(source, into: folderURL)) != nil
                             }
+                        },
+                        onDrop: { urls in
+                            let copy = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                            _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite, copy: copy)
                         }
-                    ) { urls in
-                        let copy = NSApp.currentEvent?.modifierFlags.contains(.option) == true
-                        _ = handleDrop(urls, on: location, isCustomFavorite: isCustomFavorite, copy: copy)
-                    }
+                    )
             } else {
                 row
             }

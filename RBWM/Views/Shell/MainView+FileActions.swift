@@ -59,42 +59,11 @@ extension MainView {
         case .getInfo, .quickActions:
             handleInspectorAction(item, action: action, in: tab)
         case .addToFavorites:
-            Task {
-                do {
-                    let existing = await SidebarStore.shared.urls()
-                    try await SidebarStore.shared.add(item.url)
-                    if !existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL }) {
-                        FileUndoCoordinator.shared.register(
-                            sidebarFavoriteUndoCommand(item.url, currentStateIsAdded: true),
-                            with: undoManager
-                        )
-                    }
-                } catch {
-                    showError(error)
-                }
-            }
-        case .pin, .unpin:
-            let shouldPin: Bool
-            if case .pin = action {
-                shouldPin = true
-            } else {
-                shouldPin = false
-            }
-            Task {
-                do {
-                    let existing = try await PinnedStore.shared.pinnedURLs()
-                    let wasPinned = existing.contains(where: { $0.standardizedFileURL == item.url.standardizedFileURL })
-                    try await PinnedStore.shared.setPinned(item.url, isPinned: shouldPin)
-                    if wasPinned != shouldPin {
-                        FileUndoCoordinator.shared.register(
-                            pinnedItemUndoCommand(item.url, currentStateIsPinned: shouldPin),
-                            with: undoManager
-                        )
-                    }
-                } catch {
-                    showError(error)
-                }
-            }
+            addFavorite(item)
+        case .pin:
+            updatePinnedItem(item, isPinned: true)
+        case .unpin:
+            updatePinnedItem(item, isPinned: false)
         }
     }
 
@@ -298,41 +267,6 @@ extension MainView {
     }
 
     /// Duplicates arbitrary file URLs with the same unique-name, metadata and undo behavior as the selection command.
-    func duplicateItems(_ urls: [URL], in tab: TabModel) {
-        var seen = Set<String>()
-        let uniqueURLs = urls.filter { seen.insert($0.standardizedFileURL.path).inserted }
-        guard !uniqueURLs.isEmpty else { return }
-        Task {
-            var successful: [URL] = []
-            var undoOperations: [UndoableOperation] = []
-            let result = await fileOperationCenter.runBatch(title: "Duplicating items", items: uniqueURLs) { url in
-                let (duplicateURL, undoOperation) = try await Task.detached {
-                    try FileOperations().duplicateUndoable(url)
-                }.value
-                let colorCopies = [FolderColorPathMove(source: url, destination: duplicateURL)]
-                FolderColorStore.shared.copySubtrees(colorCopies)
-                let colorUndo = FolderColorStore.shared.copyUndoCommand(copies: colorCopies)
-                let combinedUndo = UndoableOperation.grouped(
-                    label: undoOperation.label,
-                    operations: [undoOperation, colorUndo]
-                )
-                undoOperations.append(combinedUndo)
-                successful.append(url)
-            }
-
-            await registerUndoBatch(undoOperations, action: "Duplicate")
-            for url in successful {
-                postFolderContentsChanged(url.deletingLastPathComponent())
-                recordActivity(.duplicate, url.lastPathComponent, at: url)
-            }
-            if !successful.isEmpty {
-                await refreshTab(id: tab.id)
-            }
-            if let message = result.errorMessage {
-                showErrorMessage(message)
-            }
-        }
-    }
 
     func printSelection(in tab: TabModel) {
         let urls = selectedItems(in: tab).map(\.url)

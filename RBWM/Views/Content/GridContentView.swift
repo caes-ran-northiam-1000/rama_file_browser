@@ -229,6 +229,15 @@ struct GridContentView: View {
         selectionAnchorID = update.anchorID
     }
 
+    private func itemFramePreference(for item: FileItem) -> some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: GridItemFramePreferenceKey.self,
+                value: [item.url: proxy.frame(in: .named(selectionCoordinateSpace))]
+            )
+        }
+    }
+
     private func gridSection<Card: View>(
         title: String?,
         items: [FileItem],
@@ -254,14 +263,7 @@ struct GridContentView: View {
                         ) ? 0.52 : 1)
                         .contentShape(Rectangle())
                         .id(item.id)
-                        .background {
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: GridItemFramePreferenceKey.self,
-                                    value: [item.url: proxy.frame(in: .named(selectionCoordinateSpace))]
-                                )
-                            }
-                        }
+                        .background { itemFramePreference(for: item) }
                         .onTapGesture(count: 2) {
                             contentFocused = true
                             onOpen(item)

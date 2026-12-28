@@ -123,6 +123,39 @@ struct ColumnsContentView: View {
         }
     }
 
+    private struct ColumnsRowKeyboardNavigation: ViewModifier {
+        let item: FileItem
+        let columnIndex: Int
+        let columnItems: [FileItem]
+        let moveSelection: (Int, [FileItem], Int) -> KeyPress.Result
+        let moveToParentColumn: (Int) -> KeyPress.Result
+        let selectAndNavigate: (FileItem, [FileItem], Int) -> Void
+        let resetColumns: () -> Void
+        let onOpen: (FileItem) -> Void
+        let quickLook: (FileItem) -> KeyPress.Result
+
+        func body(content: Content) -> some View {
+            content
+                .onKeyPress(.upArrow) { moveSelection(-1, columnItems, columnIndex) }
+                .onKeyPress(.downArrow) { moveSelection(1, columnItems, columnIndex) }
+                .onKeyPress(.leftArrow) { moveToParentColumn(columnIndex) }
+                .onKeyPress(.rightArrow) {
+                    guard item.isDirectory else { return .ignored }
+                    selectAndNavigate(item, columnItems, columnIndex)
+                    return .handled
+                }
+                .onKeyPress(.return) {
+                    onOpen(item)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    resetColumns()
+                    return .handled
+                }
+                .onKeyPress(.space) { quickLook(item) }
+        }
+    }
+
     private func columnRow(_ item: FileItem, columnIndex: Int, columnItems: [FileItem]) -> some View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
@@ -158,24 +191,17 @@ struct ColumnsContentView: View {
             )
             .contentShape(Rectangle())
         }
-        .onKeyPress(.upArrow) { moveSelection(by: -1, in: columnItems, columnIndex: columnIndex) }
-        .onKeyPress(.downArrow) { moveSelection(by: 1, in: columnItems, columnIndex: columnIndex) }
-        .onKeyPress(.leftArrow) { moveToParentColumn(from: columnIndex) }
-        .onKeyPress(.rightArrow) {
-            guard item.isDirectory else { return .ignored }
-            selectAndNavigate(item, in: columnItems, columnIndex: columnIndex)
-            return .handled
-        }
-        .onKeyPress(.return) {
-            onOpen(item)
-            return .handled
-        }
-        .onKeyPress(.escape) {
-            guard !selection.isEmpty else { return .ignored }
-            resetColumns()
-            return .handled
-        }
-        .onKeyPress(.space) { quickLookKeyPress(for: item) }
+        .modifier(ColumnsRowKeyboardNavigation(
+            item: item,
+            columnIndex: columnIndex,
+            columnItems: columnItems,
+            moveSelection: moveSelection,
+            moveToParentColumn: moveToParentColumn,
+            selectAndNavigate: selectAndNavigate,
+            resetColumns: resetColumns,
+            onOpen: onOpen,
+            quickLook: quickLookKeyPress
+        ))
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
         .opacity(FileCutClipboard.contains(

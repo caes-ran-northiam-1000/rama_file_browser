@@ -391,6 +391,14 @@ final class FileOperationsTests: XCTestCase {
         }
     }
 
+    func testTransferValidationAllowsDanglingSymlinkSource() throws {
+        let danglingLink = root.appendingPathComponent("dangling-link")
+        let missingTarget = root.appendingPathComponent("missing-target")
+        try FileManager.default.createSymbolicLink(at: danglingLink, withDestinationURL: missingTarget)
+
+        XCTAssertNoThrow(try FileOperations.validateTransfer(danglingLink, into: root))
+    }
+
     func testFolderCannotBeMovedIntoItsOwnSubfolderThroughSymlink() throws {
         let parent = root.appendingPathComponent("parent", isDirectory: true)
         let child = parent.appendingPathComponent("child", isDirectory: true)

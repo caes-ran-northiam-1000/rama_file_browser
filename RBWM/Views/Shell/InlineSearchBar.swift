@@ -9,6 +9,7 @@ struct InlineSearchBar<ScopePicker: View, ContentToggle: View, HistoryMenu: View
     let statusText: String
     let isSearching: Bool
     let onSubmit: () -> Void
+    let onMoveSelection: (Int) -> KeyPress.Result
     let onClose: () -> Void
     private let scopePicker: ScopePicker
     private let contentSearchToggle: ContentToggle
@@ -22,6 +23,7 @@ struct InlineSearchBar<ScopePicker: View, ContentToggle: View, HistoryMenu: View
         statusText: String,
         isSearching: Bool,
         onSubmit: @escaping () -> Void,
+        onMoveSelection: @escaping (Int) -> KeyPress.Result,
         onClose: @escaping () -> Void,
         @ViewBuilder scopePicker: () -> ScopePicker,
         @ViewBuilder contentSearchToggle: () -> ContentToggle,
@@ -34,6 +36,7 @@ struct InlineSearchBar<ScopePicker: View, ContentToggle: View, HistoryMenu: View
         self.statusText = statusText
         self.isSearching = isSearching
         self.onSubmit = onSubmit
+        self.onMoveSelection = onMoveSelection
         self.onClose = onClose
         self.scopePicker = scopePicker()
         self.contentSearchToggle = contentSearchToggle()
@@ -52,6 +55,8 @@ struct InlineSearchBar<ScopePicker: View, ContentToggle: View, HistoryMenu: View
                     .focused($fieldFocused)
                     .focusedValue(\.isTextInputFocused, fieldFocused ? true : nil)
                     .accessibilityIdentifier("search.inline.query")
+                    .onKeyPress(.upArrow) { onMoveSelection(-1) }
+                    .onKeyPress(.downArrow) { onMoveSelection(1) }
                     .onSubmit(perform: onSubmit)
                     .onExitCommand(perform: onClose)
                 if !query.isEmpty {

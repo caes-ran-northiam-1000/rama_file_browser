@@ -247,7 +247,11 @@ struct SearchPanelView: View {
                     .focused($fieldFocused)
                     .focusedValue(\.isTextInputFocused, fieldFocused ? true : nil)
                     .accessibilityIdentifier("search.window.query")
-                    .onSubmit { model.submit() }
+                    .onKeyPress(.upArrow) { moveSelection(by: -1) }
+                    .onKeyPress(.downArrow) { moveSelection(by: 1) }
+                    .onSubmit {
+                        if model.selection.isEmpty { model.submit() } else { open(selectedItems) }
+                    }
                     .onExitCommand {
                         model.query = ""
                         if !showsHeader { onClose?() }
@@ -359,7 +363,14 @@ struct SearchPanelView: View {
             prompt: prompt,
             statusText: statusText,
             isSearching: model.phase == .searching,
-            onSubmit: { model.submit() },
+            onSubmit: {
+                if model.selection.isEmpty {
+                    model.submit()
+                } else {
+                    open(selectedItems)
+                }
+            },
+            onMoveSelection: { moveSelection(by: $0) },
             onClose: { onClose?() },
             scopePicker: { scopePicker },
             contentSearchToggle: { contentSearchToggle },

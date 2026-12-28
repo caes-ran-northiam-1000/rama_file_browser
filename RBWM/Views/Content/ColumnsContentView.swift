@@ -122,7 +122,6 @@ struct ColumnsContentView: View {
         }
     }
 
-    // swiftlint:disable:next function_body_length
     private func columnRow(_ item: FileItem, columnIndex: Int, columnItems: [FileItem]) -> some View {
         let isSelected = selectedURLs[columnIndex] == item.url
         let isHovered = hoveredItemID == item.id
@@ -160,17 +159,8 @@ struct ColumnsContentView: View {
         .buttonStyle(.plain)
         .rbwmAnimate("\(isSelected)|\(isHovered)", using: isSelected ? RBWMMotion.selection : RBWMMotion.hover)
         .draggable(dragPayload(for: item))
-        .dropDestination(for: FileURLBatch.self) { batches, _ in
-            guard item.isDirectory else { return false }
-            let urls = batches.flatMap(\.urls)
-            guard !urls.isEmpty else { return false }
+        .rbwmFileDropTarget(isEnabled: item.isDirectory) { urls in
             onDrop(urls, item.url)
-            return true
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard item.isDirectory, !urls.isEmpty else { return false }
-            onDrop(urls, item.url)
-            return true
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded { onOpen(item) })
         .onHover { hovered in
@@ -181,13 +171,13 @@ struct ColumnsContentView: View {
     }
 
     private func dragPayload(for item: FileItem) -> FileURLBatch {
-        let urls = selection.contains(item.id)
-            ? selection.sorted {
+        FileURLBatch.dragPayload(
+            for: item.url,
+            selectedURLs: selection.sorted {
                 $0.standardizedFileURL.path.localizedStandardCompare($1.standardizedFileURL.path)
                     == .orderedAscending
             }
-            : [item.url]
-        return FileURLBatch(urls: urls)
+        )
     }
 
     private func selectAndNavigate(_ item: FileItem, in items: [FileItem], columnIndex: Int) {

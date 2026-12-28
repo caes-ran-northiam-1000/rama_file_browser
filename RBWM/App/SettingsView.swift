@@ -45,7 +45,7 @@ private enum SettingsDestination: String, CaseIterable, Identifiable {
         case .shortcuts: "Find the fastest route to everyday commands."
         case .quickActions: "Create trusted local commands for your selected files."
         case .terminal: "Review how local shell sessions behave."
-        case .about: "App details, privacy and diagnostics."
+        case .about: "Product guide, capabilities, privacy and support boundaries."
         }
     }
 }
@@ -151,10 +151,17 @@ struct SettingsView: View {
     }
 
     private func settingsNavigationRow(_ section: SettingsDestination) -> some View {
-        Label(section.title, systemImage: section.symbol)
-            .font(.system(size: 12, weight: .medium))
-            .tag(section as SettingsDestination?)
-            .accessibilityIdentifier("settings.nav.\(section.rawValue)")
+        Button {
+            selectedSection = section
+        } label: {
+            Label(section.title, systemImage: section.symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tag(section as SettingsDestination?)
+        .accessibilityIdentifier("settings.nav.\(section.rawValue)")
     }
 
     private func settingsDetail(for section: SettingsDestination) -> some View {
@@ -510,7 +517,11 @@ struct SettingsView: View {
 
     private var aboutSettings: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsCard("Rama File Browser", subtitle: "A native, local-first macOS file browser.", symbol: "folder.fill") {
+            SettingsCard(
+                "Rama File Browser",
+                subtitle: "A native, local-first workspace for browsing, finding and managing files on your Mac.",
+                symbol: "folder.fill"
+            ) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Version \(appVersion)")
@@ -526,12 +537,143 @@ struct SettingsView: View {
                         .foregroundStyle(Color.themeAccent)
                 }
                 Divider().overlay(Color.primary.opacity(0.05))
-                Text("Browse and organize files with Grid, List, Columns and Gallery views, search, filters, favorites, pinned workspaces and integrated Git.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.textSecondary)
-                Text("Preferences and browser metadata are stored locally. The app does not run background telemetry.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.textSecondary)
+            }
+            SettingsCard(
+                "Browse and organize",
+                subtitle: "Move between folders and windows without losing your place.",
+                symbol: "square.grid.2x2"
+            ) {
+                productInfoRow(
+                    "Flexible views",
+                    detail: "Choose Grid, List, Columns or Gallery. Sort and filter items, inspect metadata, "
+                        + "use Quick Look, and adjust card size, typography and folder colors."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Tabs and panes",
+                    detail: "Keep separate locations in tabs, browse two folders side by side, "
+                        + "and save named workspaces that restore tab and pane state."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Navigation",
+                    detail: "Use mounted volumes, built-in locations, Recents, favorites and pinned tabs. "
+                        + "Drag items into folders, favorites and the other pane."
+                )
+            }
+            SettingsCard(
+                "Search and understand",
+                subtitle: "Find files locally and inspect what is taking space.",
+                symbol: "magnifyingglass"
+            ) {
+                productInfoRow(
+                    "Search",
+                    detail: "Search the current folder, subfolders or this Mac. Use filters, facets, recent queries "
+                        + "and saved Smart Folders; whole-Mac search uses Spotlight."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Workspace Tools",
+                    detail: "Compare folders, review storage usage and duplicate candidates, "
+                        + "plan copy-only syncs, and browse remote files over read-only SFTP."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Item details",
+                    detail: "Get Info shows available file and filesystem metadata. Folder analysis can summarize "
+                        + "types, large files and exact-content duplicate candidates."
+                )
+            }
+            SettingsCard(
+                "Manage files with safeguards",
+                subtitle: "Operations are explicit, reviewable and designed to preserve recoverability.",
+                symbol: "arrow.left.arrow.right"
+            ) {
+                productInfoRow(
+                    "Everyday actions",
+                    detail: "Create, rename, batch-rename, duplicate, compress, copy, move and send items to the macOS Bin. "
+                        + "Finder tags, Share, Open With and Reveal in Finder are available from item actions."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Transfer review",
+                    detail: "Name conflicts can be reviewed as Keep both, Skip, Replace or—when compatible—"
+                        + "merge ordinary folders. Progress and cancellation are available for queued operations."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Undo and recovery",
+                    detail: "Supported operations can be undone and redone. Operation Recovery helps inspect "
+                        + "interrupted work; ambiguous transfers are reviewed rather than replayed automatically."
+                )
+            }
+            SettingsCard(
+                "Git and connected services",
+                subtitle: "Local repository work stays in your control; network actions are deliberate.",
+                symbol: "arrow.triangle.branch"
+            ) {
+                productInfoRow(
+                    "Git workspace",
+                    detail: "Review changes, stage files, commit, inspect history and manage branches. "
+                        + "Git is available inline or in a standalone workspace, with diff layout preferences."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "GitHub",
+                    detail: "Optional Device Flow connects GitHub for HTTPS authentication and My Repo’s "
+                        + "public-repository listing and supported metadata actions. Private-repository access is not requested."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "External actions",
+                    detail: "Pull and Push require explicit actions. The toolbar opens Terminal.app "
+                        + "in the active folder; the embedded terminal drawer is not enabled."
+                )
+            }
+            SettingsCard(
+                "Privacy and local data",
+                subtitle: "Your folders remain on your Mac unless you choose an operation or integration that contacts another service.",
+                symbol: "lock.shield"
+            ) {
+                productInfoRow(
+                    "Local by default",
+                    detail: "Preferences, sessions, favorites, comments and activity are stored locally. "
+                        + "The app has no background telemetry. Metadata inspection does not read document contents."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Search and activity",
+                    detail: "Content search reads only supported local text files; Spotlight search runs on this Mac. "
+                        + "Local activity history is bounded and can contain paths and action details."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Diagnostics",
+                    detail: "The optional diagnostics export contains app/OS details and aggregate counts, "
+                        + "not file paths, names, search terms, comments, credentials or document contents."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Credentials and Quick Actions",
+                    detail: "The optional GitHub token is stored in Keychain. Custom Quick Actions "
+                        + "are user-authored and run with your macOS account permissions."
+                )
+            }
+            SettingsCard(
+                "Requirements and distribution",
+                subtitle: "Know the supported platform and current product boundaries.",
+                symbol: "info.circle"
+            ) {
+                productInfoRow(
+                    "Supported system",
+                    detail: "Requires macOS 27 or later. Some metadata fields depend on filesystem and permissions."
+                )
+                Divider().overlay(Color.primary.opacity(0.05))
+                productInfoRow(
+                    "Distribution",
+                    detail: "This build is not configured for App Store distribution, App Sandbox or Hardened Runtime. "
+                        + "Release archives are ad-hoc signed and not notarized; macOS may require approval before opening."
+                )
             }
             SettingsCard("Diagnostics", subtitle: "Export a privacy-safe report to help investigate issues.", symbol: "stethoscope") {
                 Button(action: exportDiagnostics) {
@@ -547,6 +689,25 @@ struct SettingsView: View {
                     .foregroundStyle(Color.textSecondary)
             }
         }
+    }
+
+    private func productInfoRow(_ title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.themeAccent)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var appVersion: String {

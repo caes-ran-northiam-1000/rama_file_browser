@@ -27,6 +27,7 @@ struct TabBar: View {
                 onReopen: {},
                 onNewTab: {}
             ),
+            processActivityHub: ProcessActivityHub(operationCenter: .shared, onManageRecovery: {}),
             optionsPanel: OptionsPanel(
                 isShowing: .constant(true),
                 window: window,
@@ -36,6 +37,7 @@ struct TabBar: View {
                 onRefresh: {},
                 onNewFolder: {},
                 onOpenFolderInTerminal: {},
+                onOpenGit: {},
                 openSearch: {}
             ),
             canGoBack: false,

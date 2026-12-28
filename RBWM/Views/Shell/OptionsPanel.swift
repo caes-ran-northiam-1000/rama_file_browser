@@ -418,6 +418,7 @@ private struct WorkspaceNameSheet: View {
         onRefresh: {},
         onNewFolder: {},
         onOpenFolderInTerminal: {},
+        onOpenGit: {},
         openSearch: {}
     )
     .padding(30)

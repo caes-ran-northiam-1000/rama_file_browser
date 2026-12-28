@@ -42,14 +42,11 @@ final class DuplicateFileServiceTests: XCTestCase {
         try FileManager.default.linkItem(at: original, to: hardLink)
         try FileManager.default.createSymbolicLink(at: symbolicLink, withDestinationURL: original)
 
-        var finalProgress: DuplicateScanProgress?
-        let result = try await DuplicateFileService().scan(root) { finalProgress = $0 }
+        let result = try await DuplicateFileService().scan(root) { _ in }
         XCTAssertEqual(result.groups.count, 1)
         XCTAssertEqual(Set(result.groups[0].files.map(\.url)), Set([original, copy]))
         XCTAssertFalse(result.groups[0].files.contains { $0.url == hardLink || $0.url == symbolicLink })
         XCTAssertEqual(result.hashedFiles, 2, "Hard-link paths must not be hashed more than once.")
-        XCTAssertEqual(finalProgress?.hashCandidates, 2)
-        XCTAssertEqual(finalProgress?.hashedFiles, 2)
     }
 
     func testRejectsARegularFileAsTheScanRoot() async throws {

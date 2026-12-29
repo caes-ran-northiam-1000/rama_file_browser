@@ -1061,7 +1061,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.northpole.gitoperations.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.npolegoa.app;
 				PRODUCT_MODULE_NAME = NorthPoleGitOperationsApp;
 				PRODUCT_NAME = "NorthPole Git Operations App";
 				SDKROOT = macosx;
@@ -1086,7 +1086,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.northpole.gitoperations.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.npolegoa.app;
 				PRODUCT_MODULE_NAME = NorthPoleGitOperationsApp;
 				PRODUCT_NAME = "NorthPole Git Operations App";
 				SDKROOT = macosx;

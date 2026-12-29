@@ -1,7 +1,7 @@
 name: NorthPoleGitOperationsApp
 
 options:
-  bundleIdPrefix: com.northpole.gitoperations
+  bundleIdPrefix: com.npolegoa
   deploymentTarget:
     macOS: "27.0"
   createIntermediateGroups: true
@@ -49,7 +49,7 @@ targets:
       base:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         GCC_TREAT_WARNINGS_AS_ERRORS: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.northpole.gitoperations.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.npolegoa.app
         PRODUCT_NAME: "NorthPole Git Operations App"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO

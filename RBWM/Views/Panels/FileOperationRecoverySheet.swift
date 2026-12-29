@@ -39,7 +39,7 @@ struct FileOperationRecoverySheet: View {
             Divider()
             HStack {
                 Text("Uncertain items are never replayed automatically. Recovered actions recheck bookmarks and filesystem identities.")
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done", action: onClose)
@@ -53,9 +53,9 @@ struct FileOperationRecoverySheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Operation Recovery")
-                .font(.title2.weight(.semibold))
+                .rbwmFont(size: 22, weight: .semibold)
             Text("Continue safe pending copies or apply an undo action retained from a previous session.")
-                .font(.subheadline)
+                .rbwmFont(size: 15)
                 .foregroundStyle(.secondary)
         }
     }
@@ -63,15 +63,15 @@ struct FileOperationRecoverySheet: View {
     private var copyJobsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Interrupted copy batches")
-                .font(.headline)
+                .rbwmFont(size: 17, weight: .semibold)
             ForEach(jobs) { job in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Label("Copy batch", systemImage: "doc.on.doc")
-                            .font(.subheadline.weight(.semibold))
+                            .rbwmFont(size: 15, weight: .semibold)
                         Spacer()
                         Text(job.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                     HStack(spacing: 14) {
@@ -84,7 +84,7 @@ struct FileOperationRecoverySheet: View {
                             "\(job.needsReviewCount) item(s) need inspection. They will not be retried automatically.",
                             systemImage: "exclamationmark.triangle"
                         )
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -92,10 +92,10 @@ struct FileOperationRecoverySheet: View {
                             ForEach(job.items.filter { $0.state == .needsReview || $0.state == .failed }) { item in
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(item.displayName ?? "Selected item")
-                                        .font(.subheadline.weight(.medium))
+                                        .rbwmFont(size: 15, weight: .medium)
                                         .lineLimit(1)
                                     Text((item.reviewReason ?? .ambiguousOutcome).explanation)
-                                        .font(.caption)
+                                        .rbwmFont(size: 12)
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                     HStack(spacing: 12) {
@@ -104,7 +104,7 @@ struct FileOperationRecoverySheet: View {
                                         Button("Reveal destination") { onRevealDestination(item) }
                                             .buttonStyle(.borderless)
                                     }
-                                    .font(.caption)
+                                    .rbwmFont(size: 12)
                                 }
                                 .padding(.vertical, 5)
                             }
@@ -126,10 +126,6 @@ struct FileOperationRecoverySheet: View {
                 }
                 .padding(13)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                }
             }
         }
     }
@@ -137,7 +133,7 @@ struct FileOperationRecoverySheet: View {
     private var undoSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Persistent undo journal")
-                .font(.headline)
+                .rbwmFont(size: 17, weight: .semibold)
             ForEach(undoEntries) { entry in
                 HStack(spacing: 12) {
                     Image(systemName: entry.direction == .undo ? "arrow.uturn.backward" : "arrow.uturn.forward")
@@ -145,9 +141,9 @@ struct FileOperationRecoverySheet: View {
                         .frame(width: 20)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.label)
-                            .font(.subheadline.weight(.medium))
+                            .rbwmFont(size: 15, weight: .medium)
                         Text(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -158,18 +154,18 @@ struct FileOperationRecoverySheet: View {
                         .buttonStyle(.bordered)
                     } else if entry.effectiveExecutionState == .applying {
                         Label("In progress", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(.secondary)
                     } else {
                         VStack(alignment: .trailing, spacing: 6) {
                             Label("Review required", systemImage: "exclamationmark.triangle")
-                                .font(.caption)
+                                .rbwmFont(size: 12)
                                 .foregroundStyle(.orange)
                             Button("Dismiss record", role: .destructive) {
                                 onDismissUndo(entry.id)
                             }
                             .buttonStyle(.borderless)
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                         }
                     }
                 }
@@ -184,6 +180,6 @@ struct FileOperationRecoverySheet: View {
             Text(title).foregroundStyle(.secondary)
             Text(value.formatted()).fontWeight(.semibold).monospacedDigit()
         }
-        .font(.caption)
+        .rbwmFont(size: 12)
     }
 }

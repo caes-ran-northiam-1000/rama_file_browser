@@ -105,9 +105,9 @@ struct FileConflictReviewSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Review name conflicts")
-                .font(.title2.weight(.semibold))
+                .rbwmFont(size: 22, weight: .semibold)
             Text("Items with matching names already exist in the destination. Choose what RAMA should do before any files are changed.")
-                .font(.subheadline)
+                .rbwmFont(size: 15)
                 .foregroundStyle(.secondary)
             HStack(spacing: 14) {
                 countLabel("Keep both", count: selectedCounts.keep)
@@ -126,7 +126,7 @@ struct FileConflictReviewSheet: View {
             Text(title).foregroundStyle(.secondary)
             Text(count.formatted()).fontWeight(.semibold).monospacedDigit()
         }
-        .font(.caption)
+        .rbwmFont(size: 12)
     }
 
     private func conflictRow(_ decision: FileConflictDecision) -> some View {
@@ -137,10 +137,6 @@ struct FileConflictReviewSheet: View {
         }
         .padding(12)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        }
     }
 
     private func conflictRowHeader(_ decision: FileConflictDecision) -> some View {
@@ -150,14 +146,14 @@ struct FileConflictReviewSheet: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(decision.conflict.source.lastPathComponent)
-                    .font(.body.weight(.semibold))
+                    .rbwmFont(size: 16, weight: .semibold)
                     .lineLimit(1)
                 Text("From: \(decision.conflict.source.deletingLastPathComponent().path)")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Text("Existing: \(decision.conflict.destination.path)")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -189,7 +185,7 @@ struct FileConflictReviewSheet: View {
             metadataLabel("Existing", size: decision.conflict.destinationSize)
             if decision.conflict.sourceIsDirectory != decision.conflict.destinationIsDirectory {
                 Label("Different item types", systemImage: "exclamationmark.triangle")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(.orange)
             }
         }
@@ -200,12 +196,12 @@ struct FileConflictReviewSheet: View {
     private func conflictResolutionNotice(_ decision: FileConflictDecision) -> some View {
         if resolutions[decision.conflict.id] == .replace {
             Label("The existing item will be moved to the macOS Bin first.", systemImage: "archivebox")
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(.orange)
                 .padding(.leading, 32)
         } else if resolutions[decision.conflict.id] == .mergeDirectories {
             Label("Matching folders will be merged. Nested name collisions will keep both copies.", systemImage: "arrow.triangle.merge")
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(.secondary)
                 .padding(.leading, 32)
         }
@@ -225,7 +221,7 @@ struct FileConflictReviewSheet: View {
             Text(size.map { ByteFormat.string(from: $0) } ?? "Size unavailable")
                 .monospacedDigit()
         }
-        .font(.caption2)
+        .rbwmFont(size: 11)
     }
 
     private func label(for resolution: FileConflictResolution) -> String {

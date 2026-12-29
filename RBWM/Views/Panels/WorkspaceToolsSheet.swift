@@ -37,10 +37,10 @@ struct WorkspaceToolsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "square.grid.2x2").font(.title2).foregroundStyle(Color.themeAccent)
+                Image(systemName: "square.grid.2x2").rbwmFont(size: 22, weight: .bold).foregroundStyle(Color.themeAccent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Workspace Tools").font(.title2.weight(.semibold))
-                    Text(rootURL.path).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
+                    Text("Workspace Tools").rbwmFont(size: 22, weight: .semibold)
+                    Text(rootURL.path).rbwmFont(size: 12).foregroundStyle(Color.textSecondary).lineLimit(1)
                 }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -80,9 +80,9 @@ struct WorkspaceToolsSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Storage analysis").font(.headline)
+                    Text("Storage analysis").rbwmFont(size: 17, weight: .semibold)
                     Text("Recursive usage, largest files, file types and largest child folders.")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
                 Button(isAnalyzing ? "Analyzing…" : "Analyze Folder", systemImage: "chart.treemap") {
@@ -103,33 +103,33 @@ struct WorkspaceToolsSheet: View {
                 Divider()
                 HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Largest child folders").font(.subheadline.weight(.semibold))
+                        Text("Largest child folders").rbwmFont(size: 15, weight: .semibold)
                         ForEach(storageReport.largestChildFolders) { child in
                             HStack {
                                 Text(child.name).lineLimit(1)
                                 Spacer()
                                 Text(ByteFormat.string(from: child.logicalBytes)).monospacedDigit()
-                            }.font(.caption)
+                            }.rbwmFont(size: 12)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("By file type").font(.subheadline.weight(.semibold))
+                        Text("By file type").rbwmFont(size: 15, weight: .semibold)
                         ForEach(storageReport.typeBreakdown.prefix(8)) { type in
                             HStack {
                                 Text(type.fileExtension)
                                 Spacer()
                                 Text(ByteFormat.string(from: type.logicalBytes)).monospacedDigit()
-                            }.font(.caption)
+                            }.rbwmFont(size: 12)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Divider()
-                Text("Largest files").font(.subheadline.weight(.semibold))
+                Text("Largest files").rbwmFont(size: 15, weight: .semibold)
                 ForEach(storageReport.largestFiles.prefix(8)) { file in
                     HStack {
                         Text(file.name).lineLimit(1)
                         Spacer()
-                        Text(ByteFormat.string(from: file.logicalBytes)).font(.caption.monospacedDigit())
+                        Text(ByteFormat.string(from: file.logicalBytes)).rbwmFont(size: 12).monospacedDigit()
                         Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
                             .buttonStyle(.borderless)
                     }
@@ -144,9 +144,9 @@ struct WorkspaceToolsSheet: View {
 
     private var smartFoldersPanel: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Saved Smart Folders").font(.headline)
+            Text("Saved Smart Folders").rbwmFont(size: 17, weight: .semibold)
             Text("Smart Folders store query definitions rather than stale file lists.")
-                .font(.caption).foregroundStyle(Color.textSecondary)
+                .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             HStack {
                 TextField("Smart Folder name", text: $smartFolderName).textFieldStyle(.roundedBorder).rbwmTextInputShortcutScope()
                 Button("Save Current Search") { Task { await saveSmartFolder() } }
@@ -157,7 +157,7 @@ struct WorkspaceToolsSheet: View {
                     chooseSmartFolderRoots()
                 }.disabled(currentSearch == nil || currentSearch?.scope == .global)
                 Text("\(additionalSmartFolderRoots.count) additional root(s)")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 Spacer()
                 if !additionalSmartFolderRoots.isEmpty {
                     Button("Clear") { additionalSmartFolderRoots.removeAll() }
@@ -167,7 +167,7 @@ struct WorkspaceToolsSheet: View {
             ForEach(additionalSmartFolderRoots, id: \.self) { root in
                 HStack(spacing: 6) {
                     Image(systemName: "folder").foregroundStyle(Color.textSecondary)
-                    Text(root.path).font(.caption).lineLimit(1)
+                    Text(root.path).rbwmFont(size: 12).lineLimit(1)
                     Spacer()
                     Button(role: .destructive) {
                         additionalSmartFolderRoots.removeAll { $0 == root }
@@ -180,19 +180,19 @@ struct WorkspaceToolsSheet: View {
             }
             if currentSearch == nil {
                 Text("Open a search in this tab to save its query and active filters.")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             } else if currentSearch?.scope == .global {
                 Text("Global searches run once across the indexed locations; additional folder roots are not needed.")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             }
             if let smartFolderError {
-                Text(smartFolderError).font(.caption).foregroundStyle(.red)
+                Text(smartFolderError).rbwmFont(size: 12).foregroundStyle(.red)
             }
             List {
                 ForEach(smartFolders) { definition in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(definition.name).font(.subheadline.weight(.semibold))
+                            Text(definition.name).rbwmFont(size: 15, weight: .semibold)
                             Spacer()
                             Button(isResolving ? "Loading…" : "Preview") { Task { await preview(definition) } }
                                 .disabled(isResolving)
@@ -202,16 +202,16 @@ struct WorkspaceToolsSheet: View {
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Delete \(definition.name)")
                         }
-                        Text(definition.queryText).font(.caption).foregroundStyle(Color.textSecondary)
+                        Text(definition.queryText).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                         Text("\(definition.roots.count) root(s) · \(definition.scope.rawValue)")
-                            .font(.caption2).foregroundStyle(Color.textSecondary)
+                            .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                     }
                     .padding(.vertical, 3)
                 }
             }
             .listStyle(.inset)
             if !previewItems.isEmpty {
-                Text("Preview · \(previewItems.count) matches").font(.subheadline.weight(.semibold))
+                Text("Preview · \(previewItems.count) matches").rbwmFont(size: 15, weight: .semibold)
                 ScrollView {
                     LazyVStack(alignment: .leading) {
                         ForEach(previewItems.prefix(60)) { item in
@@ -220,8 +220,8 @@ struct WorkspaceToolsSheet: View {
                                 Text(item.name).lineLimit(1)
                                 Spacer()
                                 Text(item.url.deletingLastPathComponent().path)
-                                    .font(.caption2).foregroundStyle(Color.textSecondary).lineLimit(1)
-                            }.font(.caption)
+                                    .rbwmFont(size: 11).foregroundStyle(Color.textSecondary).lineLimit(1)
+                            }.rbwmFont(size: 12)
                         }
                     }
                 }.frame(maxHeight: 130)
@@ -231,19 +231,19 @@ struct WorkspaceToolsSheet: View {
 
     private var comparePanel: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Folder comparison and synchronization").font(.headline)
+            Text("Folder comparison and synchronization").rbwmFont(size: 17, weight: .semibold)
             Text("Compare relative paths and metadata, optionally verify content hashes, and build a copy-only synchronization plan.")
-                .font(.caption).foregroundStyle(Color.textSecondary)
+                .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Left").font(.caption.weight(.semibold))
-                    Text(rootURL.path).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
+                    Text("Left").rbwmFont(size: 12, weight: .semibold)
+                    Text(rootURL.path).rbwmFont(size: 12).foregroundStyle(Color.textSecondary).lineLimit(1)
                 }
                 Image(systemName: "arrow.left.arrow.right").foregroundStyle(Color.textSecondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Right").font(.caption.weight(.semibold))
+                    Text("Right").rbwmFont(size: 12, weight: .semibold)
                     Text(comparisonFolder?.path ?? "Choose a folder…")
-                        .font(.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
+                        .rbwmFont(size: 12).foregroundStyle(Color.textSecondary).lineLimit(1)
                 }
                 Spacer()
                 Button("Choose Folder…", action: chooseComparisonFolder)
@@ -260,8 +260,8 @@ struct WorkspaceToolsSheet: View {
                 Button("Build Plan") { buildSyncPlan() }.disabled(comparison == nil)
                 Button("Apply Copies…") { confirmSync = true }.disabled(syncPlan?.actions.isEmpty != false)
             }
-            if let comparisonError { Text(comparisonError).font(.caption).foregroundStyle(.red) }
-            if let syncMessage { Text(syncMessage).font(.caption).foregroundStyle(Color.textSecondary) }
+            if let comparisonError { Text(comparisonError).rbwmFont(size: 12).foregroundStyle(.red) }
+            if let syncMessage { Text(syncMessage).rbwmFont(size: 12).foregroundStyle(Color.textSecondary) }
             if let comparison {
                 HStack(spacing: 13) {
                     metric("Left only", comparison.count(for: .leftOnly).formatted())
@@ -271,20 +271,20 @@ struct WorkspaceToolsSheet: View {
                 }
                 if comparison.wasTruncated {
                     Label("Comparison reached its safety limit; results are partial.", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
+                        .rbwmFont(size: 12).foregroundStyle(.orange)
                 }
                 if let syncPlan {
                     Text("\(syncPlan.actions.count) copy action(s) · \(syncPlan.conflicts.count) conflict(s) · \(ByteFormat.string(from: syncPlan.estimatedBytes)) estimated")
-                        .font(.caption.weight(.medium))
+                        .rbwmFont(size: 12, weight: .medium)
                     Text("No deletion actions are generated. Existing differences are never overwritten automatically.")
-                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                 }
                 List(comparison.entries.prefix(250)) { entry in
                     HStack {
                         Image(systemName: icon(for: entry.status))
                         Text(entry.relativePath).lineLimit(1)
                         Spacer()
-                        Text(entry.status.rawValue).font(.caption).foregroundStyle(Color.textSecondary)
+                        Text(entry.status.rawValue).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                     }
                 }.listStyle(.inset)
             } else {
@@ -298,19 +298,19 @@ struct WorkspaceToolsSheet: View {
     private var operationsPanel: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Operation journal").font(.headline)
+                Text("Operation journal").rbwmFont(size: 17, weight: .semibold)
                 Spacer()
                 Button("Refresh") { Task { await refreshHistory() } }
             }
             Text("Recent operation checkpoints are shared across windows and launches. Paths and file contents are not stored.")
-                .font(.caption).foregroundStyle(Color.textSecondary)
-            if let historyError { Text(historyError).font(.caption).foregroundStyle(.red) }
+                .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
+            if let historyError { Text(historyError).rbwmFont(size: 12).foregroundStyle(.red) }
             List(history) { record in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(record.title).font(.subheadline.weight(.medium))
+                        Text(record.title).rbwmFont(size: 15, weight: .medium)
                         Spacer()
-                        Text(record.state).font(.caption.weight(.semibold))
+                        Text(record.state).rbwmFont(size: 12, weight: .semibold)
                     }
                     HStack {
                         Text("\(record.completedItems) succeeded · \(record.processedItems)/\(record.totalItems) processed")
@@ -318,9 +318,9 @@ struct WorkspaceToolsSheet: View {
                         if record.bytesTotal > 0 {
                             Text("\(ByteFormat.string(from: record.bytesProcessed)) / \(ByteFormat.string(from: record.bytesTotal))")
                         }
-                    }.font(.caption.monospacedDigit()).foregroundStyle(Color.textSecondary)
+                    }.rbwmFont(size: 12).monospacedDigit().foregroundStyle(Color.textSecondary)
                     Text(record.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                 }.padding(.vertical, 3)
             }.listStyle(.inset)
         }
@@ -328,31 +328,31 @@ struct WorkspaceToolsSheet: View {
 
     private var profilesPanel: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Per-folder view profile").font(.headline)
+            Text("Per-folder view profile").rbwmFont(size: 17, weight: .semibold)
             Text("Save and restore view mode, sorting and filters for this folder without replacing the current workspace.")
-                .font(.caption).foregroundStyle(Color.textSecondary)
+                .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             HStack {
                 Button("Save Current Profile") { Task { await saveProfile() } }
                 Button("Restore Saved Profile") { Task { await restoreProfile() } }.disabled(profile == nil)
                 Button("Delete Profile", role: .destructive) { Task { await deleteProfile() } }.disabled(profile == nil)
             }
             if let profile {
-                Text(profile.folderPath).font(.caption).textSelection(.enabled)
+                Text(profile.folderPath).rbwmFont(size: 12).textSelection(.enabled)
                 Text("\(profile.viewMode.rawValue) · \(profile.sortKey.rawValue) · \(profile.filters.isEmpty ? "No filters" : "Filters saved")")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 Text("Updated \(profile.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption2).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
             } else {
                 ContentUnavailableView("No saved profile", systemImage: "slider.horizontal.3")
             }
-            if let profileMessage { Text(profileMessage).font(.caption).foregroundStyle(Color.textSecondary) }
+            if let profileMessage { Text(profileMessage).rbwmFont(size: 12).foregroundStyle(Color.textSecondary) }
             Spacer()
         }
     }
 
     private var commandsPanel: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Command palette").font(.headline)
+            Text("Command palette").rbwmFont(size: 17, weight: .semibold)
             TextField("Find a command…", text: $commandQuery).textFieldStyle(.roundedBorder).rbwmTextInputShortcutScope()
             List {
                 command("Grid View", "Switch to Grid") { tab.viewMode = .grid }
@@ -385,8 +385,8 @@ struct WorkspaceToolsSheet: View {
                 Button(action: action) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(title).font(.subheadline.weight(.medium))
-                            Text(detail).font(.caption).foregroundStyle(Color.textSecondary)
+                            Text(title).rbwmFont(size: 15, weight: .medium)
+                            Text(detail).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                         }
                         Spacer()
                         Image(systemName: "arrow.turn.down.right").foregroundStyle(Color.textSecondary)
@@ -398,8 +398,8 @@ struct WorkspaceToolsSheet: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(Color.textSecondary)
-            Text(value).font(.headline.monospacedDigit())
+            Text(title).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
+            Text(value).rbwmFont(size: 17, weight: .semibold).monospacedDigit()
         }
     }
 

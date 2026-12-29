@@ -96,9 +96,9 @@ struct PinMeDashboardHeader: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Pin Me")
-                        .font(.system(size: 19, weight: .semibold))
+                        .rbwmFont(size: 19, weight: .semibold)
                     Text(overviewDescription)
-                        .font(.system(size: 11))
+                        .rbwmFont(size: 11)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                 }
@@ -129,11 +129,11 @@ struct PinMeDashboardHeader: View {
             if case .search = tab.location {
                 HStack(spacing: 8) {
                     Label("Search results", systemImage: "magnifyingglass")
-                        .font(.system(size: 11, weight: .semibold))
+                        .rbwmFont(size: 11, weight: .semibold)
                         .foregroundStyle(Color.textSecondary)
                     Spacer()
                     Text("Open a folder below to continue browsing in Pin Me.")
-                        .font(.system(size: 10))
+                        .rbwmFont(size: 10)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                 }
@@ -155,7 +155,7 @@ struct PinMeDashboardHeader: View {
                 TextField("Search this Mac by name…", text: $searchText)
                     .rbwmTextInputShortcutScope()
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .rbwmFont(size: 12)
                     .submitLabel(.search)
                     .onSubmit(performGlobalSearch)
                     .accessibilityIdentifier("pinMe.search")
@@ -180,21 +180,17 @@ struct PinMeDashboardHeader: View {
             .padding(.horizontal, 12)
             .frame(height: 38)
             .background(Color.searchAddressBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-            }
 
             HStack {
                 Label(
                     tab.location == .pinned ? "Pinned locations" : "Current folder",
                     systemImage: tab.location == .pinned ? "square.grid.2x2" : "folder"
                 )
-                .font(.system(size: 11, weight: .semibold))
+                .rbwmFont(size: 11, weight: .semibold)
                 .foregroundStyle(Color.textSecondary)
                 Spacer()
                 Text("Browse, organize, tag, move, copy and preview with the full Rama toolset.")
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
             }
@@ -217,12 +213,13 @@ struct PinMeDashboardHeader: View {
                 .background(Color.themeAccent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(value)
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .rbwmFont(size: 12, weight: .semibold)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(title)
-                    .font(.system(size: 9))
+                    .rbwmFont(size: 9)
                     .foregroundStyle(Color.textSecondary)
             }
             Spacer(minLength: 0)
@@ -231,10 +228,6 @@ struct PinMeDashboardHeader: View {
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1)
-        }
     }
 
     private func performGlobalSearch() {

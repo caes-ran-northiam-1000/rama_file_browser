@@ -44,13 +44,13 @@ struct InfoInspector: View {
                 HStack(spacing: 10) {
                     if let item {
                         SystemFileIcon(item: item, size: 44)
-                        Text(displayedName).font(.headline).lineLimit(2).textSelection(.enabled)
+                        Text(displayedName).rbwmFont(size: 17, weight: .semibold).lineLimit(2).textSelection(.enabled)
                     } else if folderURL != nil {
                         SystemFolderIcon(size: 36)
-                        Text(displayedName).font(.headline).lineLimit(2).textSelection(.enabled)
+                        Text(displayedName).rbwmFont(size: 17, weight: .semibold).lineLimit(2).textSelection(.enabled)
                     } else {
-                        Image(systemName: "info.circle").font(.title2)
-                        Text("Get Info").font(.headline)
+                        Image(systemName: "info.circle").rbwmFont(size: 22, weight: .bold)
+                        Text("Get Info").rbwmFont(size: 17, weight: .semibold)
                     }
                     Spacer()
                     Button(action: onClose) {
@@ -79,9 +79,9 @@ struct InfoInspector: View {
                         Divider()
                         metadataSection(metadata)
                     } else if let metadataError {
-                        Text(metadataError).font(.caption).foregroundStyle(.red)
+                        Text(metadataError).rbwmFont(size: 12).foregroundStyle(.red)
                     } else {
-                        ProgressView("Loading metadata…").font(.caption)
+                        ProgressView("Loading metadata…").rbwmFont(size: 12)
                     }
                     HStack {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([inspectedURL]) }
@@ -98,7 +98,7 @@ struct InfoInspector: View {
                     }
                 } else {
                     Text("Select a file or folder to inspect its metadata.")
-                        .font(.callout)
+                        .rbwmFont(size: 14)
                         .foregroundStyle(Color.textSecondary)
                 }
                 Divider()
@@ -179,7 +179,7 @@ struct InfoInspector: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             HStack {
-                Text("Folder size").font(.caption.weight(.semibold))
+                Text("Folder size").rbwmFont(size: 12, weight: .semibold)
                 Spacer()
                 Button {
                     isDuplicateFinderPresented = true
@@ -203,13 +203,13 @@ struct InfoInspector: View {
                 if let progress = folderSizeProgress {
                     ProgressView()
                     Text("\(progress.visitedEntries.formatted()) entries examined")
-                        .font(.caption2).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                 } else {
-                    ProgressView("Calculating folder size…").font(.caption)
+                    ProgressView("Calculating folder size…").rbwmFont(size: 12)
                 }
             }
             if let folderSizeError {
-                Text(folderSizeError).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(folderSizeError).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             if let folderSizeResult {
                 metadataRow("Files / Folders", value: "\(folderSizeResult.files.formatted()) / \(folderSizeResult.directories.formatted())")
@@ -218,7 +218,7 @@ struct InfoInspector: View {
                 metadataRow("Size on disk", value: ByteFormat.string(from: folderSizeResult.allocatedBytes))
                 if !folderSizeResult.typeUsage.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("By file type").font(.caption.weight(.semibold))
+                        Text("By file type").rbwmFont(size: 12, weight: .semibold)
                         ForEach(folderSizeResult.typeUsage) { usage in
                             HStack(spacing: 8) {
                                 Text(usage.fileExtension).lineLimit(1)
@@ -226,13 +226,13 @@ struct InfoInspector: View {
                                 Spacer(minLength: 0)
                                 Text(ByteFormat.string(from: usage.logicalBytes)).monospacedDigit()
                             }
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                         }
                     }
                 }
                 if !folderSizeResult.largestFiles.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Largest files").font(.caption.weight(.semibold))
+                        Text("Largest files").rbwmFont(size: 12, weight: .semibold)
                         ForEach(folderSizeResult.largestFiles.prefix(5)) { file in
                             Button {
                                 NSWorkspace.shared.activateFileViewerSelecting([file.url])
@@ -242,7 +242,7 @@ struct InfoInspector: View {
                                     Spacer(minLength: 0)
                                     Text(ByteFormat.string(from: file.logicalBytes)).monospacedDigit()
                                 }
-                                .font(.caption)
+                                .rbwmFont(size: 12)
                             }
                             .buttonStyle(.plain)
                             .help(file.url.path)
@@ -256,7 +256,7 @@ struct InfoInspector: View {
                     Text("Hard links are counted once for allocated size. APFS clones may share physical extents.")
                     Text("Allocated bytes are an estimate rather than exclusive disk ownership.")
                 }
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -307,10 +307,10 @@ struct InfoInspector: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Comments")
-                .font(.headline)
+                .rbwmFont(size: 17, weight: .semibold)
             if let loadError {
                 Text(loadError.userMessage)
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .foregroundStyle(Color.textSecondary)
                 if let folderURL {
                     Button("Reveal comments file in Finder") {
@@ -319,22 +319,22 @@ struct InfoInspector: View {
                 }
             } else if folderURL == nil {
                 Text("Open a folder to view local item comments.")
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .foregroundStyle(Color.textSecondary)
             } else if let itemName {
                 let comments = commentsFile.items[itemName] ?? []
                 if comments.isEmpty {
                     Text("No comments yet")
-                        .font(.callout)
+                        .rbwmFont(size: 14)
                         .foregroundStyle(Color.textSecondary)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(comments.sorted { $0.createdAt < $1.createdAt }) { comment in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(comment.authorName).font(.caption.weight(.semibold))
+                                    Text(comment.authorName).rbwmFont(size: 12, weight: .semibold)
                                     Spacer()
-                                    Text(comment.createdAt, style: .date).font(.caption2).foregroundStyle(.secondary)
+                                    Text(comment.createdAt, style: .date).rbwmFont(size: 11).foregroundStyle(.secondary)
                                 }
                                 if editingCommentID == comment.id {
                                     TextEditor(text: $editDraft).frame(minHeight: 52, maxHeight: 90).rbwmTextInputShortcutScope()
@@ -343,19 +343,19 @@ struct InfoInspector: View {
                                         Button("Cancel") { editingCommentID = nil }
                                     }
                                 } else {
-                                    Text(comment.text).font(.callout).textSelection(.enabled)
+                                    Text(comment.text).rbwmFont(size: 14).textSelection(.enabled)
                                     if comment.authorId == CommentIdentity.currentID {
                                         HStack {
                                             Button("Edit") { editingCommentID = comment.id; editDraft = comment.text }
                                             Button("Delete", role: .destructive) { Task { await deleteComment(comment.id) } }
                                         }
                                         .buttonStyle(.borderless)
-                                        .font(.caption)
+                                        .rbwmFont(size: 12)
                                     }
                                 }
                                 ForEach(comment.replies) { reply in
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("↳ \(reply.authorName)").font(.caption.weight(.semibold))
+                                        Text("↳ \(reply.authorName)").rbwmFont(size: 12, weight: .semibold)
                                         if editingCommentID == reply.id {
                                             TextEditor(text: $editDraft).frame(minHeight: 44, maxHeight: 76).rbwmTextInputShortcutScope()
                                             HStack {
@@ -363,14 +363,14 @@ struct InfoInspector: View {
                                                 Button("Cancel") { editingCommentID = nil }
                                             }
                                         } else {
-                                            Text(reply.text).font(.caption).textSelection(.enabled)
+                                            Text(reply.text).rbwmFont(size: 12).textSelection(.enabled)
                                             if reply.authorId == CommentIdentity.currentID {
                                                 HStack {
                                                     Button("Edit reply") { editingCommentID = reply.id; editDraft = reply.text }
                                                     Button("Delete reply", role: .destructive) { Task { await deleteComment(reply.id) } }
                                                 }
                                                 .buttonStyle(.borderless)
-                                                .font(.caption2)
+                                                .rbwmFont(size: 11)
                                             }
                                         }
                                     }
@@ -381,7 +381,7 @@ struct InfoInspector: View {
                                     replyDraft = ""
                                 }
                                 .buttonStyle(.borderless)
-                                .font(.caption)
+                                .rbwmFont(size: 12)
                                 if replyTargetID == comment.id {
                                     TextField("Write a reply…", text: $replyDraft)
                                         .rbwmTextInputShortcutScope()
@@ -401,18 +401,18 @@ struct InfoInspector: View {
                 }
                 TextEditor(text: $draft)
                     .rbwmTextInputShortcutScope()
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .frame(minHeight: 72, maxHeight: 120)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
                 HStack {
-                    if let statusMessage { Text(statusMessage).font(.caption).foregroundStyle(.secondary) }
+                    if let statusMessage { Text(statusMessage).rbwmFont(size: 12).foregroundStyle(.secondary) }
                     Spacer()
                     Button("Post") { Task { await postComment() } }
                         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
                 }
             } else {
                 Text("Select a file to view or add comments.")
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .foregroundStyle(Color.textSecondary)
             }
         }
@@ -502,7 +502,7 @@ struct InfoInspector: View {
     private func metadataSection(_ value: FileMetadata) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("More Information")
-                .font(.caption.weight(.semibold))
+                .rbwmFont(size: 12, weight: .semibold)
                 .accessibilityIdentifier("inspector.metadata.heading")
             metadataRow("Created", value: value.createdAt?.formatted(date: .long, time: .shortened) ?? "Unknown")
             metadataRow("Accessed", value: value.accessedAt?.formatted(date: .long, time: .shortened) ?? "Unknown")
@@ -528,8 +528,8 @@ struct InfoInspector: View {
 
     private func metadataRow(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(Color.textSecondary)
-            Text(value).font(.callout).lineLimit(3).textSelection(.enabled)
+            Text(title).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
+            Text(value).rbwmFont(size: 14).lineLimit(3).textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("inspector.row.\(title.replacingOccurrences(of: " ", with: "-").lowercased())")

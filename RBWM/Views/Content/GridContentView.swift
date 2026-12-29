@@ -244,7 +244,7 @@ struct GridContentView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
-                Text(title).font(.headline).foregroundStyle(Color.textSecondary)
+                Text(title).rbwmFont(size: 17, weight: .semibold).foregroundStyle(Color.textSecondary)
             }
             LazyVGrid(columns: columns, spacing: gridSpacing) {
                 ForEach(items) { item in

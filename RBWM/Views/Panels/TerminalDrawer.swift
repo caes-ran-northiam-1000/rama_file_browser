@@ -12,8 +12,8 @@ struct TerminalDrawer: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "terminal")
-                Text("RBWM Terminal").font(.headline)
-                Text("Local shell").font(.caption).foregroundStyle(.secondary)
+                Text("RBWM Terminal").rbwmFont(size: 17, weight: .semibold)
+                Text("Local shell").rbwmFont(size: 12).foregroundStyle(.secondary)
                 Spacer()
                 Button(action: onClose) {
                     Image(systemName: "xmark")

@@ -25,9 +25,9 @@ struct BringBranchesSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Bring changes into \(target.name)")
-                    .font(.headline)
+                    .rbwmFont(size: 17, weight: .semibold)
                 Text("Select one or more local or remote branches to merge into the target.")
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
             }
             List(orderedBranches) { branch in
@@ -36,11 +36,11 @@ struct BringBranchesSheet: View {
                         HStack(spacing: 5) {
                             Text(branch.name).lineLimit(1).truncationMode(.middle)
                             if branch.isRemote {
-                                Text("Remote").font(.caption2).foregroundStyle(Color.textSecondary)
+                                Text("Remote").rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                             }
                         }
                         if !branch.subject.isEmpty {
-                            Text(branch.subject).font(.caption2).foregroundStyle(Color.textSecondary).lineLimit(1)
+                            Text(branch.subject).rbwmFont(size: 11).foregroundStyle(Color.textSecondary).lineLimit(1)
                         }
                     }
                 }
@@ -53,10 +53,10 @@ struct BringBranchesSheet: View {
                 "Remote branches are fetched first. Bring requires a clean working tree and leaves the target checked out. "
                     + "If a merge conflicts, earlier successful merges remain and the operation stops."
             )
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -113,12 +113,12 @@ struct RenameBranchSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Rename \(branch.name)").font(.headline)
+            Text("Rename \(branch.name)").rbwmFont(size: 17, weight: .semibold)
             TextField("New branch name", text: $name)
                 .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -165,7 +165,7 @@ struct CreateRemoteBranchSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Create remote branch").font(.headline)
+            Text("Create remote branch").rbwmFont(size: 17, weight: .semibold)
             Picker("Remote", selection: $remote) {
                 ForEach(remotes, id: \.self) { Text($0).tag($0) }
             }
@@ -176,10 +176,10 @@ struct CreateRemoteBranchSheet: View {
                 .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
             Text("Creates the branch on \(remote) without changing your checked-out branch.")
-                .font(.caption)
+                .rbwmFont(size: 12)
                 .foregroundStyle(Color.textSecondary)
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -236,7 +236,7 @@ struct RenameRemoteBranchSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Rename \(remote)/\(branchName)").font(.headline)
+            Text("Rename \(remote)/\(branchName)").rbwmFont(size: 17, weight: .semibold)
             TextField("New branch name", text: $newName)
                 .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
@@ -244,10 +244,10 @@ struct RenameRemoteBranchSheet: View {
                 "The remote change is atomic: it creates the new branch and removes the old one together. "
                     + "Local branches tracking this remote branch will be updated."
             )
-                .font(.caption)
+                .rbwmFont(size: 12)
                 .foregroundStyle(Color.textSecondary)
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -324,7 +324,7 @@ struct SetUpstreamSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Set upstream for \(branch.name)").font(.headline)
+            Text("Set upstream for \(branch.name)").rbwmFont(size: 17, weight: .semibold)
             if matchingUpstreams.isEmpty {
                 Toggle("Use matching remote branch, create if missing", isOn: $createMatchingBranch)
                     .toggleStyle(.checkbox)
@@ -332,7 +332,7 @@ struct SetUpstreamSheet: View {
             if createMatchingBranch {
                 if remotes.isEmpty {
                     Text("Add a remote before creating a matching upstream branch.")
-                        .font(.callout)
+                        .rbwmFont(size: 14)
                         .foregroundStyle(Color.textSecondary)
                 } else {
                     Picker("Remote", selection: $remote) {
@@ -342,12 +342,12 @@ struct SetUpstreamSheet: View {
                         "Checks \(remote) first. If \(branch.name) exists, it sets that branch as upstream; "
                             + "otherwise it pushes to create it."
                     )
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                 }
             } else if options.isEmpty {
                 Text("No remote branches are available. Fetch a remote or create a matching branch.")
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .foregroundStyle(Color.textSecondary)
             } else {
                 Picker("Remote branch", selection: $upstream) {
@@ -356,7 +356,7 @@ struct SetUpstreamSheet: View {
                 .labelsHidden()
             }
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }

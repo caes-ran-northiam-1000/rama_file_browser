@@ -53,9 +53,9 @@ struct GitBranchesPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Branches").font(.subheadline.weight(.semibold))
+                    Text("Branches").rbwmFont(size: 15, weight: .semibold)
                     Text("\(localBranches.count) local · \(remoteBranches.count) remote")
-                        .font(.caption2)
+                        .rbwmFont(size: 11)
                         .foregroundStyle(Color.textSecondary)
                 }
                 Spacer(minLength: 4)
@@ -76,29 +76,29 @@ struct GitBranchesPanel: View {
 
             if let githubConnectionError {
                 Text("GitHub account status unavailable: \(githubConnectionError)")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             } else if let accountLogin = githubConnection?.accountLogin {
                 Label("GitHub connected as @\(accountLogin)", systemImage: "person.crop.circle.fill")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             } else if githubConnection != nil {
                 Label(
                     "GitHub connected · reconnect in Settings to identify account",
                     systemImage: "person.crop.circle"
                 )
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
             } else {
                 Label("GitHub not connected", systemImage: "person.crop.circle")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             }
 
             if let errorMessage {
                 Text(errorMessage)
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             }
@@ -429,7 +429,7 @@ struct GitBranchesPanel: View {
     private var createBranchCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Create branch", systemImage: "plus")
-                .font(.caption.weight(.semibold))
+                .rbwmFont(size: 12, weight: .semibold)
             TextField("Branch name", text: $branchName)
                 .rbwmTextInputShortcutScope()
                 .textFieldStyle(.roundedBorder)
@@ -438,10 +438,10 @@ struct GitBranchesPanel: View {
                 .textFieldStyle(.roundedBorder)
             Toggle("Switch to new branch", isOn: $switchToNewBranch)
                 .toggleStyle(.checkbox)
-                .font(.caption)
+                .rbwmFont(size: 12)
             if switchToNewBranch && hasWorkingChanges {
                 Text("Commit or stash your changes before switching to the new branch.")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             }
             Button("Create branch") {
@@ -497,7 +497,7 @@ struct GitBranchesPanel: View {
                     .disabled(isWorking || status.ahead == 0)
                 } else {
                     Label("Upstream unavailable", systemImage: "exclamationmark.triangle")
-                        .font(.caption2)
+                        .rbwmFont(size: 11)
                         .foregroundStyle(Color.textSecondary)
                 }
             } else if !remotes.isEmpty {
@@ -524,8 +524,8 @@ struct GitBranchesPanel: View {
 
     private func branchSection(_ title: String, count: Int) -> some View {
         HStack {
-            Text(title).font(.caption.weight(.semibold))
-            Text("\(count)").font(.caption2).foregroundStyle(Color.textSecondary)
+            Text(title).rbwmFont(size: 12, weight: .semibold)
+            Text("\(count)").rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
             Spacer()
         }
         .padding(.horizontal, 2)
@@ -559,13 +559,13 @@ struct GitBranchesPanel: View {
             Image(systemName: "arrow.triangle.branch")
                 .foregroundStyle(Color.themeAccent)
             Text(branch.name)
-                .font(.callout.weight(.semibold))
+                .rbwmFont(size: 14, weight: .semibold)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 2)
             if branch.isCurrent {
                 Text("Current")
-                    .font(.caption2.weight(.semibold))
+                    .rbwmFont(size: 11, weight: .semibold)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(Color.themeAccent.opacity(0.15), in: Capsule())
@@ -576,7 +576,7 @@ struct GitBranchesPanel: View {
 
     private func branchSubject(_ branch: GitBranch) -> some View {
         Text(branch.subject)
-            .font(.caption)
+            .rbwmFont(size: 12)
             .foregroundStyle(Color.textSecondary)
             .lineLimit(1)
     }
@@ -592,7 +592,7 @@ struct GitBranchesPanel: View {
                     .monospacedDigit()
             }
         }
-        .font(.caption2)
+        .rbwmFont(size: 11)
         .foregroundStyle(Color.textSecondary)
     }
 
@@ -601,15 +601,15 @@ struct GitBranchesPanel: View {
             if loadingComparisonIDs.contains(branch.id) {
                 ProgressView("Comparing branches…")
                     .controlSize(.small)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
             } else if let error = comparisonErrors[branch.id] {
                 Text(error)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             } else if let comparisons = comparisonsByBranch[branch.id], comparisons.isEmpty {
                 Text("No other local branches to compare.")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             } else {
                 ForEach(comparisonsByBranch[branch.id] ?? []) { comparison in
@@ -621,7 +621,7 @@ struct GitBranchesPanel: View {
                         Text("↑\(comparison.ahead) ahead · ↓\(comparison.behind) behind")
                             .monospacedDigit()
                     }
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                 }
             }
@@ -706,7 +706,7 @@ struct GitBranchesPanel: View {
             .help(hasWorkingChanges ? "Commit or stash changes before bringing branches." : "Merge selected branches into this branch.")
             Spacer()
         }
-        .font(.caption)
+        .rbwmFont(size: 12)
     }
 
     private func remoteBranchCard(_ branch: GitBranch) -> some View {
@@ -716,11 +716,11 @@ struct GitBranchesPanel: View {
                 .foregroundStyle(Color.textSecondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(branch.name)
-                    .font(.callout.weight(.medium))
+                    .rbwmFont(size: 14, weight: .medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(branch.subject.isEmpty ? "Remote tracking branch" : branch.subject)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
             }

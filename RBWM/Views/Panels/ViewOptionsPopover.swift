@@ -199,7 +199,6 @@ struct ViewOptionsPopover: View {
         .frame(width: panelWidth - panelPadding * 2, height: panelHeight - panelPadding * 2)
         .padding(panelPadding)
         .background(Color.cardBackground, in: panelShape)
-        .overlay(panelShape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
         .clipShape(panelShape)
         .shadow(color: .black.opacity(0.24), radius: 22, x: 0, y: 9)
         .alert("Unable to Set Background Image", isPresented: Binding(
@@ -298,7 +297,6 @@ private struct ViewOptionsFormRow<Content: View>: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .onHover { isHovered = $0 }
-            .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
 

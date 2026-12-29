@@ -18,9 +18,9 @@ struct BatchRenameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Batch Rename").font(.title2.weight(.semibold))
+                Text("Batch Rename").rbwmFont(size: 22, weight: .semibold)
                 Text("Preview all names before applying. Extensions are preserved.")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             }
             Form {
                 TextField("Prefix", text: $options.prefix)
@@ -46,10 +46,10 @@ struct BatchRenameSheet: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                Text("Preview").font(.headline)
+                Text("Preview").rbwmFont(size: 17, weight: .semibold)
                 Spacer()
                 Text("\(validCount) valid · \(invalidCount) issues")
-                    .font(.caption).foregroundStyle(invalidCount == 0 ? Color.textSecondary : Color.red)
+                    .rbwmFont(size: 12).foregroundStyle(invalidCount == 0 ? Color.textSecondary : Color.red)
             }
             List(preview) { entry in
                 HStack(alignment: .top, spacing: 8) {
@@ -57,10 +57,10 @@ struct BatchRenameSheet: View {
                         .foregroundStyle(entry.isValid ? Color.green : Color.red)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.sourceURL.lastPathComponent)
-                            .font(.caption).foregroundStyle(Color.textSecondary)
+                            .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                         Text(entry.targetName)
                         if let issue = entry.issue {
-                            Text(issue).font(.caption2).foregroundStyle(Color.red)
+                            Text(issue).rbwmFont(size: 11).foregroundStyle(Color.red)
                         }
                     }
                     Spacer(minLength: 0)

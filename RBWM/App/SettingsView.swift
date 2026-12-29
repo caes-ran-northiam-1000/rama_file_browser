@@ -120,9 +120,9 @@ struct SettingsView: View {
                     .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Rama")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .rbwmFont(size: 16, weight: .bold)
                     Text("Preferences")
-                        .font(.system(size: 10))
+                        .rbwmFont(size: 10)
                         .foregroundStyle(Color.textSecondary)
                 }
             }
@@ -156,7 +156,7 @@ struct SettingsView: View {
             selectedSection = section
         } label: {
             Label(section.title, systemImage: section.symbol)
-                .font(.system(size: 12, weight: .medium))
+                .rbwmFont(size: 12, weight: .medium)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -227,7 +227,7 @@ struct SettingsView: View {
                 Divider().overlay(Color.primary.opacity(0.05))
                 Label {
                     Text("Preferences and local metadata are stored in your Application Support folder. Your files remain in their original locations.")
-                        .font(.system(size: 11))
+                        .rbwmFont(size: 11)
                         .foregroundStyle(Color.textSecondary)
                 } icon: {
                     Image(systemName: "lock.shield")
@@ -327,7 +327,7 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("settings.git.presentation")
                 Text(GitWorkspacePresentation(rawValue: gitPresentation)?.explanation ?? GitWorkspacePresentation.inline.explanation)
-                    .font(.system(size: 11))
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .rbwmAnimate(gitPresentation, using: RBWMMotion.disclosure)
             }
@@ -354,7 +354,7 @@ struct SettingsView: View {
                     }
                 }
                 Text("Inline diffs stay in the Git inspector. Independent diffs open in a resizable window.")
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
             }
             SettingsCard("GitHub account", subtitle: "Use your existing Device Flow connection for public GitHub repositories and HTTPS remotes.", symbol: "person.crop.circle") {
@@ -379,7 +379,7 @@ struct SettingsView: View {
                         .frame(width: 260)
                 }
                 Text("Comments remain in the private Application Support store. They are not embedded in or synced with browsed folders.")
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
             }
         }
@@ -425,13 +425,13 @@ struct SettingsView: View {
                 ForEach(visibleShortcutSections) { section in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(section.title.uppercased())
-                            .font(.system(size: 10, weight: .bold))
+                            .rbwmFont(size: 10, weight: .bold)
                             .tracking(0.7)
                             .foregroundStyle(Color.themeAccent)
                         ForEach(section.shortcuts, id: \.action) { shortcut in
                             HStack(spacing: 12) {
                                 Text(shortcut.action)
-                                    .font(.system(size: 11))
+                                    .rbwmFont(size: 11)
                                     .foregroundStyle(Color.textPrimary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Text(shortcut.displayCombination)
@@ -466,7 +466,7 @@ struct SettingsView: View {
                     ForEach(quickActions) { action in
                         HStack(alignment: .top, spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(action.name).font(.system(size: 12, weight: .semibold))
+                                Text(action.name).rbwmFont(size: 12, weight: .semibold)
                                 Text(action.command)
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundStyle(Color.textSecondary)
@@ -474,9 +474,7 @@ struct SettingsView: View {
                             }
                             Spacer()
                             Button("Remove", role: .destructive) {
-                                withAnimation(RBWMMotion.disclosure) {
-                                    quickActions.removeAll { $0.id == action.id }
-                                }
+                                quickActions.removeAll { $0.id == action.id }
                             }
                             .buttonStyle(.borderless)
                         }
@@ -485,7 +483,7 @@ struct SettingsView: View {
                     }
                 }
                 Text("Selected paths are provided through RBWM_SELECTED_PATHS (one per line) and RBWM_SELECTED_PATHS_JSON (a JSON array).")
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
             }
             SettingsCard("Add an action", subtitle: "Give the command a clear name so it is easy to recognize.", symbol: "plus.circle") {
@@ -503,7 +501,7 @@ struct SettingsView: View {
                 HStack {
                     Spacer()
                     Button {
-                        withAnimation(RBWMMotion.feedback) { addQuickAction() }
+                        addQuickAction()
                     } label: {
                         Label("Add Quick Action", systemImage: "plus")
                     }
@@ -518,7 +516,7 @@ struct SettingsView: View {
     private var terminalSettings: some View {
         SettingsCard("Local terminal", subtitle: "The terminal starts in the active folder and runs with your macOS user permissions.", symbol: "terminal") {
             Label("The terminal does not auto-type directory changes into a running shell or foreground program. Use cd to change folders.", systemImage: "info.circle")
-                .font(.system(size: 11))
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
         }
     }
@@ -590,14 +588,14 @@ private extension SettingsView {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Version \(appVersion)")
-                            .font(.system(size: 14, weight: .semibold))
+                            .rbwmFont(size: 14, weight: .semibold)
                         Text("Build \(appBuild) · Requires macOS 27 or later")
-                            .font(.system(size: 10))
+                            .rbwmFont(size: 10)
                             .foregroundStyle(Color.textSecondary)
                     }
                     Spacer()
                     Text("RAMA")
-                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .rbwmFont(size: 12, weight: .black)
                         .tracking(1.5)
                         .foregroundStyle(Color.themeAccent)
                 }
@@ -750,7 +748,7 @@ private extension SettingsView {
                     "The JSON report includes app/OS versions, architecture, memory and aggregate local counts. "
                         + "It excludes file paths, names, search terms, comments, credentials and file contents."
                 )
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
             }
         }
@@ -764,10 +762,10 @@ private extension SettingsView {
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .rbwmFont(size: 11, weight: .semibold)
                     .foregroundStyle(Color.textPrimary)
                 Text(detail)
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

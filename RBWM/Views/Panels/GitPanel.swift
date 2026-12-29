@@ -88,7 +88,7 @@ struct GitPanel: View {
                                             : "arrow.triangle.branch"
                                     )
                                     Text(status.branch ?? status.shortHead ?? "Detached HEAD")
-                                        .font(.subheadline.weight(.semibold))
+                                        .rbwmFont(size: 15, weight: .semibold)
                                         .lineLimit(1)
                                     Spacer(minLength: 0)
                                     Image(systemName: "chevron.down")
@@ -110,25 +110,25 @@ struct GitPanel: View {
                             Text(
                                 "\(status.entries.count) changed files · \(stagedCount) staged · \(unstagedCount) unstaged · ↑\(status.ahead) ↓\(status.behind)"
                             )
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(Color.textSecondary)
                             .lineLimit(2)
                             if let upstream = status.upstream {
                                 Text("Tracking \(upstream)")
-                                    .font(.caption2)
+                                    .rbwmFont(size: 11)
                                     .foregroundStyle(Color.textSecondary)
                             } else if remotes.isEmpty {
                                 Text("No remote configured")
-                                    .font(.caption2)
+                                    .rbwmFont(size: 11)
                                     .foregroundStyle(Color.textSecondary)
                             } else {
                                 Text("No upstream branch configured")
-                                    .font(.caption2)
+                                    .rbwmFont(size: 11)
                                     .foregroundStyle(Color.textSecondary)
                             }
                             if !remotes.isEmpty {
                                 Text("Remotes: \(remotes.joined(separator: ", "))")
-                                    .font(.caption2)
+                                    .rbwmFont(size: 11)
                                     .foregroundStyle(Color.textSecondary)
                                     .lineLimit(1)
                             }
@@ -150,7 +150,7 @@ struct GitPanel: View {
                             } else {
                                 HStack {
                                     Text("Changes")
-                                        .font(.caption.weight(.semibold))
+                                        .rbwmFont(size: 12, weight: .semibold)
                                         .foregroundStyle(Color.textSecondary)
                                     Spacer()
                                     Button("Stage All") {
@@ -171,7 +171,7 @@ struct GitPanel: View {
                                     ForEach(status.entries) { entry in
                                         HStack(spacing: 8) {
                                             Group {
-                                                if entry.worktree != nil || entry.isUntracked {
+                                                if entry.worktree != nil || entry.isUntracked || entry.index != nil {
                                                     Button {
                                                         showDiff(for: entry, in: status.root)
                                                     } label: {
@@ -352,7 +352,7 @@ struct GitPanel: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let errorMessage, status != nil {
-                Text(errorMessage).font(.caption).foregroundStyle(.red)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red)
             }
         }
         .padding(isStandalone ? 22 : 12)
@@ -441,16 +441,16 @@ struct GitPanel: View {
                 .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 3) {
                 Text(isStandalone ? "Git Workspace" : "Git")
-                    .font(isStandalone ? .title2.weight(.bold) : .headline)
+                    .rbwmFont(size: isStandalone ? 22 : 17, weight: .bold)
                 if let status {
                     Text(status.root.path)
-                        .font(.system(size: isStandalone ? 11 : 9))
+                        .rbwmFont(size: isStandalone ? 11 : 9)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else {
                     Text("Repository changes, branches, history and GitHub")
-                        .font(.system(size: isStandalone ? 11 : 9))
+                        .rbwmFont(size: isStandalone ? 11 : 9)
                         .foregroundStyle(Color.textSecondary)
                 }
             }
@@ -493,7 +493,7 @@ struct GitPanel: View {
                     selectedSection = section
                 } label: {
                     Text(section.title)
-                        .font(.system(size: 12, weight: selectedSection == section ? .semibold : .medium))
+                        .rbwmFont(size: 12, weight: selectedSection == section ? .semibold : .medium)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity, minHeight: 32)
@@ -516,7 +516,13 @@ struct GitPanel: View {
     private func showDiff(for entry: GitEntry, in root: URL) {
         if GitDiffPresentation(rawValue: diffPresentationRaw) == .window {
             selectedDiffRequest = nil
-            openWindow(value: GitDiffWindow(entry: entry, root: root))
+            let scope: GitDiffScope = entry.worktree == nil && entry.index != nil ? .staged : .unstaged
+            openWindow(value: GitDiffWindow(
+                entry: entry,
+                root: root,
+                entries: status?.entries ?? [entry],
+                scope: scope
+            ))
         } else {
             selectedDiffRequest = GitFileDiffRequest(entry: entry, root: root)
         }
@@ -525,10 +531,10 @@ struct GitPanel: View {
     private func changedFileDescription(_ entry: GitEntry) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(URL(fileURLWithPath: entry.path).lastPathComponent)
-                .font(.callout)
+                .rbwmFont(size: 14)
                 .lineLimit(1)
             Text(entry.path)
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }

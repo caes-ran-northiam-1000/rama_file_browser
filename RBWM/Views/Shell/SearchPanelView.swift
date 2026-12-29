@@ -197,7 +197,7 @@ struct SearchPanelView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 Label("Refine", systemImage: "line.3.horizontal.decrease")
-                    .font(.caption.weight(.medium))
+                    .rbwmFont(size: 12, weight: .medium)
                     .foregroundStyle(Color.textSecondary)
                 ForEach(facetCategories, id: \.self) { category in
                     Menu {
@@ -218,9 +218,9 @@ struct SearchPanelView: View {
                             if let selected = selectedFacets[category], !selected.isEmpty {
                                 Text(selected.count.formatted()).monospacedDigit()
                             }
-                            Image(systemName: "chevron.down").font(.caption2)
+                            Image(systemName: "chevron.down").rbwmFont(size: 11)
                         }
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
                         .background(Color.primary.opacity(0.06), in: Capsule())
@@ -229,7 +229,7 @@ struct SearchPanelView: View {
                 }
                 if selectedFacets.values.contains(where: { !$0.isEmpty }) {
                     Button("Clear all") { selectedFacets.removeAll() }
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .buttonStyle(.link)
                 }
             }
@@ -398,11 +398,11 @@ struct SearchPanelView: View {
         HStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(statusText.isEmpty ? "Ready to search" : statusText)
-                    .font(.system(size: 11, weight: .semibold))
+                    .rbwmFont(size: 11, weight: .semibold)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                 Text(model.isGlobal ? "Searching across this Mac" : "Searching in \(SearchPanelPathFormatter.displayName(for: model.root))")
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
             }
@@ -520,7 +520,7 @@ struct SearchPanelView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.query).lineLimit(1)
                             Text("\(entry.displayScope) · \(entry.displayRoot)")
-                                .font(.caption)
+                                .rbwmFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -694,7 +694,7 @@ struct SearchPanelView: View {
             case .searching:
                 VStack(spacing: 8) {
                     ProgressView()
-                    Text("Searching…").font(.caption).foregroundStyle(.secondary)
+                    Text("Searching…").rbwmFont(size: 12).foregroundStyle(.secondary)
                 }
             case .finished:
                 ContentUnavailableView.search(text: trimmedQuery)

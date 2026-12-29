@@ -39,9 +39,6 @@ struct RightPanels: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.sidePanelBackground, in: shape)
             .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            }
             .padding(8)
     }
 }

@@ -30,9 +30,9 @@ struct ActivityHistoryView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Activity History").font(.title2.weight(.semibold))
+                    Text("Activity History").rbwmFont(size: 22, weight: .semibold)
                     Text("\(entries.count) stored events · newest first")
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
@@ -55,7 +55,7 @@ struct ActivityHistoryView: View {
             }
             HStack {
                 Text("\(filteredEntries.count) matching events")
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
                 Spacer()
                 Button("Export CSV", action: exportCSV)
@@ -109,23 +109,23 @@ struct ActivityHistoryView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(entry.kind.title)
-                    .font(.caption.weight(.semibold))
-                Text(entry.text).font(.callout)
+                    .rbwmFont(size: 12, weight: .semibold)
+                Text(entry.text).rbwmFont(size: 14)
                 Spacer(minLength: 0)
                 Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption2.monospacedDigit())
+                    .rbwmFont(size: 11).monospacedDigit()
                     .foregroundStyle(Color.textSecondary)
             }
             if let location = entry.location {
                 Text(location)
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(2)
                     .textSelection(.enabled)
             }
             if let details = entry.details, !details.isEmpty {
                 Text(details)
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(3)
             }

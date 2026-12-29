@@ -35,8 +35,8 @@ struct GitFileHistorySheet: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text(fileURL.lastPathComponent).font(.headline)
-                Text(fileURL.path).font(.caption2).foregroundStyle(Color.textSecondary)
+                Text(fileURL.lastPathComponent).rbwmFont(size: 17, weight: .semibold)
+                Text(fileURL.path).rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             }
             Spacer()
@@ -63,16 +63,16 @@ struct GitFileHistorySheet: View {
         VStack(spacing: 0) {
             List(commits) { commit in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(commit.subject).font(.callout.weight(.medium)).lineLimit(2)
+                    Text(commit.subject).rbwmFont(size: 14, weight: .medium).lineLimit(2)
                     HStack {
                         Text(commit.authorName)
                         Spacer()
                         Text(commit.authoredAt).lineLimit(1)
                         Text(commit.shortHash).monospaced()
                     }
-                    .font(.caption2).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                     if !commit.body.isEmpty {
-                        Text(commit.body).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(3)
+                        Text(commit.body).rbwmFont(size: 12).foregroundStyle(Color.textSecondary).lineLimit(3)
                     }
                 }
                 .padding(.vertical, 3)
@@ -125,7 +125,7 @@ struct GitFileHistorySheet: View {
                         Text(date.formatted(date: .numeric, time: .omitted))
                     }
                 }
-                .font(.caption2).foregroundStyle(Color.textSecondary)
+                .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                 Text(line.content.isEmpty ? " " : line.content)
                     .font(.system(size: 11, design: .monospaced))
                     .textSelection(.enabled)

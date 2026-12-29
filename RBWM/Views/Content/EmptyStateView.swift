@@ -13,10 +13,10 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(title)
-                .font(.headline)
+                .rbwmFont(size: 17, weight: .semibold)
                 .foregroundStyle(Color.textPrimary)
             Text(message)
-                .font(.callout)
+                .rbwmFont(size: 14)
                 .foregroundStyle(Color.textSecondary)
                 .multilineTextAlignment(.center)
             HStack {

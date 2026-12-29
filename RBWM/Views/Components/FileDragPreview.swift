@@ -30,16 +30,17 @@ struct FileDragPreview: View {
                 .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.secondary)
                     .lineLimit(1)
             }
             if urls.count > 1 {
                 Text(urls.count.formatted())
-                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                    .rbwmFont(size: 11, weight: .bold)
+                    .monospacedDigit()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(Color.primary.opacity(0.07), in: Capsule())

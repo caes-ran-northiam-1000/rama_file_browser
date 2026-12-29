@@ -100,7 +100,7 @@ struct QuickOpenPanel: View {
                 Text("↑↓ Navigate   ↩ Open   Esc Close")
                     .foregroundStyle(Color.textSecondary)
             }
-            .font(.caption2)
+            .rbwmFont(size: 11)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
         }
@@ -132,10 +132,10 @@ struct QuickOpenPanel: View {
                                     .frame(width: 18)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(URL(fileURLWithPath: entry.path).lastPathComponent)
-                                        .font(.callout.weight(.medium))
+                                        .rbwmFont(size: 14, weight: .medium)
                                         .lineLimit(1)
                                     Text(entry.path)
-                                        .font(.caption2)
+                                        .rbwmFont(size: 11)
                                         .foregroundStyle(Color.textSecondary)
                                         .lineLimit(1)
                                 }

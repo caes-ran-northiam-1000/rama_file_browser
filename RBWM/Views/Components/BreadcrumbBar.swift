@@ -27,7 +27,7 @@ struct BreadcrumbBar: View {
                 ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                     if index > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.caption2)
+                            .rbwmFont(size: 11)
                             .foregroundStyle(Color.textSecondary)
                             .accessibilityHidden(true)
                     }

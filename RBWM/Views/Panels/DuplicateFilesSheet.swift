@@ -14,9 +14,9 @@ struct DuplicateFilesSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Duplicate Files").font(.title2.weight(.semibold))
+                    Text("Duplicate Files").rbwmFont(size: 22, weight: .semibold)
                     Text(rootURL.path)
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                         .textSelection(.enabled)
@@ -33,11 +33,11 @@ struct DuplicateFilesSheet: View {
                         "\(progress.hashedFiles.formatted()) hashed · " +
                         "\(ByteFormat.string(from: progress.bytesRead)) read"
                     )
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
                 } else {
                     Text("Indexing files and grouping matching sizes…")
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                 }
             }
@@ -59,12 +59,12 @@ struct DuplicateFilesSheet: View {
                         "The scan reached the 100,000-file safety limit. Results are partial.",
                         systemImage: "exclamationmark.triangle"
                     )
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(.orange)
                 }
                 if result.unreadableFiles > 0 {
                     Text("\(result.unreadableFiles.formatted()) files could not be read or changed during scanning.")
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                 }
                 if result.groups.isEmpty {
@@ -80,7 +80,7 @@ struct DuplicateFilesSheet: View {
             Spacer(minLength: 0)
             HStack {
                 Text("Exact content matches only. Symlinks and hard links are excluded; no files are changed.")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                 Spacer()
                 if !isScanning {
@@ -103,8 +103,8 @@ struct DuplicateFilesSheet: View {
 
     private func summary(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(Color.textSecondary)
-            Text(value).font(.headline.monospacedDigit())
+            Text(title).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
+            Text(value).rbwmFont(size: 17, weight: .semibold).monospacedDigit()
         }
     }
 
@@ -172,16 +172,16 @@ private struct DuplicateFileRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.name)
-                    .font(.callout.weight(.medium))
+                    .rbwmFont(size: 14, weight: .medium)
                     .lineLimit(1)
                 Text(file.url.deletingLastPathComponent().path)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
             Text(ByteFormat.string(from: file.size))
-                .font(.caption.monospacedDigit())
+                .rbwmFont(size: 12).monospacedDigit()
             Button("Reveal") {
                 NSWorkspace.shared.activateFileViewerSelecting([file.url])
             }

@@ -22,8 +22,8 @@ struct ZipArchiveBrowserSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(archiveURL.lastPathComponent).font(.headline)
-                    Text("ZIP archive · validated inspection").font(.caption2).foregroundStyle(Color.textSecondary)
+                    Text(archiveURL.lastPathComponent).rbwmFont(size: 17, weight: .semibold)
+                    Text("ZIP archive · validated inspection").rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -34,7 +34,7 @@ struct ZipArchiveBrowserSheet: View {
                     Label(ByteFormat.string(from: Int64(min(listing.uncompressedBytes, UInt64(Int64.max)))), systemImage: "internaldrive")
                     Spacer()
                 }
-                .font(.caption)
+                .rbwmFont(size: 12)
             }
             Divider()
             if let errorMessage {
@@ -50,7 +50,7 @@ struct ZipArchiveBrowserSheet: View {
                             .lineLimit(1).textSelection(.enabled)
                         Spacer(minLength: 4)
                         Text(entry.isDirectory ? "Folder" : ByteFormat.string(from: Int64(min(entry.uncompressedSize, UInt64(Int64.max)))))
-                            .font(.caption2).foregroundStyle(Color.textSecondary)
+                            .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("zipArchive.entry.\(entry.path)")
@@ -58,7 +58,7 @@ struct ZipArchiveBrowserSheet: View {
                 .accessibilityIdentifier("zipArchive.entries")
             }
             if let extractionMessage {
-                Text(extractionMessage).font(.caption).foregroundStyle(Color.textSecondary).textSelection(.enabled)
+                Text(extractionMessage).rbwmFont(size: 12).foregroundStyle(Color.textSecondary).textSelection(.enabled)
             }
             HStack {
                 TextField("New folder name", text: $destinationName).textFieldStyle(.roundedBorder).rbwmTextInputShortcutScope()
@@ -76,7 +76,7 @@ struct ZipArchiveBrowserSheet: View {
                 .accessibilityIdentifier("zipArchive.extract")
             }
             Text("Extraction always uses a new folder. Traversal paths, links, collisions and oversized entries are rejected.")
-                .font(.caption2).foregroundStyle(Color.textSecondary).fixedSize(horizontal: false, vertical: true)
+                .rbwmFont(size: 11).foregroundStyle(Color.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(minWidth: 620, idealWidth: 880, maxWidth: 1_300, minHeight: 460, idealHeight: 680, maxHeight: 1_000)

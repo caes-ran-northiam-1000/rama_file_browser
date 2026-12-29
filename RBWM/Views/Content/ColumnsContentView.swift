@@ -222,12 +222,12 @@ struct ColumnsContentView: View {
                         Spacer(minLength: 0)
                         if pinnedPaths.contains(item.url.standardizedFileURL.path) {
                             Image(systemName: "pin.fill")
-                                .font(.caption2)
+                                .rbwmFont(size: 11)
                                 .foregroundStyle(.secondary)
                         }
                         if item.isDirectory {
                             Image(systemName: "chevron.right")
-                                .font(.caption2)
+                                .rbwmFont(size: 11)
                                 .foregroundStyle(.secondary)
                         }
                     }

@@ -15,14 +15,14 @@ struct LargeTextFileViewer: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(url.lastPathComponent).font(.headline).lineLimit(1)
-                    Text(url.path).font(.caption2).foregroundStyle(Color.textSecondary)
+                    Text(url.lastPathComponent).rbwmFont(size: 17, weight: .semibold).lineLimit(1)
+                    Text(url.path).rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 }
                 Spacer()
                 if let index {
                     Text("\(index.lineCount.formatted()) lines · \(ByteFormat.string(from: index.fileSize))")
-                        .font(.caption2).foregroundStyle(Color.textSecondary).monospacedDigit()
+                        .rbwmFont(size: 11).foregroundStyle(Color.textSecondary).monospacedDigit()
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -68,7 +68,7 @@ struct LargeTextFileViewer: View {
                 }
                 .disabled(isLoading || index == nil)
             }
-            .font(.caption)
+            .rbwmFont(size: 12)
             .padding(12)
         }
         .frame(minWidth: 620, idealWidth: 900, maxWidth: 1_400, minHeight: 440, idealHeight: 680, maxHeight: 1_000)

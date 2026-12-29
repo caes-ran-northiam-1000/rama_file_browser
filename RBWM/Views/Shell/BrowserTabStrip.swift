@@ -46,11 +46,11 @@ struct BrowserTabSwitcher: View {
                     .foregroundStyle(Color.themeAccent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(selectedTab.location.displayName)
-                        .font(.system(size: 12, weight: .semibold))
+                        .rbwmFont(size: 12, weight: .semibold)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text("\(window.tabs.count) open \(window.tabs.count == 1 ? "tab" : "tabs")")
-                        .font(.system(size: 10))
+                        .rbwmFont(size: 10)
                         .foregroundStyle(Color.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,14 +79,15 @@ struct BrowserTabSwitcher: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your Tabs")
-                        .font(.system(size: 16, weight: .semibold))
+                        .rbwmFont(size: 16, weight: .semibold)
                     Text("Switch, arrange, or open a tab in its own window.")
-                        .font(.system(size: 11))
+                        .rbwmFont(size: 11)
                         .foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
                 Text(window.tabs.count.formatted())
-                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                    .rbwmFont(size: 12, weight: .semibold)
+                    .monospacedDigit()
                     .foregroundStyle(Color.themeAccent)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
@@ -99,7 +100,7 @@ struct BrowserTabSwitcher: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Label("Pinned", systemImage: "pin.fill")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .rbwmFont(size: 11, weight: .semibold)
                                     .foregroundStyle(Color.textSecondary)
                                 Spacer()
                                 if onDetach != nil {
@@ -107,7 +108,7 @@ struct BrowserTabSwitcher: View {
                                         openAllPinnedTabsInNewWindows()
                                     } label: {
                                         Label("Open All", systemImage: "macwindow")
-                                            .font(.system(size: 10, weight: .medium))
+                                            .rbwmFont(size: 10, weight: .medium)
                                             .padding(.horizontal, 7)
                                             .padding(.vertical, 5)
                                             .background(
@@ -121,7 +122,8 @@ struct BrowserTabSwitcher: View {
                                     .help("Open all pinned tabs in new windows")
                                 }
                                 Text("\(pinnedTabSnapshots.count)/\(PinnedTabStore.maximumPinnedTabs)")
-                                    .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                                    .rbwmFont(size: 10, weight: .medium)
+                                    .monospacedDigit()
                                     .foregroundStyle(Color.textSecondary)
                             }
                             LazyVGrid(columns: tabGridColumns, spacing: tabCardSpacing) {
@@ -150,7 +152,7 @@ struct BrowserTabSwitcher: View {
                     isPresented = false
                 } label: {
                     Label("New Tab", systemImage: "plus")
-                        .font(.system(size: 12, weight: .semibold))
+                        .rbwmFont(size: 12, weight: .semibold)
                         .frame(maxWidth: .infinity)
                         .frame(height: 34)
                         .background(Color.themeAccent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -204,9 +206,7 @@ struct BrowserTabSwitcher: View {
                     return false
                 }
                 guard draggedTabID != tab.id else { return true }
-                withAnimation(RBWMMotion.selection) {
-                    window.moveTab(draggedTabID, to: destinationIndex)
-                }
+                window.moveTab(draggedTabID, to: destinationIndex)
                 return true
             } isTargeted: { isTargeted in
                 if isTargeted {
@@ -243,12 +243,12 @@ struct BrowserTabSwitcher: View {
                 .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {
                 Text(snapshot.location.displayName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .rbwmFont(size: 11, weight: .semibold)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(openTab == nil ? parentPath(for: snapshot.location) : "Open in this window")
-                    .font(.system(size: 9))
+                    .rbwmFont(size: 9)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -292,12 +292,12 @@ struct BrowserTabSwitcher: View {
                 .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(snapshot.location.displayName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .rbwmFont(size: 11, weight: .semibold)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(openTab == nil ? parentPath(for: snapshot.location) : "Open in this window")
-                    .font(.system(size: 9))
+                    .rbwmFont(size: 9)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -392,12 +392,12 @@ struct BrowserTabSwitcher: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(tab.location.displayName)
-                    .font(.system(size: 12, weight: .semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(parentPath(for: tab.location))
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -414,7 +414,7 @@ struct BrowserTabSwitcher: View {
     private func tabCardFooter(index: Int) -> some View {
         HStack(spacing: 4) {
             Text("TAB \(index + 1)")
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .rbwmFont(size: 9, weight: .semibold)
                 .foregroundStyle(Color.textSecondary)
             Spacer()
             if onDetach != nil {
@@ -504,12 +504,12 @@ struct BrowserTabSwitcher: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(tab.location.displayName)
-                    .font(.system(size: 12, weight: .semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(parentPath(for: tab.location))
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -526,7 +526,7 @@ struct BrowserTabSwitcher: View {
     private func tabCardFooter(_ index: Int) -> some View {
         HStack(spacing: 4) {
             Text("TAB \(index + 1)")
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .rbwmFont(size: 9, weight: .semibold)
                 .foregroundStyle(Color.textSecondary)
             Spacer()
             if onDetach != nil {

@@ -31,11 +31,15 @@ struct GitDiffWindow: Codable, Hashable, Identifiable {
     let id: UUID
     let entry: GitEntry
     let root: URL
+    let entries: [GitEntry]
+    let scope: GitDiffScope
 
-    init(id: UUID = UUID(), entry: GitEntry, root: URL) {
+    init(id: UUID = UUID(), entry: GitEntry, root: URL, entries: [GitEntry] = [], scope: GitDiffScope = .unstaged) {
         self.id = id
         self.entry = entry
         self.root = root
+        self.entries = entries.isEmpty ? [entry] : entries
+        self.scope = scope
     }
 }
 

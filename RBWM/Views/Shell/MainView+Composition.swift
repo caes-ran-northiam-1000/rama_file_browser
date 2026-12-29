@@ -232,7 +232,7 @@ extension MainView {
                 Image(systemName: "folder")
                     .foregroundStyle(Color.textSecondary)
                 Text(tab.location.displayName)
-                    .font(.caption.weight(.semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Button {
@@ -309,10 +309,6 @@ extension MainView {
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        }
         .padding(8)
     }
 

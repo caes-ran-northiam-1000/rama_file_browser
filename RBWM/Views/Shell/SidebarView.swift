@@ -152,10 +152,6 @@ struct SidebarView: View {
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        }
         .padding(8)
         .frame(maxHeight: .infinity)
         .accessibilityIdentifier("sidebar")
@@ -327,7 +323,7 @@ struct SidebarView: View {
                     ProgressView().controlSize(.mini)
                 } else {
                     Image(systemName: "eject")
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary.opacity(0.7))
                         .help("Right-click to eject")
                 }

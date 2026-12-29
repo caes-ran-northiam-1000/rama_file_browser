@@ -7,13 +7,13 @@ struct FileItemGridCard: View {
     var isPinned = false
     var showIconPreview = false
     var folderColor: FolderColor?
+    @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(\.rbwmTextScale) private var textScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(item.isDirectory ? Color.themeAccent.opacity(0.12) : Color.primary.opacity(0.055))
                     icon
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if let folderColor {
@@ -42,12 +42,16 @@ struct FileItemGridCard: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(MainFontCatalog.font(
+                        faceName: fontFace,
+                        size: 12 * textScale,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(locationText)
-                    .font(.system(size: 10))
+                    .font(MainFontCatalog.font(faceName: fontFace, size: 10 * textScale))
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -59,7 +63,7 @@ struct FileItemGridCard: View {
                         Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
                     }
                 }
-                .font(.system(size: 9))
+                .font(MainFontCatalog.font(faceName: fontFace, size: 9 * textScale))
                 .foregroundStyle(Color.textSecondary)
                 .lineLimit(1)
             }

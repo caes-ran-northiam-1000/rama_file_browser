@@ -39,7 +39,8 @@ struct ProcessActivityHub: View {
                 .overlay(alignment: .topTrailing) {
                     if activityCount > 0 {
                     Text(activityCount.formatted())
-                            .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
+                            .rbwmFont(size: 9, weight: .semibold)
+                            .monospacedDigit()
                             .foregroundStyle(Color.white)
                             .padding(.horizontal, 4)
                             .frame(minWidth: 15, minHeight: 15)
@@ -75,14 +76,15 @@ struct ProcessActivityHub: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Processes")
-                        .font(.system(size: 16, weight: .semibold))
+                        .rbwmFont(size: 16, weight: .semibold)
                     Text("Current work and recent file operations.")
-                        .font(.system(size: 11))
+                        .rbwmFont(size: 11)
                         .foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
                 Text(history.count.formatted())
-                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                    .rbwmFont(size: 12, weight: .semibold)
+                    .monospacedDigit()
                     .foregroundStyle(Color.themeAccent)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
@@ -99,7 +101,7 @@ struct ProcessActivityHub: View {
                     }
                     if let historyError {
                         Label(historyError, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if recentHistory.isEmpty && activeProgress == nil && operationCenter.queuedTitles.isEmpty {
@@ -112,7 +114,7 @@ struct ProcessActivityHub: View {
                     } else if !recentHistory.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Recent activity")
-                                .font(.system(size: 11, weight: .semibold))
+                                .rbwmFont(size: 11, weight: .semibold)
                                 .foregroundStyle(Color.textSecondary)
                             ForEach(recentHistory) { record in
                                 historyCard(record)
@@ -129,7 +131,7 @@ struct ProcessActivityHub: View {
                 onManageRecovery()
             } label: {
                 Label("Manage recovery and undo", systemImage: "arrow.uturn.backward")
-                    .font(.system(size: 12, weight: .semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .frame(maxWidth: .infinity)
                     .frame(height: 34)
                     .background(
@@ -149,18 +151,18 @@ struct ProcessActivityHub: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label(progress.title, systemImage: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 12, weight: .semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(stateTitle(progress.state))
-                    .font(.system(size: 10, weight: .medium))
+                    .rbwmFont(size: 10, weight: .medium)
                     .foregroundStyle(Color.themeAccent)
             }
             activeProgressSummary(progress)
             ProgressView(value: progress.fractionCompleted)
             if let currentItem = progress.currentItem {
                 Text("Processing \(currentItem)…")
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
             }
@@ -176,14 +178,16 @@ struct ProcessActivityHub: View {
     private func activeProgressSummary(_ progress: FileOperationProgress) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(progress.completed) succeeded · \(progress.processed)/\(progress.total) processed")
-                .font(.system(size: 10).monospacedDigit())
+                .rbwmFont(size: 10)
+                .monospacedDigit()
                 .foregroundStyle(Color.textSecondary)
             if progress.bytesTotal > 0 {
                 Text(
                     "\(ByteFormat.string(from: progress.bytesProcessed)) " +
                         "of \(ByteFormat.string(from: progress.bytesTotal))"
                 )
-                .font(.system(size: 10).monospacedDigit())
+                .rbwmFont(size: 10)
+                .monospacedDigit()
                 .foregroundStyle(Color.textSecondary)
             }
         }
@@ -213,17 +217,17 @@ struct ProcessActivityHub: View {
                 .buttonStyle(.borderless)
             }
         }
-        .font(.system(size: 11, weight: .medium))
+        .rbwmFont(size: 11, weight: .medium)
     }
 
     private var queuedProcessesSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Queued · \(operationCenter.queuedCount)")
-                .font(.system(size: 11, weight: .semibold))
+                .rbwmFont(size: 11, weight: .semibold)
                 .foregroundStyle(Color.textSecondary)
             ForEach(Array(operationCenter.queuedTitles.enumerated()), id: \.offset) { queued in
                 Label(queued.element, systemImage: "clock")
-                    .font(.system(size: 11))
+                    .rbwmFont(size: 11)
                     .lineLimit(1)
                     .padding(.vertical, 2)
             }
@@ -238,11 +242,11 @@ struct ProcessActivityHub: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(record.title)
-                        .font(.system(size: 11, weight: .medium))
+                        .rbwmFont(size: 11, weight: .medium)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(record.state)
-                        .font(.system(size: 10))
+                        .rbwmFont(size: 10)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                 }
@@ -251,7 +255,7 @@ struct ProcessActivityHub: View {
                         "\(record.processedItems)/\(record.totalItems) processed · " +
                         record.updatedAt.formatted(date: .abbreviated, time: .shortened)
                 )
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(2)
             }

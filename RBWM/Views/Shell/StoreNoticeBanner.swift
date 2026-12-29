@@ -13,12 +13,12 @@ struct StoreNoticeBanner: View {
                     Image(systemName: "exclamationmark.triangle")
                         .accessibilityHidden(true)
                     Text(message)
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .lineLimit(2)
                     Spacer()
                     if let onExportRecovery {
                         Button("Save Recovery Copy", action: onExportRecovery)
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .buttonStyle(.borderless)
                             .accessibilityIdentifier("store.notice.exportRecovery")
                     }

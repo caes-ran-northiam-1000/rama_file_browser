@@ -28,11 +28,11 @@ struct SettingsCard<Content: View>: View {
                     .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .rbwmFont(size: 14, weight: .semibold)
                         .foregroundStyle(Color.textPrimary)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 11))
+                            .rbwmFont(size: 11)
                             .foregroundStyle(Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -47,10 +47,6 @@ struct SettingsCard<Content: View>: View {
             Color.cardBackground.opacity(0.92),
             in: RoundedRectangle(cornerRadius: 19, style: .continuous)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-        }
         .rbwmSurfaceMotion()
         .rbwmReveal()
     }
@@ -75,11 +71,11 @@ struct SettingsRow<Control: View>: View {
         HStack(alignment: .center, spacing: 18) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .rbwmFont(size: 12, weight: .medium)
                     .foregroundStyle(Color.textPrimary)
                 if let description {
                     Text(description)
-                        .font(.system(size: 10))
+                        .rbwmFont(size: 10)
                         .foregroundStyle(Color.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -98,10 +94,10 @@ struct SettingsSectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .rbwmFont(size: 24, weight: .bold)
                 .foregroundStyle(Color.textPrimary)
             Text(subtitle)
-                .font(.system(size: 12))
+                .rbwmFont(size: 12)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

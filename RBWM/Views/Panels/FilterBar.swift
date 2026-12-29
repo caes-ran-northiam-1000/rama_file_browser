@@ -61,12 +61,12 @@ struct FilterBar: View {
             if !tab.filters.isEmpty {
                 HStack(spacing: 6) {
                     Text(activeDescription)
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                     Button("Clear") { tab.filters = FilterSet() }
                         .buttonStyle(.link)
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                 }
                 .transition(.opacity.combined(with: .move(edge: .leading)))
             }

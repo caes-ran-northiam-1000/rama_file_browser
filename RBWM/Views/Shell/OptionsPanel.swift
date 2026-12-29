@@ -63,9 +63,9 @@ struct OptionsPanel: View {
                     .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Quick Controls")
-                        .font(.system(size: 15, weight: .semibold))
+                        .rbwmFont(size: 15, weight: .semibold)
                     Text(tab.location.displayName)
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                 }
@@ -180,13 +180,13 @@ struct OptionsPanel: View {
                     HStack(spacing: 8) {
                         SettingsLink {
                             Label("Settings", systemImage: "gearshape")
-                                .font(.system(size: 12, weight: .medium))
+                                .rbwmFont(size: 12, weight: .medium)
                         }
                         .buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { isShowing = false })
                         Spacer()
                         Text("Rama File Browser")
-                            .font(.caption2)
+                            .rbwmFont(size: 11)
                             .foregroundStyle(Color.textSecondary)
                     }
                     .padding(.horizontal, 10)
@@ -243,7 +243,7 @@ struct OptionsPanel: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(workspace.name)
                                 Text("\(workspace.tabCount) tabs")
-                                    .font(.caption)
+                                    .rbwmFont(size: 12)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -274,11 +274,11 @@ struct OptionsPanel: View {
         VStack(alignment: .leading, spacing: 5) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.uppercased())
-                    .font(.system(size: 10, weight: .bold))
+                    .rbwmFont(size: 10, weight: .bold)
                     .tracking(0.7)
                     .foregroundStyle(Color.textSecondary)
                 Text(subtitle)
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary.opacity(0.8))
             }
             content()
@@ -369,7 +369,6 @@ private struct PanelRowLabel: View {
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) // whole row clickable
         .opacity(isEnabled ? 1 : 0.45)
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
@@ -381,9 +380,9 @@ private struct WorkspaceNameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Save Workspace")
-                .font(.title3.weight(.semibold))
+                .rbwmFont(size: 20, weight: .semibold)
             Text("Save the current tabs, their locations, view modes, sorting and filters.")
-                .font(.footnote)
+                .rbwmFont(size: 13)
                 .foregroundStyle(.secondary)
             TextField("Workspace name", text: $name)
                 .rbwmTextInputShortcutScope()

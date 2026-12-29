@@ -17,14 +17,14 @@ struct QuickActionsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Quick Actions").font(.headline)
+                    Text("Quick Actions").rbwmFont(size: 17, weight: .semibold)
                     Spacer()
                     Button(action: onClose) { Image(systemName: "xmark") }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Close Quick Actions")
                 }
                 Text(selectedURLs.isEmpty ? "No items selected" : "\(selectedURLs.count) selected")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 Divider()
                 action("Copy Paths", symbol: "doc.on.doc", disabled: selectedURLs.isEmpty) {
                     NSPasteboard.general.clearContents()
@@ -42,7 +42,7 @@ struct QuickActionsPanel: View {
                 }
                 if !customActions.isEmpty {
                     Divider()
-                    Text("Custom Actions").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("Custom Actions").rbwmFont(size: 12, weight: .semibold).foregroundStyle(.secondary)
                     ForEach(customActions) { customAction in
                         action(customAction.name, symbol: "play.fill", disabled: false) {
                             onRunCustomAction(customAction)
@@ -51,7 +51,7 @@ struct QuickActionsPanel: View {
                 }
                 Divider()
                 HStack {
-                    Text("Recent Activity").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("Recent Activity").rbwmFont(size: 12, weight: .semibold).foregroundStyle(.secondary)
                     Spacer()
                     Button("View All") { isActivityHistoryPresented = true }
                         .buttonStyle(.borderless)
@@ -59,13 +59,13 @@ struct QuickActionsPanel: View {
                 }
                 if recentActivity.isEmpty {
                     Text("No activity recorded yet.")
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(recentActivity.prefix(4)) { entry in
                         HStack(spacing: 6) {
-                            Text(entry.kind.title).font(.caption.weight(.medium))
-                            Text(entry.text).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                            Text(entry.kind.title).rbwmFont(size: 12, weight: .medium)
+                            Text(entry.text).rbwmFont(size: 12).lineLimit(1).foregroundStyle(.secondary)
                         }
                     }
                 }

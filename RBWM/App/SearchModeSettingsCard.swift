@@ -25,7 +25,7 @@ struct SearchModeSettingsCard: View {
                 .accessibilityIdentifier("settings.searchMode")
             }
             Text(SearchMode(rawValue: searchMode)?.explanation ?? SearchMode.external.explanation)
-                .font(.system(size: 11))
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
                 .rbwmAnimate(searchMode, using: RBWMMotion.disclosure)
         }

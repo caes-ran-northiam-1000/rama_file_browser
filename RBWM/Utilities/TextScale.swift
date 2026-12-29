@@ -23,6 +23,40 @@ extension EnvironmentValues {
     }
 }
 
+private struct RBWMAppFontModifier: ViewModifier {
+    @Environment(\.rbwmFontFace) private var fontFace
+    @Environment(\.rbwmTextScale) private var textScale
+    let size: CGFloat
+    let weight: Font.Weight
+
+    func body(content: Content) -> some View {
+        content.font(MainFontCatalog.font(faceName: fontFace, size: size * textScale, weight: weight))
+    }
+}
+
+private struct RBWMAppTypographyModifier: ViewModifier {
+    @AppStorage("rbwm.mainFontFace") private var fontFace = MainFontCatalog.systemRegularFace
+    @AppStorage("rbwm.textSize") private var textSizeRaw = TextSize.medium.rawValue
+
+    func body(content: Content) -> some View {
+        let scale = TextSize(rawValue: textSizeRaw)?.scale ?? 1
+        content
+            .environment(\.rbwmFontFace, fontFace)
+            .environment(\.rbwmTextScale, scale)
+            .environment(\.font, MainFontCatalog.font(faceName: fontFace, size: 13 * scale))
+    }
+}
+
+extension View {
+    func rbwmFont(size: CGFloat, weight: Font.Weight = .regular) -> some View {
+        modifier(RBWMAppFontModifier(size: size, weight: weight))
+    }
+
+    func rbwmAppTypography() -> some View {
+        modifier(RBWMAppTypographyModifier())
+    }
+}
+
 struct MainFontFaceOption: Identifiable, Hashable {
     let postScriptName: String
     let displayName: String

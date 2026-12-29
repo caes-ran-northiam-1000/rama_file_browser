@@ -21,6 +21,7 @@ struct RBWMApp: App {
     var body: some Scene {
         WindowGroup(String(localized: "app.title"), id: "main") {
             MainWindowRoot(startLocation: Self.startLocation, defaultViewMode: defaultViewMode)
+                .rbwmAppTypography()
                 .onOpenURL { url in
                     NotificationCenter.default.post(name: .rbwmOpenURLs, object: [url])
                 }
@@ -34,6 +35,7 @@ struct RBWMApp: App {
         WindowGroup("Folder", for: FolderWindow.self) { $target in
             if let target {
                 FolderWindowRoot(folderWindow: target, defaultViewMode: defaultViewMode)
+                    .rbwmAppTypography()
             } else {
                 EmptyView()
             }
@@ -42,6 +44,7 @@ struct RBWMApp: App {
         WindowGroup("Tab", for: DetachedTabWindow.self) { $target in
             if let target {
                 DetachedTabWindowRoot(detachedWindow: target)
+                    .rbwmAppTypography()
             } else {
                 EmptyView()
             }
@@ -51,6 +54,7 @@ struct RBWMApp: App {
         WindowGroup("Search", for: SearchWindow.self) { $target in
             if let target {
                 SearchPanelView(initial: target)
+                    .rbwmAppTypography()
             } else {
                 EmptyView()
             }
@@ -63,8 +67,11 @@ struct RBWMApp: App {
                 GitFileDiffSheet(
                     entry: target.entry,
                     root: target.root,
-                    gitOverridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride")
+                    gitOverridePath: UserDefaults.standard.string(forKey: "rbwm.gitPathOverride"),
+                    entries: target.entries,
+                    initialScope: target.scope
                 )
+                .rbwmAppTypography()
             } else {
                 EmptyView()
             }
@@ -75,6 +82,7 @@ struct RBWMApp: App {
         WindowGroup("Git", for: GitWorkspaceWindow.self) { $target in
             if let target {
                 GitWorkspaceWindowRoot(target: target)
+                    .rbwmAppTypography()
             } else {
                 EmptyView()
             }
@@ -85,6 +93,7 @@ struct RBWMApp: App {
         WindowGroup("Pin Me", for: PinMeWindow.self) { $target in
             if let target {
                 PinMeWindowRoot(pinMeWindow: target, defaultViewMode: defaultViewMode)
+                    .rbwmAppTypography()
             } else {
                 EmptyView()
             }
@@ -93,6 +102,7 @@ struct RBWMApp: App {
 
         Settings {
             SettingsView()
+                .rbwmAppTypography()
         }
     }
 

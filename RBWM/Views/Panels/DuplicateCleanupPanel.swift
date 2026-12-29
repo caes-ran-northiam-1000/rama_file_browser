@@ -17,9 +17,9 @@ struct DuplicateCleanupPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Duplicate-file workspace").font(.headline)
+                    Text("Duplicate-file workspace").rbwmFont(size: 17, weight: .semibold)
                     Text("Exact SHA-256 matches only · symlinks and hard links are excluded")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
                 Button(isScanning ? "Scanning…" : "Scan Folder", systemImage: "doc.on.doc") {
@@ -31,10 +31,10 @@ struct DuplicateCleanupPanel: View {
                 ProgressView()
                 if let progress {
                     Text("\(progress.examinedFiles.formatted()) examined · \(progress.hashedFiles.formatted()) hashed · \(ByteFormat.string(from: progress.bytesRead)) read")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 } else {
                     Text("Indexing files and grouping matching sizes…")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 }
             }
             if let errorMessage {
@@ -49,11 +49,11 @@ struct DuplicateCleanupPanel: View {
                 }
                 if result.wasTruncated {
                     Label("The scan reached the safety limit; results are partial.", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
+                        .rbwmFont(size: 12).foregroundStyle(.orange)
                 }
                 if result.unreadableFiles > 0 {
                     Text("\(result.unreadableFiles.formatted()) files could not be read or changed during scanning.")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                        .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 }
                 if result.groups.isEmpty {
                     ContentUnavailableView(
@@ -72,7 +72,7 @@ struct DuplicateCleanupPanel: View {
                 )
             }
             if let cleanupMessage {
-                Text(cleanupMessage).font(.caption).foregroundStyle(Color.textSecondary)
+                Text(cleanupMessage).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             }
             Spacer(minLength: 0)
         }
@@ -104,13 +104,13 @@ struct DuplicateCleanupPanel: View {
                 Spacer()
                 if let plan {
                     Text("\(approvedRemovalURLs.count)/\(plan.removalCount) selected")
-                        .font(.caption.monospacedDigit())
+                        .rbwmFont(size: 12).monospacedDigit()
                 }
             }
             if let plan {
                 HStack {
                     Text("Estimated reclaimable: \(ByteFormat.string(from: plan.estimatedReclaimedBytes))")
-                        .font(.caption.weight(.medium))
+                        .rbwmFont(size: 12, weight: .medium)
                     Spacer()
                     Button("Move Selected to Bin…") { confirmCleanup = true }
                         .disabled(approvedRemovalURLs.isEmpty)
@@ -123,18 +123,18 @@ struct DuplicateCleanupPanel: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(removal.url.lastPathComponent).lineLimit(1)
                                         Text(removal.url.path)
-                                            .font(.caption2).foregroundStyle(Color.textSecondary).lineLimit(1)
+                                            .rbwmFont(size: 11).foregroundStyle(Color.textSecondary).lineLimit(1)
                                         Text(ByteFormat.string(from: removal.expectedSize))
-                                            .font(.caption2.monospacedDigit()).foregroundStyle(Color.textSecondary)
+                                            .rbwmFont(size: 11).monospacedDigit().foregroundStyle(Color.textSecondary)
                                     }
                                 }
                             }
                         } header: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Keep: \(group.keepURL.lastPathComponent)")
-                                    .font(.subheadline.weight(.semibold))
+                                    .rbwmFont(size: 15, weight: .semibold)
                                 Text(group.keepURL.path)
-                                    .font(.caption2).foregroundStyle(Color.textSecondary)
+                                    .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
                             }
                         }
                     }
@@ -161,8 +161,8 @@ struct DuplicateCleanupPanel: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(Color.textSecondary)
-            Text(value).font(.headline.monospacedDigit())
+            Text(title).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
+            Text(value).rbwmFont(size: 17, weight: .semibold).monospacedDigit()
         }
     }
 

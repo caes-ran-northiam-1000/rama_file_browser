@@ -17,11 +17,11 @@ struct GitHistoryPanel: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
         Text("Commits")
-          .font(.caption.weight(.semibold))
+          .rbwmFont(size: 12, weight: .semibold)
           .foregroundStyle(Color.textSecondary)
         Spacer()
         Text("\(commits.count)")
-          .font(.caption2)
+          .rbwmFont(size: 11)
           .foregroundStyle(Color.textSecondary)
       }
 
@@ -52,7 +52,7 @@ struct GitHistoryPanel: View {
               } label: {
                 VStack(alignment: .leading, spacing: 4) {
                   Text(commit.subject)
-                    .font(.callout.weight(.medium))
+                    .rbwmFont(size: 14, weight: .medium)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                   HStack(spacing: 4) {
@@ -63,10 +63,10 @@ struct GitHistoryPanel: View {
                       .lineLimit(1)
                     Spacer(minLength: 2)
                   }
-                  .font(.caption2)
+                  .rbwmFont(size: 11)
                   .foregroundStyle(Color.textSecondary)
                   Text(commit.authoredAt)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                 }
@@ -103,7 +103,7 @@ struct GitHistoryPanel: View {
             }
             if let errorMessage {
               Text(errorMessage)
-                .font(.caption)
+                .rbwmFont(size: 12)
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

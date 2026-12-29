@@ -54,6 +54,18 @@ struct GitService: Sendable {
         }.value
     }
 
+    func stagedDiff(
+        for entry: GitEntry,
+        in root: URL,
+        overridePath: String? = nil
+    ) async throws -> String {
+        try await runGitOutput(
+            ["diff", "--cached", "--no-ext-diff", "--no-color", "--", entry.path],
+            in: root,
+            overridePath: overridePath
+        )
+    }
+
     func commitHistory(
         in root: URL,
         limit: Int = 20,

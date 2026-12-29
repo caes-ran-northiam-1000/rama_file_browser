@@ -25,9 +25,9 @@ struct RemoteBrowserPanel: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Remote SFTP").font(.headline)
+                Text("Remote SFTP").rbwmFont(size: 17, weight: .semibold)
                 Text("Read-only browsing through OpenSSH")
-                    .font(.caption).foregroundStyle(Color.textSecondary)
+                    .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
             }
             Spacer()
             if provider != nil {
@@ -50,7 +50,7 @@ struct RemoteBrowserPanel: View {
             }
             .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
             Text("Authentication uses your existing SSH config, identity files and agent. The app does not collect passwords or private keys.")
-                .font(.caption).foregroundStyle(Color.textSecondary)
+                .rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
         }
     }
 
@@ -60,7 +60,7 @@ struct RemoteBrowserPanel: View {
             connectionSummary(using: activeProvider)
             if isLoading { ProgressView() }
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red)
             }
             entryList(using: activeProvider)
             selectedEntryDetails
@@ -97,7 +97,7 @@ struct RemoteBrowserPanel: View {
     private func connectionSummary(using activeProvider: SFTPReadOnlyProvider) -> some View {
         HStack {
             Text(activeProvider.host)
-                .font(.caption.weight(.medium))
+                .rbwmFont(size: 12, weight: .medium)
                 .foregroundStyle(Color.textSecondary)
             Spacer()
             Text(remotePath)
@@ -124,8 +124,8 @@ struct RemoteBrowserPanel: View {
     private var selectedEntryDetails: some View {
         if let selectedEntry {
             VStack(alignment: .leading, spacing: 2) {
-                Text(selectedEntry.name).font(.subheadline.weight(.semibold))
-                Text(selectedEntry.path).font(.caption).foregroundStyle(Color.textSecondary)
+                Text(selectedEntry.name).rbwmFont(size: 15, weight: .semibold)
+                Text(selectedEntry.path).rbwmFont(size: 12).foregroundStyle(Color.textSecondary)
                 Text(selectedEntry.permissions ?? "Permissions unavailable")
                     .font(.caption2.monospaced()).foregroundStyle(Color.textSecondary)
             }
@@ -144,7 +144,7 @@ struct RemoteBrowserPanel: View {
 
     private var readOnlyNotice: some View {
         Text("This provider is read-only. Upload, download, rename and delete are not available.")
-            .font(.caption2).foregroundStyle(Color.textSecondary)
+            .rbwmFont(size: 11).foregroundStyle(Color.textSecondary)
     }
 
     @MainActor
@@ -243,7 +243,7 @@ private struct RemoteDirectoryEntryRow: View {
             Spacer()
             if let size = entry.size {
                 Text(ByteFormat.string(from: Int64(min(size, UInt64(Int64.max)))))
-                    .font(.caption.monospacedDigit())
+                    .rbwmFont(size: 12).monospacedDigit()
                     .foregroundStyle(Color.textSecondary)
             }
             if let permissions = entry.permissions {

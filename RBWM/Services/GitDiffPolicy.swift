@@ -57,3 +57,17 @@ enum GitDiffLayout: String, CaseIterable, Hashable, Sendable {
         }
     }
 }
+
+enum GitDiffScope: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
+    case unstaged
+    case staged
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .unstaged: "Unstaged"
+        case .staged: "Staged"
+        }
+    }
+}

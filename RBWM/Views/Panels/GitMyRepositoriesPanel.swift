@@ -93,7 +93,7 @@ struct GitMyRepositoriesPanel: View {
                     .accessibilityIdentifier("git.myRepo.settings")
                     if let loadError {
                         Label(loadError, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(.orange)
                             .textSelection(.enabled)
                     }
@@ -131,7 +131,7 @@ struct GitMyRepositoriesPanel: View {
             }
             if let loadError, !repositories.isEmpty {
                 Label(loadError, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(.orange)
                     .textSelection(.enabled)
             }
@@ -162,15 +162,15 @@ struct GitMyRepositoriesPanel: View {
             ZStack {
                 Circle().fill(Color.themeAccent.opacity(0.13))
                 Text(String((profile?.login ?? "G").prefix(1)).uppercased())
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .rbwmFont(size: 19, weight: .bold)
                     .foregroundStyle(Color.themeAccent)
             }
             .frame(width: 46, height: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text("My Repo")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .rbwmFont(size: 18, weight: .bold)
                 Text(profile.map { "@\($0.login) · \($0.publicRepos) public repositories" } ?? "Your GitHub account")
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
             }
             Spacer()
@@ -237,7 +237,7 @@ struct GitMyRepositoriesPanel: View {
         .scrollIndicators(.automatic)
         .overlay(alignment: .bottomLeading) {
             Text("\(visibleRepositories.count) shown · \(languageSummary)")
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
                 .padding(.top, 5)
         }
@@ -247,7 +247,7 @@ struct GitMyRepositoriesPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             repositoryCardHeading(repository)
             Text(repositoryDescription(repository))
-                .font(.system(size: 11))
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
@@ -257,10 +257,6 @@ struct GitMyRepositoriesPanel: View {
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-        }
         .rbwmSurfaceMotion()
         .accessibilityIdentifier("git.myRepo.\(repository.id)")
     }
@@ -272,10 +268,10 @@ struct GitMyRepositoriesPanel: View {
                 .foregroundStyle(Color.themeAccent)
             VStack(alignment: .leading, spacing: 3) {
                 Text(repository.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .rbwmFont(size: 13, weight: .semibold)
                     .lineLimit(1)
                 Text(repository.isArchived ? "Archived" : (repository.isFork ? "Fork" : "Public repository"))
-                    .font(.system(size: 10))
+                    .rbwmFont(size: 10)
                     .foregroundStyle(Color.textSecondary)
             }
             Spacer(minLength: 4)
@@ -304,14 +300,14 @@ struct GitMyRepositoriesPanel: View {
             Label(repository.forksCount.formatted(), systemImage: "tuningfork")
             Label(repository.openIssuesCount.formatted(), systemImage: "exclamationmark.bubble")
         }
-        .font(.system(size: 10))
+        .rbwmFont(size: 10)
         .foregroundStyle(Color.textSecondary)
     }
 
     private func repositoryCardFooter(_ repository: GitHubAccountRepository) -> some View {
         HStack {
             Text("Pushed \(repository.pushedAt?.formatted(.relative(presentation: .named)) ?? "—")")
-                .font(.system(size: 10))
+                .rbwmFont(size: 10)
                 .foregroundStyle(Color.textSecondary)
             Spacer()
             repositoryActionsMenu(repository)
@@ -432,10 +428,11 @@ private struct GitRepositoryMetric: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Label(title, systemImage: symbol)
-                .font(.system(size: 10, weight: .medium))
+                .rbwmFont(size: 10, weight: .medium)
                 .foregroundStyle(Color.textSecondary)
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                .rbwmFont(size: 20, weight: .bold)
+                .monospacedDigit()
                 .foregroundStyle(Color.textPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -485,11 +482,11 @@ private struct GitHubRepositoryEditorSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(target.repository == nil ? "Create public repository" : "Repository details")
-                    .font(.title2.weight(.bold))
+                    .rbwmFont(size: 22, weight: .bold)
                 Text(target.repository == nil
                     ? "Create a repository on your GitHub account. It will be public."
                     : "Update the description, homepage and collaboration features.")
-                    .font(.caption)
+                    .rbwmFont(size: 12)
                     .foregroundStyle(Color.textSecondary)
             }
             if target.repository == nil {
@@ -512,11 +509,11 @@ private struct GitHubRepositoryEditorSheet: View {
             if target.repository == nil {
                 Toggle("Initialize with a README", isOn: $initializeWithReadme)
                 Label("Visibility: Public", systemImage: "globe")
-                    .font(.caption.weight(.semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                     .foregroundStyle(Color.themeAccent)
             }
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(errorMessage).rbwmFont(size: 12).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
                 Spacer()

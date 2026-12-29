@@ -14,15 +14,15 @@ struct GitWorktreesSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Worktrees", systemImage: "rectangle.split.2x1")
-                    .font(.caption.weight(.semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                 Spacer()
                 Text(worktrees.count.formatted())
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             }
             if worktrees.isEmpty {
                 Text("No registered worktrees.")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             } else {
                 ForEach(worktrees) { worktree in
@@ -40,7 +40,7 @@ struct GitWorktreesSection: View {
                 .disabled(isWorking || path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     || branch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Text("Creating a worktree creates a new branch. Existing worktrees are never removed automatically.")
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -53,14 +53,14 @@ struct GitWorktreesSection: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(worktree.path.lastPathComponent)
-                    .font(.caption.weight(.medium))
+                    .rbwmFont(size: 12, weight: .medium)
                     .lineLimit(1)
                 Text(worktree.branch ?? (worktree.isDetached ? "Detached HEAD" : "No branch"))
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                 Text(worktree.path.path)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -87,7 +87,7 @@ struct GitHubStatusSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("GitHub pull request & CI", systemImage: "checkmark.seal")
-                    .font(.caption.weight(.semibold))
+                    .rbwmFont(size: 12, weight: .semibold)
                 Spacer()
                 Button(action: onRefresh) {
                     if isLoading {
@@ -102,14 +102,14 @@ struct GitHubStatusSection: View {
             }
             if let errorMessage {
                 Text(errorMessage)
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             } else if let repositoryStatus {
                 repositoryContent(repositoryStatus)
             } else {
                 Text("Opt-in read-only lookup. Refresh uses the existing GitHub connection without requesting new permissions.")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -123,14 +123,14 @@ struct GitHubStatusSection: View {
     private func repositoryContent(_ status: GitHubRepositoryStatus) -> some View {
         if let pullRequest = status.pullRequest {
             Link("PR #\(pullRequest.number) · \(pullRequest.title)", destination: pullRequest.htmlURL)
-                .font(.caption)
+                .rbwmFont(size: 12)
                 .lineLimit(2)
             Text(pullRequest.draft ? "Draft pull request" : "Open pull request")
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
             if status.checks.isEmpty {
                 Text("No check runs were returned for this pull-request head.")
-                    .font(.caption2)
+                    .rbwmFont(size: 11)
                     .foregroundStyle(Color.textSecondary)
             } else {
                 ForEach(status.checks.prefix(8)) { check in
@@ -139,11 +139,11 @@ struct GitHubStatusSection: View {
             }
         } else {
             Text("No open pull request was found for this branch.")
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
         }
         Text(status.repositorySlug + " · " + status.branch)
-            .font(.caption2)
+            .rbwmFont(size: 11)
             .foregroundStyle(Color.textSecondary)
             .lineLimit(1)
     }
@@ -159,10 +159,10 @@ struct GitHubStatusSection: View {
             }
             Spacer(minLength: 2)
             Text(check.conclusion ?? check.status)
-                .font(.caption2)
+                .rbwmFont(size: 11)
                 .foregroundStyle(Color.textSecondary)
         }
-        .font(.caption2)
+        .rbwmFont(size: 11)
     }
 
     private func symbol(for check: GitHubCheckRun) -> String {

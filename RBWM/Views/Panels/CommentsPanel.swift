@@ -20,13 +20,13 @@ struct CommentsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(itemName.map { "Comments · \($0)" } ?? "Comments")
-                .font(.headline)
+                .rbwmFont(size: 17, weight: .semibold)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Divider()
             if let loadError {
                 Text(loadError.userMessage)
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .foregroundStyle(Color.textSecondary)
                 if let folderURL {
                     Button("Reveal local comments data in Finder") {
@@ -53,9 +53,9 @@ struct CommentsPanel: View {
                             ForEach(comments.sorted { $0.createdAt < $1.createdAt }) { comment in
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text(comment.authorName).font(.caption.weight(.semibold))
+                                        Text(comment.authorName).rbwmFont(size: 12, weight: .semibold)
                                         Spacer()
-                                        Text(comment.createdAt, style: .date).font(.caption2).foregroundStyle(.secondary)
+                                        Text(comment.createdAt, style: .date).rbwmFont(size: 11).foregroundStyle(.secondary)
                                     }
                                     if editingCommentID == comment.id {
                                         VStack(spacing: 6) {
@@ -67,19 +67,19 @@ struct CommentsPanel: View {
                                         }
                                         .transition(.opacity.combined(with: .move(edge: .top)))
                                     } else {
-                                        Text(comment.text).font(.callout).textSelection(.enabled)
+                                        Text(comment.text).rbwmFont(size: 14).textSelection(.enabled)
                                         if comment.authorId == CommentIdentity.currentID {
                                             HStack {
                                                 Button("Edit") { editingCommentID = comment.id; editDraft = comment.text }
                                                 Button("Delete", role: .destructive) { Task { await deleteComment(comment.id) } }
                                             }
                                             .buttonStyle(.borderless)
-                                            .font(.caption)
+                                            .rbwmFont(size: 12)
                                         }
                                     }
                                     ForEach(comment.replies) { reply in
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text("↳ \(reply.authorName)").font(.caption.weight(.semibold))
+                                            Text("↳ \(reply.authorName)").rbwmFont(size: 12, weight: .semibold)
                                             if editingCommentID == reply.id {
                                                 TextEditor(text: $editDraft).frame(minHeight: 44, maxHeight: 76).rbwmTextInputShortcutScope()
                                                 HStack {
@@ -87,14 +87,14 @@ struct CommentsPanel: View {
                                                     Button("Cancel") { editingCommentID = nil }
                                                 }
                                             } else {
-                                                Text(reply.text).font(.caption).textSelection(.enabled)
+                                                Text(reply.text).rbwmFont(size: 12).textSelection(.enabled)
                                                 if reply.authorId == CommentIdentity.currentID {
                                                     HStack {
                                                         Button("Edit reply") { editingCommentID = reply.id; editDraft = reply.text }
                                                         Button("Delete reply", role: .destructive) { Task { await deleteComment(reply.id) } }
                                                     }
                                                     .buttonStyle(.borderless)
-                                                    .font(.caption2)
+                                                    .rbwmFont(size: 11)
                                                 }
                                             }
                                         }
@@ -105,7 +105,7 @@ struct CommentsPanel: View {
                                         replyDraft = ""
                                     }
                                     .buttonStyle(.borderless)
-                                    .font(.caption)
+                                    .rbwmFont(size: 12)
                                     Group {
                                         if replyTargetID == comment.id {
                                             VStack(spacing: 6) {
@@ -135,13 +135,13 @@ struct CommentsPanel: View {
                 }
                 TextEditor(text: $draft)
                     .rbwmTextInputShortcutScope()
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .frame(minHeight: 72, maxHeight: 120)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
                 HStack {
                     if let statusMessage {
                         Text(statusMessage)
-                            .font(.caption)
+                            .rbwmFont(size: 12)
                             .foregroundStyle(.secondary)
                             .transition(.opacity)
                     }
@@ -152,7 +152,7 @@ struct CommentsPanel: View {
                 .rbwmAnimate(statusMessage != nil, using: RBWMMotion.disclosure)
             } else {
                 Text("Select a file to view or add comments.")
-                    .font(.callout)
+                    .rbwmFont(size: 14)
                     .foregroundStyle(Color.textSecondary)
             }
         }

@@ -181,7 +181,7 @@ struct BrowserToolbar: View {
                 if addressError {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                        .font(.caption)
+                        .rbwmFont(size: 12)
                         .padding(.leading, 10)
                 }
                 if isEditingAddress {
@@ -215,12 +215,11 @@ struct BrowserToolbar: View {
             .rbwmAnimate(isEditingAddress, using: RBWMMotion.disclosure)
             Button(action: copyAddress) {
                 Label(didCopyAddress ? "Copied" : "Copy path", systemImage: didCopyAddress ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 10, weight: .medium))
+                    .rbwmFont(size: 10, weight: .medium)
                     .labelStyle(.titleAndIcon)
                     .padding(.horizontal, 8)
                     .frame(height: 26)
                     .background(Color.primary.opacity(0.06), in: Capsule())
-                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
             .rbwmAnimate(didCopyAddress, using: RBWMMotion.feedback)
@@ -263,9 +262,7 @@ struct BrowserToolbar: View {
         guard !value.isEmpty else { return }
         NSPasteboard.general.clearContents()
         guard NSPasteboard.general.setString(value, forType: .string) else { return }
-        withAnimation(RBWMMotion.feedback) {
-            didCopyAddress = true
-        }
+        didCopyAddress = true
         copyFeedbackTask?.cancel()
         copyFeedbackTask = Task { @MainActor in
             do {
@@ -273,9 +270,7 @@ struct BrowserToolbar: View {
             } catch {
                 return
             }
-            withAnimation(RBWMMotion.feedback) {
-                didCopyAddress = false
-            }
+            didCopyAddress = false
         }
     }
 
@@ -397,12 +392,13 @@ private struct GitStatusPill: View {
                 Image(systemName: "arrow.triangle.branch")
                     .font(.system(size: 10, weight: .medium))
                 Text(branchTitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .rbwmFont(size: 11, weight: .medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if status.ahead > 0 || status.behind > 0 {
                     Text("↑\(status.ahead) ↓\(status.behind)")
-                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .rbwmFont(size: 9, weight: .medium)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             }

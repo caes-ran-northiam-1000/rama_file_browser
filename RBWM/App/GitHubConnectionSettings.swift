@@ -15,7 +15,7 @@ struct GitHubConnectionSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("GitHub Device Flow", systemImage: "person.crop.circle")
-                .font(.system(size: 13, weight: .semibold))
+                .rbwmFont(size: 13, weight: .semibold)
 
             if let connection {
                 HStack {
@@ -49,13 +49,13 @@ struct GitHubConnectionSettings: View {
                 "Device Flow must be enabled in the GitHub OAuth App settings. Disconnect removes the local token; " +
                 "revoke the OAuth grant in GitHub settings to invalidate it."
             )
-            .font(.footnote)
+            .rbwmFont(size: 13)
             .foregroundStyle(.secondary)
 
             if let deviceAuthorization {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Enter this code on GitHub:")
-                        .font(.footnote)
+                        .rbwmFont(size: 13)
                     Text(deviceAuthorization.userCode)
                         .font(.system(.title2, design: .monospaced).weight(.semibold))
                         .textSelection(.enabled)
@@ -79,7 +79,7 @@ struct GitHubConnectionSettings: View {
             }
             if let message {
                 Text(message)
-                    .font(.footnote)
+                    .rbwmFont(size: 13)
                     .foregroundStyle(isMessageError ? .red : .secondary)
                     .textSelection(.enabled)
             }

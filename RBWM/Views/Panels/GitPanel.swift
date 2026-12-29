@@ -346,6 +346,7 @@ struct GitPanel: View {
                     entry: request.entry,
                     root: request.root,
                     gitOverridePath: gitOverridePath,
+                    scope: request.scope,
                     onClose: { selectedDiffRequest = nil }
                 )
                 .frame(height: 260)
@@ -680,6 +681,9 @@ private struct GitFileDiffRequest: Identifiable {
     let root: URL
 
     var id: String { entry.id }
+    var scope: GitDiffScope {
+        entry.worktree == nil && entry.index != nil ? .staged : .unstaged
+    }
 }
 
 private struct GitPanelSnapshot {

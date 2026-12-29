@@ -78,6 +78,21 @@ struct RBWMApp: App {
         }
         .defaultSize(width: 1_180, height: 760)
 
+        WindowGroup("Git Commit Diff", for: GitCommitDiffWindow.self) { $target in
+            if let target {
+                GitCommitDetailsSheet(
+                    commit: target.commit,
+                    root: target.root,
+                    gitOverridePath: target.gitOverridePath,
+                    isExternalViewer: true
+                )
+                .rbwmAppTypography()
+            } else {
+                EmptyView()
+            }
+        }
+        .defaultSize(width: 1_180, height: 760)
+
         // Git is a first-class workspace and may run independently from the browser inspector.
         WindowGroup("Git", for: GitWorkspaceWindow.self) { $target in
             if let target {

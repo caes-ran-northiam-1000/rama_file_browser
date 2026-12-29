@@ -285,7 +285,9 @@ struct GitCommitDetailsSheet: View {
     let commit: GitCommit
     let root: URL
     let gitOverridePath: String?
+    var isExternalViewer = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
     @State private var details: String?
     @State private var errorMessage: String?
@@ -304,6 +306,19 @@ struct GitCommitDetailsSheet: View {
                         .rbwmFont(size: 11).foregroundStyle(Color.textSecondary).textSelection(.enabled)
                 }
                 Spacer()
+                if !isExternalViewer {
+                    Button {
+                        openWindow(value: GitCommitDiffWindow(
+                            commit: commit,
+                            root: root,
+                            gitOverridePath: gitOverridePath
+                        ))
+                    } label: {
+                        Label("Open in External Diff Viewer", systemImage: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open this commit diff in a separate window")
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             if !commit.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -340,9 +355,11 @@ struct GitInlineDiffPanel: View {
     let entry: GitEntry
     let root: URL
     let gitOverridePath: String?
+    let scope: GitDiffScope
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openWindow) private var openWindow
     @State private var diff: String?
     @State private var errorMessage: String?
     private let service = GitService()
@@ -361,6 +378,18 @@ struct GitInlineDiffPanel: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button {
+                    openWindow(value: GitDiffWindow(
+                        entry: entry,
+                        root: root,
+                        entries: [entry],
+                        scope: scope
+                    ))
+                } label: {
+                    Label("Open in External Viewer", systemImage: "arrow.up.right.square")
+                }
+                .buttonStyle(.borderless)
+                .help("Open this file diff in a separate window")
                 Button("Open File") {
                     NSWorkspace.shared.open(root.appendingPathComponent(entry.path))
                 }
@@ -389,11 +418,13 @@ struct GitInlineDiffPanel: View {
         }
         .padding(9)
         .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .task(id: entry.id) {
+        .task(id: "\(entry.id)|\(scope.rawValue)") {
             diff = nil
             errorMessage = nil
             do {
-                diff = try await service.unstagedDiff(for: entry, in: root, overridePath: gitOverridePath)
+                diff = scope == .staged
+                    ? try await service.stagedDiff(for: entry, in: root, overridePath: gitOverridePath)
+                    : try await service.unstagedDiff(for: entry, in: root, overridePath: gitOverridePath)
             } catch {
                 errorMessage = error.localizedDescription
             }

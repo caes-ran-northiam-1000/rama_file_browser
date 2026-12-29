@@ -38,9 +38,8 @@ struct FileItem: Identifiable, Hashable, Sendable {
     }
 }
 
-#if DEBUG
 extension FileItem {
-    /// Preview-only initializer. Reads nothing from disk.
+    /// Builds synthetic preview data without reading from disk.
     init(preview url: URL, name: String, isDirectory: Bool, size: Int64?, modified: Date?, kind: String, finderTags: [String] = []) {
         self.url = url
         self.name = name
@@ -55,4 +54,3 @@ extension FileItem {
         self.finderTags = finderTags
     }
 }
-#endif

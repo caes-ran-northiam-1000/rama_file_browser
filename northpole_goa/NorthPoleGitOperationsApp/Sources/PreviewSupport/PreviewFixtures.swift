@@ -1,8 +1,7 @@
 import Foundation
 
-#if DEBUG
 /// Sample data for SwiftUI previews. Previews must never read the real file system (brief §4).
-/// Fixtures are compiled only in Debug builds so they stay out of the release app.
+/// Fixtures contain only synthetic values and perform no file-system access.
 enum PreviewFixtures {
     static let folderURL = URL(fileURLWithPath: "/Users/preview/Documents/rama_ai_platform")
 
@@ -53,4 +52,3 @@ enum PreviewFixtures {
         )
     }
 }
-#endif

@@ -316,7 +316,7 @@ struct GitCommitDetailsSheet: View {
                     } label: {
                         Label("Open in External Diff Viewer", systemImage: "arrow.up.right.square")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
                     .help("Open this commit diff in a separate window")
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
